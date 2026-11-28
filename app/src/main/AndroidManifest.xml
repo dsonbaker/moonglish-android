@@ -4,6 +4,13 @@
     <!-- Envio de eventos ao PostHog (ADR-0001). As telas da Lição usam a API nos próximos tickets. -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Visibilidade de pacotes (Android 11+): achar o navegador com Custom Tabs (S-29). -->
+    <queries>
+        <intent>
+            <action android:name="android.support.customtabs.action.CustomTabsService" />
+        </intent>
+    </queries>
+
     <application
         android:name=".MoonglishApplication"
         android:allowBackup="true"

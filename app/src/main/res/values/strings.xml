@@ -23,4 +23,7 @@
 
     <!-- S-08 Conta: link para a Política de privacidade (D6) -->
     <string name="account_privacy_link">Política de privacidade</string>
+
+    <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
+    <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>
 </resources>
