@@ -1,0 +1,72 @@
+package com.moonglish.app.di
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.preferencesDataStore
+import com.moonglish.app.data.consent.ConsentPromptGate
+import com.moonglish.app.data.consent.ConsentRepository
+import com.moonglish.app.data.consent.DataStoreConsentRepository
+import com.moonglish.app.data.learner.DataStoreLearnerSessionStore
+import com.moonglish.app.data.learner.LearnerRepository
+import com.moonglish.app.data.lessons.LessonsRepository
+import com.moonglish.app.data.lessons.NetworkLessonsRepository
+import com.moonglish.app.data.network.AndroidConnectivityMonitor
+import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.security.KeystoreSecretCipher
+import kotlinx.coroutines.Dispatchers
+
+/** Configuração da API vinda do build (BuildConfig), nunca fixa no código. */
+data class ApiSettings(
+    val baseUrl: String,
+    val mockPrefer: String = "",
+)
+
+private val Context.learnerSessionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreLearnerSessionStore.FILE_NAME,
+)
+
+private val Context.consentDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreConsentRepository.FILE_NAME,
+)
+
+/**
+ * Dependências do app, uma instância por processo (injeção manual: o projeto não usa Hilt).
+ * Tudo é criado sob demanda, para os testes que não usam rede nem Keystore não tocarem nelas.
+ */
+class AppContainer(
+    context: Context,
+    apiSettings: ApiSettings,
+) {
+    private val appContext = context.applicationContext
+
+    val connectivity: ConnectivityMonitor by lazy { AndroidConnectivityMonitor(appContext) }
+
+    val consentRepository: ConsentRepository by lazy { DataStoreConsentRepository(appContext.consentDataStore) }
+
+    val consentPromptGate: ConsentPromptGate by lazy { ConsentPromptGate(consentRepository) }
+
+    private val api by lazy {
+        NetworkModule.api(
+            baseUrl = apiSettings.baseUrl,
+            client = NetworkModule.okHttpClient(mockPrefer = apiSettings.mockPrefer),
+        )
+    }
+
+    private val learnerRepository by lazy {
+        LearnerRepository(
+            api = api,
+            store =
+                DataStoreLearnerSessionStore(
+                    dataStore = appContext.learnerSessionDataStore,
+                    cipher = KeystoreSecretCipher(),
+                    ioDispatcher = Dispatchers.IO,
+                ),
+        )
+    }
+
+    val lessonsRepository: LessonsRepository by lazy {
+        NetworkLessonsRepository(api = api, learner = learnerRepository, json = NetworkModule.json)
+    }
+}

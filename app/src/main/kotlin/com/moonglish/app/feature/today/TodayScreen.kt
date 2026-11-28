@@ -1,0 +1,451 @@
+package com.moonglish.app.feature.today
+
+import android.content.res.Configuration
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.VerticalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
+import com.moonglish.app.R
+import com.moonglish.app.designsystem.generated.MoonglishRadius
+import com.moonglish.app.designsystem.generated.MoonglishShapes
+import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.generated.MoonglishSpacing
+import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishTheme
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.launch
+
+/** Tags estáveis de Hoje. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
+object TodayTestTags {
+    const val FEED = "today_feed"
+    const val PAGE_ANNOUNCEMENT = "today_page_announcement"
+    const val LOADING = "today_loading"
+    const val EMPTY = "today_empty"
+    const val ERROR = "today_error"
+    const val OFFLINE = "today_offline"
+    const val STATE_ACTION = "today_state_action"
+    const val LESSON_INFO = "today_lesson_info"
+    const val END_ITEM = "today_end_item"
+    const val END_ACTION = "today_end_action"
+
+    fun lessonPage(index: Int): String = "today_lesson_page_$index"
+}
+
+/** Mesmo pré-carregamento do design: as 2 lições seguintes ficam prontas (seção 6, H2). */
+private const val BEYOND_VIEWPORT_PAGES = 2
+private const val END_ITEM_KEY = "today_end_item"
+
+/**
+ * S-05 Hoje (estados.md, seção 8): feed vertical em tela cheia, sempre escuro (F2), com a barra
+ * de abas da casca por baixo. Cada página é uma Lição; depois da última vem o item de fim.
+ *
+ * [reselectRequests] sobe a cada toque na aba Hoje estando em Hoje: o feed volta para a primeira
+ * lição não concluída (seção 4.3).
+ */
+@Composable
+fun TodayScreen(
+    state: TodayUiState,
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+    reselectRequests: Int = 0,
+) {
+    MoonglishTheme(darkTheme = true) {
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .background(MoonglishTheme.extendedColors.mediaBackground),
+        ) {
+            when (state) {
+                TodayUiState.Loading -> TodaySkeleton()
+                TodayUiState.Empty ->
+                    TodayMessage(
+                        iconRes = R.drawable.ic_state_empty,
+                        titleRes = R.string.today_empty_title,
+                        bodyRes = R.string.today_empty_body,
+                        actionRes = R.string.today_empty_action,
+                        isAlert = false,
+                        onAction = onRetry,
+                        modifier = Modifier.testTag(TodayTestTags.EMPTY),
+                    )
+                TodayUiState.Error ->
+                    TodayMessage(
+                        iconRes = R.drawable.ic_state_error,
+                        titleRes = R.string.today_error_title,
+                        bodyRes = R.string.today_error_body,
+                        actionRes = R.string.common_retry,
+                        isAlert = true,
+                        onAction = onRetry,
+                        modifier = Modifier.testTag(TodayTestTags.ERROR),
+                    )
+                TodayUiState.Offline ->
+                    TodayMessage(
+                        iconRes = R.drawable.ic_state_offline,
+                        titleRes = R.string.common_offline_title,
+                        bodyRes = R.string.today_offline_body,
+                        actionRes = R.string.common_retry,
+                        isAlert = true,
+                        onAction = onRetry,
+                        modifier = Modifier.testTag(TodayTestTags.OFFLINE),
+                    )
+                is TodayUiState.Feed -> TodayFeed(feed = state, reselectRequests = reselectRequests)
+            }
+        }
+    }
+}
+
+@Composable
+private fun TodayFeed(
+    feed: TodayUiState.Feed,
+    reselectRequests: Int,
+    modifier: Modifier = Modifier,
+) {
+    val pagerState = rememberPagerState(initialPage = feed.initialPage) { feed.pageCount }
+    val scope = rememberCoroutineScope()
+    val goTo: (Int) -> Unit = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+
+    val latestReselect by rememberUpdatedState(reselectRequests)
+    LaunchedEffect(pagerState, feed.initialPage) {
+        // Só toques novos na aba: voltar para Hoje recompõe sem disparar a rolagem.
+        snapshotFlow { latestReselect }.drop(1).collect { pagerState.animateScrollToPage(feed.initialPage) }
+    }
+
+    val feedLabel = stringResource(R.string.today_feed_a11y)
+    val settled = pagerState.settledPage
+    val announcement =
+        if (settled < feed.lessons.size) {
+            stringResource(R.string.today_page_a11y, settled + 1, feed.lessons.size)
+        } else {
+            stringResource(R.string.today_end_title)
+        }
+
+    Box(modifier = modifier.fillMaxSize()) {
+        VerticalPager(
+            state = pagerState,
+            beyondViewportPageCount = BEYOND_VIEWPORT_PAGES,
+            key = { page -> feed.lessons.getOrNull(page)?.id ?: END_ITEM_KEY },
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .semantics { contentDescription = feedLabel }
+                    .testTag(TodayTestTags.FEED),
+        ) { page ->
+            val lesson = feed.lessons.getOrNull(page)
+            if (lesson != null) {
+                LessonPage(
+                    lesson = lesson,
+                    onNext = { goTo(page + 1) },
+                    onPrevious = if (page > 0) ({ goTo(page - 1) }) else null,
+                    modifier = Modifier.testTag(TodayTestTags.lessonPage(page)),
+                )
+            } else {
+                FeedEndItem(onRedoLastLesson = { goTo(feed.lessons.lastIndex) })
+            }
+        }
+        // "Lição 3 de 10" anunciado ao chegar em cada página (LiveRegion educada, seção 8).
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .size(MoonglishSpacing.xs)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        contentDescription = announcement
+                    }.testTag(TodayTestTags.PAGE_ANNOUNCEMENT),
+        )
+    }
+}
+
+/** Item de fim do feed: não há rolagem infinita (estados.md, seções 4.1 e 8). */
+@Composable
+private fun FeedEndItem(
+    onRedoLastLesson: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StateLayout(modifier = modifier.testTag(TodayTestTags.END_ITEM)) {
+        Icon(
+            painter = painterResource(R.drawable.ic_feed_end),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(MoonglishSize.touchMin),
+        )
+        Text(
+            text = stringResource(R.string.today_end_title),
+            style = MoonglishTypography.sectionTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.today_end_body),
+            style = MoonglishTypography.body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = MoonglishSpacing.sm),
+        )
+        Button(
+            onClick = onRedoLastLesson,
+            modifier =
+                Modifier
+                    .heightIn(min = MoonglishSize.touchMin)
+                    .testTag(TodayTestTags.END_ACTION),
+        ) {
+            Text(text = stringResource(R.string.today_end_action), style = MoonglishTypography.label)
+        }
+    }
+}
+
+/** Vazio, erro e offline: ícone, título, apoio e uma ação, sobre `media-background`. */
+@Composable
+private fun TodayMessage(
+    @DrawableRes iconRes: Int,
+    @StringRes titleRes: Int,
+    @StringRes bodyRes: Int,
+    @StringRes actionRes: Int,
+    isAlert: Boolean,
+    onAction: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    StateLayout(modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(MoonglishSize.touchMin),
+        )
+        Text(
+            text = stringResource(titleRes),
+            style = MoonglishTypography.sectionTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier.semantics {
+                    heading()
+                    // Erro e offline são anunciados como alerta; o vazio, de forma educada.
+                    liveRegion = if (isAlert) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                },
+        )
+        Text(
+            text = stringResource(bodyRes),
+            style = MoonglishTypography.body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(bottom = MoonglishSpacing.sm),
+        )
+        val actionModifier =
+            Modifier
+                .heightIn(min = MoonglishSize.touchMin)
+                .testTag(TodayTestTags.STATE_ACTION)
+        if (isAlert) {
+            Button(onClick = onAction, modifier = actionModifier) {
+                Text(text = stringResource(actionRes), style = MoonglishTypography.label)
+            }
+        } else {
+            FilledTonalButton(onClick = onAction, modifier = actionModifier) {
+                Text(text = stringResource(actionRes), style = MoonglishTypography.label)
+            }
+        }
+    }
+}
+
+/** Coluna centralizada que rola com fonte grande, para nenhum texto ser cortado. */
+@Composable
+private fun StateLayout(
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .heightIn(min = maxHeight)
+                    .fillMaxWidth()
+                    .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.xl),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm, Alignment.CenterVertically),
+        ) {
+            content()
+        }
+    }
+}
+
+/**
+ * Carregando: esqueleto da página da lição (rótulo da etapa, coluna de controles, obra e
+ * seletor), sem brilho animado, então nada muda com "Remover animações".
+ */
+@Composable
+private fun TodaySkeleton(modifier: Modifier = Modifier) {
+    val loading = stringResource(R.string.today_loading_a11y)
+    val skeleton = MoonglishTheme.extendedColors.skeleton
+    Box(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .testTag(TodayTestTags.LOADING)
+                .clearAndSetSemantics {
+                    contentDescription = loading
+                    liveRegion = LiveRegionMode.Polite
+                },
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopStart)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(MoonglishSpacing.md)
+                .fillMaxWidth(SKELETON_CHIP_WIDTH)
+                .height(MoonglishSpacing.xl)
+                .clip(MoonglishRadius.full)
+                .background(skeleton),
+        )
+        Box(
+            Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = MoonglishSpacing.md)
+                .width(MoonglishSize.touchMin)
+                .height(MoonglishSize.touchMin * SKELETON_RAIL_BUTTONS)
+                .clip(MoonglishRadius.full)
+                .background(skeleton),
+        )
+        Column(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(MoonglishSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            Box(
+                Modifier
+                    .fillMaxWidth(SKELETON_WORK_WIDTH)
+                    .height(MoonglishSpacing.lg)
+                    .clip(MoonglishShapes.medium)
+                    .background(skeleton),
+            )
+            Box(
+                Modifier
+                    .fillMaxWidth(SKELETON_SOURCE_WIDTH)
+                    .height(MoonglishSpacing.md)
+                    .clip(MoonglishShapes.medium)
+                    .background(skeleton),
+            )
+            Box(
+                Modifier
+                    .padding(top = MoonglishSpacing.md)
+                    .fillMaxWidth()
+                    .height(MoonglishSize.touchMin)
+                    .clip(MoonglishShapes.medium)
+                    .background(skeleton),
+            )
+        }
+    }
+}
+
+private const val SKELETON_CHIP_WIDTH = 0.55f
+private const val SKELETON_WORK_WIDTH = 0.5f
+private const val SKELETON_SOURCE_WIDTH = 0.65f
+private const val SKELETON_RAIL_BUTTONS = 5
+
+private val previewLessons =
+    listOf(
+        TodayLesson(id = "1", workTitle = "Curta de exemplo 1", cefrLevel = "A2", completed = true),
+        TodayLesson(id = "2", workTitle = "Curta de exemplo 2", cefrLevel = "A2", completed = true),
+        TodayLesson(id = "3", workTitle = "Curta de exemplo 3", cefrLevel = "A2", completed = false),
+        TodayLesson(id = "4", workTitle = "Curta de exemplo 4", cefrLevel = "B1", completed = false),
+    )
+
+@Preview(name = "Feed, claro", showBackground = true)
+@Preview(name = "Feed, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Preview(name = "Feed, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun TodayFeedPreview() {
+    MoonglishTheme {
+        TodayScreen(state = TodayUiState.Feed(previewLessons, initialPage = 2), onRetry = {})
+    }
+}
+
+@Preview(name = "Lição concluída", showBackground = true)
+@Composable
+private fun TodayDoneLessonPreview() {
+    MoonglishTheme {
+        TodayScreen(state = TodayUiState.Feed(previewLessons, initialPage = 0), onRetry = {})
+    }
+}
+
+@Preview(name = "Item de fim", showBackground = true)
+@Preview(name = "Item de fim, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun TodayEndPreview() {
+    MoonglishTheme {
+        TodayScreen(state = TodayUiState.Feed(previewLessons, initialPage = previewLessons.size), onRetry = {})
+    }
+}
+
+@Preview(name = "Carregando", showBackground = true)
+@Composable
+private fun TodayLoadingPreview() {
+    MoonglishTheme { TodayScreen(state = TodayUiState.Loading, onRetry = {}) }
+}
+
+@Preview(name = "Vazio", showBackground = true)
+@Composable
+private fun TodayEmptyPreview() {
+    MoonglishTheme { TodayScreen(state = TodayUiState.Empty, onRetry = {}) }
+}
+
+@Preview(name = "Erro", showBackground = true)
+@Preview(name = "Erro, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun TodayErrorPreview() {
+    MoonglishTheme { TodayScreen(state = TodayUiState.Error, onRetry = {}) }
+}
+
+@Preview(name = "Offline", showBackground = true)
+@Composable
+private fun TodayOfflinePreview() {
+    MoonglishTheme { TodayScreen(state = TodayUiState.Offline, onRetry = {}) }
+}

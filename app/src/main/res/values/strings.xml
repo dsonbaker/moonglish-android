@@ -8,9 +8,28 @@
     <string name="tab_progress">Progresso</string>
     <string name="tab_account">Conta</string>
 
-    <!-- S-05 Hoje: texto provisório até as lições chegarem (ticket 03). Não está em estados.md. -->
-    <string name="today_soon_title">As lições chegam em breve</string>
-    <string name="today_soon_body">Aqui você vai ver as lições do A2 ao B1 e começar a próxima com um toque.</string>
+    <!-- S-05 Hoje, feed vertical (docs/design/licao/estados.md, seção 8) -->
+    <string name="today_feed_a11y">Lições de hoje</string>
+    <string name="today_page_a11y">Lição %1$d de %2$d</string>
+    <string name="today_empty_title">Nenhuma lição ainda</string>
+    <string name="today_empty_body">As lições aparecem aqui assim que forem publicadas.</string>
+    <string name="today_empty_action">Atualizar</string>
+    <string name="today_end_title">Você fez todas as lições disponíveis</string>
+    <string name="today_end_body">Novas lições chegam em breve. Deslize para baixo para refazer uma lição.</string>
+    <string name="today_end_action">Refazer a última lição</string>
+    <string name="today_loading_a11y">Carregando as lições</string>
+    <string name="today_error_title">Não deu para carregar as lições</string>
+    <string name="today_error_body">Confira a conexão e tente de novo.</string>
+    <string name="common_offline_title">Sem internet</string>
+    <string name="today_offline_body">As lições precisam de conexão. Elas aparecem aqui quando a internet voltar.</string>
+    <string name="common_retry">Tentar de novo</string>
+
+    <!-- S-09 Lição, página parada do feed (estados.md, seções 4.2, 4.4 e 10) -->
+    <string name="lesson_level" translatable="false">%1$s</string>
+    <string name="lesson_level_a11y">Nível %1$s</string>
+    <string name="lesson_done_badge">Concluída</string>
+    <string name="lesson_menu_next">Próxima lição</string>
+    <string name="lesson_menu_previous">Lição anterior</string>
 
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>
@@ -21,8 +40,28 @@
     <string name="account_soon_body">Aqui vão ficar seus dados, a assinatura e as configurações.</string>
     <string name="soon_action_today">Ver lições de hoje</string>
 
-    <!-- S-08 Conta: link para a Política de privacidade (D6) -->
+    <!-- S-08 Conta: grupo Privacidade com o interruptor "Análise de uso" (Q3) e o link da Política (D6) -->
+    <string name="account_privacy_section">Privacidade</string>
+    <string name="account_analytics_title">Análise de uso</string>
+    <string name="account_analytics_body">Envia ao PostHog dados de uso das lições, sem seu nome e sem seu e-mail. Desligado, nada é enviado.</string>
+    <string name="account_analytics_save_error">Não deu para salvar a escolha. Tente de novo.</string>
     <string name="account_privacy_link">Política de privacidade</string>
+
+    <!-- S-40 Consentimento de análise de uso (estados.md, seção 18.6) -->
+    <string name="analytics_consent_title">Enviar dados de uso para melhorar o app?</string>
+    <string name="analytics_consent_intro">Se você aceitar, o Moonglish envia ao PostHog, um serviço de análise de apps:</string>
+    <string name="analytics_consent_item_lessons">As lições que você abre, conclui ou deixa no meio</string>
+    <string name="analytics_consent_item_answers">Se você acertou ou errou cada exercício</string>
+    <string name="analytics_consent_item_stages">As etapas de legenda que você usa</string>
+    <string name="analytics_consent_item_reports">A categoria dos problemas que você reporta</string>
+    <string name="analytics_consent_private">Os dados vão com um código aleatório, sem seu nome e sem seu e-mail.</string>
+    <string name="analytics_consent_why">A equipe usa esses dados para ver onde as lições ficam difíceis e melhorar o app.</string>
+    <string name="analytics_consent_choice">Se tocar em Agora não, o app funciona do mesmo jeito. Você pode mudar a escolha quando quiser em Conta.</string>
+    <string name="analytics_consent_policy">Ler a Política de privacidade</string>
+    <string name="analytics_consent_accept">Aceitar</string>
+    <string name="analytics_consent_decline">Agora não</string>
+    <string name="analytics_consent_accept_a11y">Aceitar e enviar dados de uso</string>
+    <string name="analytics_consent_decline_a11y">Agora não, sem enviar dados de uso</string>
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>

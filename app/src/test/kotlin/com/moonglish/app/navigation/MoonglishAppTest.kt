@@ -4,29 +4,50 @@ import android.content.Context
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertiesAndroid
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
+import com.moonglish.app.data.consent.AnalyticsConsent
+import com.moonglish.app.data.consent.ConsentPreferences
+import com.moonglish.app.data.consent.ConsentPromptGate
+import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.account.AccountTestTags
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
+import com.moonglish.app.feature.consent.ConsentTestTags
+import com.moonglish.app.feature.consent.ConsentViewModel
+import com.moonglish.app.feature.today.TodayTestTags
+import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
+import com.moonglish.app.testing.FakeConnectivityMonitor
+import com.moonglish.app.testing.FakeConsentRepository
+import com.moonglish.app.testing.FakeLessonsRepository
+import com.moonglish.app.testing.contractLessons
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
-/** Teste de UI das 4 abas, na JVM com Robolectric (tela de celular, barra inferior). */
+/** Teste de UI da casca (4 abas, Hoje em feed, S-40 e Conta), na JVM com Robolectric. */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
 class MoonglishAppTest {
@@ -35,21 +56,38 @@ class MoonglishAppTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val openedUris = mutableListOf<String>()
+    private val lessons = contractLessons()
+    private val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
 
-    private fun setApp(openResult: LinkOpenResult = LinkOpenResult.CUSTOM_TAB) {
+    private fun setApp(
+        openResult: LinkOpenResult = LinkOpenResult.CUSTOM_TAB,
+        consentRepository: FakeConsentRepository = consent,
+    ) {
         val linkOpener =
             LinkOpener { url ->
                 openedUris += url
                 openResult
             }
+        val todayViewModel = TodayViewModel(FakeLessonsRepository(ApiResult.Success(lessons)), FakeConnectivityMonitor())
+        val consentViewModel = ConsentViewModel(consentRepository, ConsentPromptGate(consentRepository))
         composeRule.setContent {
             MoonglishTheme {
-                MoonglishApp(privacyPolicyUrl = PRIVACY_URL, linkOpener = linkOpener)
+                MoonglishApp(
+                    privacyPolicyUrl = PRIVACY_URL,
+                    linkOpener = linkOpener,
+                    todayViewModel = todayViewModel,
+                    consentViewModel = consentViewModel,
+                )
             }
         }
     }
 
     private fun text(id: Int) = context.getString(id)
+
+    private fun lessonInfo(page: Int) =
+        composeRule.onNode(
+            hasTestTag(TodayTestTags.LESSON_INFO) and hasAnyAncestor(hasTestTag(TodayTestTags.lessonPage(page))),
+        )
 
     @Test
     fun tabLabelsComeFromStrings() {
@@ -60,7 +98,7 @@ class MoonglishAppTest {
     }
 
     @Test
-    fun showsFourLabeledTabsWithTodaySelected() {
+    fun showsFourLabeledTabsWithTodayFeedSelected() {
         setApp()
 
         TopLevelDestination.entries.forEach { destination ->
@@ -72,7 +110,9 @@ class MoonglishAppTest {
         }
         composeRule.onNodeWithTag(TopLevelDestination.TODAY.testTag).assertIsSelected()
         composeRule.onNodeWithTag(TopLevelDestination.FRIENDS.testTag).assertIsNotSelected()
-        composeRule.onNodeWithText(text(R.string.today_soon_title)).assertIsDisplayed()
+        // O feed abre na primeira lição não concluída, com a barra de abas visível por cima.
+        composeRule.onNodeWithTag(TodayTestTags.FEED).assertIsDisplayed()
+        lessonInfo(2).assertIsDisplayed()
     }
 
     @Test
@@ -88,7 +128,23 @@ class MoonglishAppTest {
         composeRule.onNodeWithTag(ComingSoonTestTags.TODAY_ACTION).performClick()
 
         composeRule.onNodeWithTag(TopLevelDestination.TODAY.testTag).assertIsSelected()
-        composeRule.onNodeWithText(text(R.string.today_soon_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(TodayTestTags.FEED).assertIsDisplayed()
+    }
+
+    @Test
+    fun feedKeepsItsPageAcrossTabsAndTodayTabGoesBackToTheFirstUnfinishedLesson() {
+        setApp()
+
+        composeRule.onNodeWithTag(TodayTestTags.FEED).performTouchInput { swipeUp() }
+        lessonInfo(3).assertIsDisplayed()
+
+        composeRule.onNodeWithTag(TopLevelDestination.PROGRESS.testTag).performClick()
+        composeRule.onNodeWithTag(TopLevelDestination.TODAY.testTag).performClick()
+        lessonInfo(3).assertIsDisplayed()
+
+        // Toque em Hoje estando em Hoje: volta para a primeira lição não concluída (seção 4.3).
+        composeRule.onNodeWithTag(TopLevelDestination.TODAY.testTag).performClick()
+        lessonInfo(2).assertIsDisplayed()
     }
 
     @Test
@@ -99,6 +155,7 @@ class MoonglishAppTest {
 
         composeRule.onNodeWithText(text(R.string.progress_soon_title)).assertIsDisplayed()
         composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).assertDoesNotExist()
+        composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).assertDoesNotExist()
     }
 
     @Test
@@ -110,6 +167,7 @@ class MoonglishAppTest {
         composeRule.onNodeWithText(text(R.string.account_soon_title)).assertIsDisplayed()
         composeRule
             .onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY)
+            .performScrollTo()
             .assertIsDisplayed()
             .assert(hasLabel(text(R.string.account_privacy_link)))
             .performClick()
@@ -123,11 +181,82 @@ class MoonglishAppTest {
         setApp(openResult = LinkOpenResult.NO_APP)
 
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
-        composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).performClick()
+        composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).performScrollTo().performClick()
 
         composeRule.onNodeWithText(text(R.string.account_privacy_no_browser)).assertIsDisplayed()
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).assertIsSelected()
         composeRule.onNodeWithText(text(R.string.account_soon_title)).assertIsDisplayed()
+    }
+
+    @Test
+    fun accountAnalyticsSwitchShowsAndChangesTheStoredConsent() {
+        setApp()
+
+        composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
+        composeRule.onNodeWithText(text(R.string.account_privacy_section)).performScrollTo().assertIsDisplayed()
+        val toggle =
+            composeRule
+                .onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE)
+                .performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch))
+                .assert(hasLabel(text(R.string.account_analytics_title)))
+                .assert(hasLabel(text(R.string.account_analytics_body)))
+                .assertIsOff()
+
+        toggle.performClick()
+        toggle.assertIsOn()
+        assertEquals(AnalyticsConsent.GRANTED, consent.current.consent)
+
+        toggle.performClick()
+        toggle.assertIsOff()
+        assertEquals(AnalyticsConsent.DENIED, consent.current.consent)
+    }
+
+    @Test
+    fun failedSwitchSaveKeepsItOffAndShowsMessage() {
+        consent.failWrites = true
+        setApp()
+
+        composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
+        composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).performScrollTo().performClick()
+
+        composeRule
+            .onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Off))
+        composeRule.onNodeWithText(text(R.string.account_analytics_save_error)).assertIsDisplayed()
+    }
+
+    @Test
+    fun firstOpenShowsConsentSheetOverTodayAndAcceptStoresTheChoice() {
+        val firstOpen = FakeConsentRepository()
+        setApp(consentRepository = firstOpen)
+
+        composeRule.onNodeWithTag(ConsentTestTags.TITLE).assertIsDisplayed()
+        composeRule.onNodeWithTag(ConsentTestTags.ACCEPT).assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ConsentTestTags.SHEET).assertDoesNotExist()
+        assertEquals(AnalyticsConsent.GRANTED, firstOpen.current.consent)
+        lessonInfo(2).assertIsDisplayed()
+    }
+
+    @Test
+    fun declineOnTheSheetStoresDenied() {
+        val firstOpen = FakeConsentRepository()
+        setApp(consentRepository = firstOpen)
+
+        composeRule.onNodeWithTag(ConsentTestTags.DECLINE).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(ConsentTestTags.SHEET).assertDoesNotExist()
+        assertEquals(AnalyticsConsent.DENIED, firstOpen.current.consent)
+    }
+
+    @Test
+    fun answeredConsentDoesNotShowTheSheet() {
+        setApp()
+
+        composeRule.onNodeWithTag(ConsentTestTags.SHEET).assertDoesNotExist()
     }
 
     @Test

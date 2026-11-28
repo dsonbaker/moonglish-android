@@ -59,11 +59,11 @@ android {
             "POSTHOG_API_KEY",
             localConfig("moonglish.posthog.apiKey", "MOONGLISH_POSTHOG_API_KEY").asBuildConfigString(),
         )
-        // Nuvem da UE, como pede o ADR-0001.
+        // Nuvem dos EUA, como pede o ADR-0001 (decisão P20).
         buildConfigField(
             "String",
             "POSTHOG_HOST",
-            localConfig("moonglish.posthog.host", "MOONGLISH_POSTHOG_HOST", "https://eu.i.posthog.com")
+            localConfig("moonglish.posthog.host", "MOONGLISH_POSTHOG_HOST", "https://us.i.posthog.com")
                 .asBuildConfigString(),
         )
         // Política de privacidade (D6). Endereço provisório até a página existir.
@@ -79,7 +79,33 @@ android {
     }
 
     buildTypes {
+        debug {
+            // API do Moonglish no debug: o mock do contrato (`go run ./cmd/mock` no repo api) pelo
+            // `adb reverse tcp:4010 tcp:4010`. Outro endereço: moonglish.api.baseUrl no local.properties.
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                localConfig("moonglish.api.baseUrl", "MOONGLISH_API_BASE_URL_DEBUG", "http://127.0.0.1:4010/")
+                    .asBuildConfigString(),
+            )
+            // Só debug e só contra o mock: escolhe um exemplo do contrato pelo cabeçalho Prefer
+            // (ex.: "code=500", "example=lista-vazia"), para ver os estados de Hoje no aparelho.
+            buildConfigField(
+                "String",
+                "API_MOCK_PREFER",
+                localConfig("moonglish.api.mockPrefer", "MOONGLISH_API_MOCK_PREFER").asBuildConfigString(),
+            )
+        }
         release {
+            // Endereço do backend de produção, ainda sem domínio: `.invalid` falha de forma clara
+            // até MOONGLISH_API_BASE_URL (CI) ou moonglish.api.releaseBaseUrl ser configurado.
+            buildConfigField(
+                "String",
+                "API_BASE_URL",
+                localConfig("moonglish.api.releaseBaseUrl", "MOONGLISH_API_BASE_URL", "https://api.moonglish.invalid/")
+                    .asBuildConfigString(),
+            )
+            buildConfigField("String", "API_MOCK_PREFER", "\"\"")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -136,6 +162,17 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.kotlinx.serialization.core)
+    implementation(libs.kotlinx.serialization.json)
+
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    // Aluno anônimo e escolha de análise guardados no aparelho (token cifrado com o Keystore).
+    implementation(libs.androidx.datastore.preferences)
+
+    // API do Moonglish (api/openapi.yaml do repo api).
+    implementation(libs.retrofit)
+    implementation(libs.retrofit.converter.kotlinx.serialization)
+    implementation(libs.okhttp)
 
     implementation(libs.posthog.android)
 
@@ -148,4 +185,6 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.okhttp.mockwebserver3)
 }

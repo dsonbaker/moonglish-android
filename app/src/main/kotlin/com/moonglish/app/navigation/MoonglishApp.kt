@@ -1,10 +1,12 @@
 package com.moonglish.app.navigation
 
+import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,25 +17,41 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
+import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.account.AccountPrivacySection
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
+import com.moonglish.app.feature.consent.ConsentSheet
+import com.moonglish.app.feature.consent.ConsentViewModel
+import com.moonglish.app.feature.today.TodayScreen
+import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.links.rememberLinkOpener
@@ -48,22 +66,27 @@ object MoonglishAppTestTags {
  * Casca do app: barra com as 4 abas e o conteúdo da aba atual.
  *
  * NavigationBar do M3 em telas compactas e médias; NavigationRail em largura expandida
- * (docs/design/licao/estados.md, seção 4).
+ * (docs/design/licao/estados.md, seção 6). Em Hoje, a barra fica escura sobre `media-background`
+ * (F2) e os ícones da barra de status ficam claros sobre o feed.
  *
- * Links externos abrem pelo [linkOpener] (Custom Tabs, S-29). Sem app para abrir o endereço, uma
- * snackbar acima da barra de abas diz o que fazer, e o app segue aberto.
+ * A S-40 aparece por cima de tudo na primeira abertura (seção 18). Links externos abrem pelo
+ * [linkOpener] (Custom Tabs, S-29); sem app para o endereço, uma snackbar acima da barra de abas
+ * diz o que fazer, e o app segue aberto.
  */
 @Composable
 fun MoonglishApp(
     privacyPolicyUrl: String,
     modifier: Modifier = Modifier,
     linkOpener: LinkOpener = rememberLinkOpener(),
+    todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
+    consentViewModel: ConsentViewModel = viewModel(factory = ConsentViewModel.Factory),
 ) {
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
+    val saveErrorMessage = stringResource(R.string.account_analytics_save_error)
     val openPrivacyPolicy: () -> Unit = {
         val result = linkOpener.open(privacyPolicyUrl)
         // Um aviso por vez: tocar de novo enquanto ele aparece não empilha outro.
@@ -73,63 +96,142 @@ fun MoonglishApp(
     }
     val layoutType = navigationSuiteTypeFor(currentWindowAdaptiveInfo().windowSizeClass)
 
+    val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+    val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
+    var todayReselectRequests by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(consentState.saveFailed) {
+        if (consentState.saveFailed) {
+            // No escopo da tela: consumir o erro muda a chave deste efeito, e a snackbar não pode
+            // ser cancelada junto.
+            scope.launch { snackbarHostState.showSnackbar(saveErrorMessage) }
+            consentViewModel.onSaveErrorShown()
+        }
+    }
+
     val entryProvider =
         entryProvider {
-            TopLevelDestination.entries.forEach { destination ->
+            entry(TopLevelDestination.TODAY.route) {
+                TodayScreen(
+                    state = todayState,
+                    onRetry = todayViewModel::retry,
+                    reselectRequests = todayReselectRequests,
+                )
+            }
+            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
                 entry(destination.route) {
                     ComingSoonScreen(
                         content = comingSoonContentFor(destination),
                         onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
-                        onOpenPrivacyPolicy = openPrivacyPolicy,
                     )
                 }
             }
-        }
-
-    NavigationSuiteScaffold(
-        navigationSuiteItems = {
-            TopLevelDestination.entries.forEach { destination ->
-                val selected = destination == navigationState.currentDestination
-                item(
-                    selected = selected,
-                    onClick = { navigator.selectTab(destination) },
-                    icon = {
-                        Icon(
-                            painter =
-                                painterResource(
-                                    if (selected) destination.selectedIconRes else destination.unselectedIconRes,
-                                ),
-                            // O rótulo visível já nomeia a aba para o leitor de tela.
-                            contentDescription = null,
+            entry(TopLevelDestination.ACCOUNT.route) {
+                ComingSoonScreen(
+                    content = comingSoonContentFor(TopLevelDestination.ACCOUNT),
+                    onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                    footer = {
+                        AccountPrivacySection(
+                            analyticsEnabled = consentState.analyticsEnabled,
+                            onAnalyticsToggle = consentViewModel::onAnalyticsToggle,
+                            onOpenPrivacyPolicy = openPrivacyPolicy,
                         )
                     },
-                    label = { Text(stringResource(destination.labelRes)) },
-                    modifier = Modifier.testTag(destination.testTag),
                 )
             }
-        },
-        // Raiz da UI: as testTags viram resource-id para o Maestro (plano de teste, dependência M1).
-        modifier = modifier.semantics { testTagsAsResourceId = true },
-        layoutType = layoutType,
-    ) {
-        Box(Modifier.fillMaxSize()) {
-            NavDisplay(
-                entries = navigationState.toDecoratedEntries(entryProvider),
-                onBack = navigator::goBack,
-                // Troca de aba por esmaecimento curto (motion.duration.short), sem deslizar.
-                transitionSpec = { tabFade() },
-                popTransitionSpec = { tabFade() },
-                predictivePopTransitionSpec = { tabFade() },
-            )
-            // Snackbar M3 acima da barra de abas, como as outras mensagens curtas (estados.md).
-            SnackbarHost(
-                hostState = snackbarHostState,
-                modifier =
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
-                        .testTag(MoonglishAppTestTags.SNACKBAR_HOST),
-            )
+        }
+
+    val onToday = navigationState.currentDestination == TopLevelDestination.TODAY
+    val shellDark = onToday || isSystemInDarkTheme()
+    LightStatusBarIcons(enabled = !shellDark)
+
+    // Hoje é sempre escuro, com a barra de abas sobre `media-background`; as outras abas seguem
+    // o tema do sistema (F2, estados.md seção 7).
+    MoonglishTheme(darkTheme = shellDark) {
+        val mediaBackground = MoonglishTheme.extendedColors.mediaBackground
+        NavigationSuiteScaffold(
+            navigationSuiteItems = {
+                TopLevelDestination.entries.forEach { destination ->
+                    val selected = destination == navigationState.currentDestination
+                    item(
+                        selected = selected,
+                        onClick = {
+                            if (selected && destination == TopLevelDestination.TODAY) {
+                                todayReselectRequests++
+                            } else {
+                                navigator.selectTab(destination)
+                            }
+                        },
+                        icon = {
+                            Icon(
+                                painter =
+                                    painterResource(
+                                        if (selected) destination.selectedIconRes else destination.unselectedIconRes,
+                                    ),
+                                // O rótulo visível já nomeia a aba para o leitor de tela.
+                                contentDescription = null,
+                            )
+                        },
+                        label = { Text(stringResource(destination.labelRes)) },
+                        modifier = Modifier.testTag(destination.testTag),
+                    )
+                }
+            },
+            // Raiz da UI: as testTags viram resource-id para o Maestro (plano de teste, dependência M1).
+            modifier = modifier.semantics { testTagsAsResourceId = true },
+            layoutType = layoutType,
+            navigationSuiteColors =
+                if (onToday) {
+                    NavigationSuiteDefaults.colors(
+                        navigationBarContainerColor = mediaBackground,
+                        navigationRailContainerColor = mediaBackground,
+                    )
+                } else {
+                    NavigationSuiteDefaults.colors()
+                },
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                NavDisplay(
+                    entries = navigationState.toDecoratedEntries(entryProvider),
+                    onBack = navigator::goBack,
+                    // Troca de aba por esmaecimento curto (motion.duration.short), sem deslizar.
+                    transitionSpec = { tabFade() },
+                    popTransitionSpec = { tabFade() },
+                    predictivePopTransitionSpec = { tabFade() },
+                )
+                // Snackbar M3 acima da barra de abas, como as outras mensagens curtas (estados.md).
+                SnackbarHost(
+                    hostState = snackbarHostState,
+                    modifier =
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .windowInsetsPadding(WindowInsets.safeDrawing)
+                            .testTag(MoonglishAppTestTags.SNACKBAR_HOST),
+                )
+            }
+        }
+    }
+
+    // A S-40 segue o tema do sistema, mesmo com Hoje escuro por trás (seção 18.8).
+    if (consentState.sheetVisible) {
+        ConsentSheet(
+            onAccept = consentViewModel::onAccept,
+            onDecline = consentViewModel::onDecline,
+            onDismiss = consentViewModel::onDismiss,
+            onOpenPrivacyPolicy = openPrivacyPolicy,
+        )
+    }
+}
+
+/** Ícones da barra de status e de navegação escuros só sobre fundo claro. */
+@Composable
+private fun LightStatusBarIcons(enabled: Boolean) {
+    val window = LocalActivity.current?.window ?: return
+    val view = LocalView.current
+    SideEffect {
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = enabled
+            isAppearanceLightNavigationBars = enabled
         }
     }
 }

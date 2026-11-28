@@ -8,7 +8,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PostHogSetupTest {
-    private val host = "https://eu.i.posthog.com"
+    private val host = "https://us.i.posthog.com"
 
     @Test
     fun withoutKeyTheSdkDoesNotStart() {
@@ -29,6 +29,8 @@ class PostHogSetupTest {
     fun noAutomaticCaptureThatCouldCarryStudentTextOrPersonalData() {
         val config = PostHogSetup.configFor(AnalyticsSettings(apiKey = "phc_test", host = host))!!
 
+        // Q4: sem eventos automáticos de ciclo de vida do app.
+        assertFalse(config.captureApplicationLifecycleEvents)
         assertFalse(config.captureScreenViews)
         assertFalse(config.captureDeepLinks)
         assertFalse(config.sessionReplay)

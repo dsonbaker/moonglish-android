@@ -27,11 +27,30 @@ sdk.dir=/caminho/para/Android/Sdk
 
 # Opcional. Sem chave, o PostHog não inicia.
 moonglish.posthog.apiKey=phc_...
-# Opcional. Padrão: nuvem da UE (ADR-0001).
-moonglish.posthog.host=https://eu.i.posthog.com
+# Opcional. Padrão: nuvem dos EUA (ADR-0001, P20).
+moonglish.posthog.host=https://us.i.posthog.com
 # Opcional. Padrão: endereço provisório até a página da Política existir.
 moonglish.privacyPolicyUrl=https://...
+
+# Opcional, só debug. Padrão: o mock do contrato em http://127.0.0.1:4010/ (ver abaixo).
+moonglish.api.baseUrl=http://127.0.0.1:4010/
+# Opcional, só debug e só contra o mock: cabeçalho Prefer em toda chamada, para ver os estados de
+# Hoje no aparelho (ex.: code=500 para o erro, example=lista-vazia para o vazio).
+moonglish.api.mockPrefer=
 ```
+
+O build de release usa `moonglish.api.releaseBaseUrl` (ou `MOONGLISH_API_BASE_URL` no CI); sem isso, aponta para `https://api.moonglish.invalid/` e falha de forma clara.
+
+### API no debug (mock do contrato)
+
+```bash
+# no repositório moonglish-api
+go run ./cmd/mock                       # escuta em 127.0.0.1:4010
+# com o aparelho ou emulador no adb
+adb -s <serial> reverse tcp:4010 tcp:4010
+```
+
+HTTP sem TLS só é aceito no debug e só para `127.0.0.1`, `localhost` e `10.0.2.2` (`src/debug/res/xml/network_security_config.xml`).
 
 No CI, as mesmas chaves entram por variável de ambiente: `MOONGLISH_POSTHOG_API_KEY`, `MOONGLISH_POSTHOG_HOST`, `MOONGLISH_PRIVACY_POLICY_URL` (ou `-Pmoonglish.posthog.apiKey=...`).
 

@@ -1,6 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup e transferência entre aparelhos (Android 12+). Sem exclusões por enquanto: o app ainda não guarda dados do aluno. -->
+<!-- Backup e transferência entre aparelhos (Android 12+). -->
 <data-extraction-rules>
-    <cloud-backup />
-    <device-transfer />
+    <!--
+        Aluno anônimo (token e installation_id cifrados com uma chave do Keystore, que não vai no
+        backup) e escolha de análise de uso: ficam só no aparelho. Desinstalar apaga os dois.
+    -->
+    <cloud-backup>
+        <exclude domain="file" path="datastore/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="datastore/" />
+    </device-transfer>
 </data-extraction-rules>

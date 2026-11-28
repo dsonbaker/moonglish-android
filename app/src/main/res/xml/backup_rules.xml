@@ -1,3 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Backup automático (Android 11 e anteriores). Mesmas regras de data_extraction_rules.xml. -->
-<full-backup-content />
+<full-backup-content>
+    <!--
+        Aluno anônimo (token e installation_id cifrados com uma chave do Keystore, que não vai no
+        backup) e escolha de análise de uso: ficam só no aparelho. Desinstalar apaga os dois.
+    -->
+    <exclude domain="file" path="datastore/" />
+</full-backup-content>

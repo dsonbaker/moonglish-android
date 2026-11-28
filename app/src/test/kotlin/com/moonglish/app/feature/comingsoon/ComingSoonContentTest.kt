@@ -4,21 +4,31 @@ import com.moonglish.app.R
 import com.moonglish.app.navigation.TopLevelDestination
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ComingSoonContentTest {
     @Test
-    fun onlyAccountShowsPrivacyPolicyLink() {
-        val withLink = TopLevelDestination.entries.filter { comingSoonContentFor(it).showPrivacyPolicy }
+    fun onlyAccountShowsPrivacyGroup() {
+        val withLink = comingSoonDestinations.filter { comingSoonContentFor(it).showPrivacyPolicy }
 
         assertEquals(listOf(TopLevelDestination.ACCOUNT), withLink)
     }
 
     @Test
-    fun todayActionAppearsOutsideToday() {
-        assertFalse(comingSoonContentFor(TopLevelDestination.TODAY).showTodayAction)
-        listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS, TopLevelDestination.ACCOUNT).forEach {
+    fun todayIsTheFeedNotAComingSoonNotice() {
+        assertFalse(TopLevelDestination.TODAY in comingSoonDestinations)
+        assertThrows(IllegalArgumentException::class.java) { comingSoonContentFor(TopLevelDestination.TODAY) }
+    }
+
+    @Test
+    fun todayActionAppearsOnEveryComingSoonTab() {
+        assertEquals(
+            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS, TopLevelDestination.ACCOUNT),
+            comingSoonDestinations,
+        )
+        comingSoonDestinations.forEach {
             assertTrue("$it deveria ter o botão Ver lições de hoje", comingSoonContentFor(it).showTodayAction)
         }
     }
@@ -35,7 +45,7 @@ class ComingSoonContentTest {
 
     @Test
     fun screenTitleIsTheTabLabel() {
-        TopLevelDestination.entries.forEach {
+        comingSoonDestinations.forEach {
             assertEquals(it.labelRes, comingSoonContentFor(it).screenTitleRes)
         }
     }

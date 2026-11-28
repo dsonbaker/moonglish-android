@@ -5,29 +5,25 @@ import androidx.annotation.StringRes
 import com.moonglish.app.R
 import com.moonglish.app.navigation.TopLevelDestination
 
-/** O que o aviso "chega em breve" de cada aba mostra (estados.md, seção 7). */
+/** O que o aviso "chega em breve" de cada aba mostra (estados.md, seção 9). */
 data class ComingSoonContent(
     @param:StringRes val screenTitleRes: Int,
     @param:DrawableRes val iconRes: Int,
     @param:StringRes val titleRes: Int,
     @param:StringRes val bodyRes: Int,
-    /** "Ver lições de hoje": só faz sentido fora da aba Hoje. */
+    /** "Ver lições de hoje": caminho de volta para o feed. */
     val showTodayAction: Boolean,
-    /** Link para a Política de privacidade: só na aba Conta (D6). */
+    /** Grupo Privacidade (interruptor "Análise de uso" e Política de privacidade): só na Conta. */
     val showPrivacyPolicy: Boolean,
 )
 
+/** Abas ainda sem conteúdo. Hoje não entra: desde o ticket 03 é o feed vertical (S-05). */
+val comingSoonDestinations: List<TopLevelDestination> =
+    listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS, TopLevelDestination.ACCOUNT)
+
 fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
     when (destination) {
-        TopLevelDestination.TODAY ->
-            ComingSoonContent(
-                screenTitleRes = R.string.tab_today,
-                iconRes = R.drawable.ic_tab_today_outlined,
-                titleRes = R.string.today_soon_title,
-                bodyRes = R.string.today_soon_body,
-                showTodayAction = false,
-                showPrivacyPolicy = false,
-            )
+        TopLevelDestination.TODAY -> throw IllegalArgumentException("Hoje é o feed de lições, não um aviso")
         TopLevelDestination.FRIENDS ->
             ComingSoonContent(
                 screenTitleRes = R.string.tab_friends,

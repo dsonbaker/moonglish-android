@@ -2,6 +2,7 @@ package com.moonglish.app.feature.comingsoon
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -20,7 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -36,25 +36,28 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.account.AccountPrivacySection
 import com.moonglish.app.navigation.TopLevelDestination
 
 /** Tags estáveis para os testes de UI. */
 object ComingSoonTestTags {
     const val TODAY_ACTION = "coming_soon_today_action"
+
+    /** Linha da Política de privacidade no grupo Privacidade da Conta (mesmo id do ticket 02). */
     const val PRIVACY_POLICY = "coming_soon_privacy_policy"
 }
 
 /**
- * Aba ainda sem conteúdo: título da aba e aviso "chega em breve" centralizado. É o único estado
- * desta tela (estados.md, seção 7): ela é estática e não chama a API, então não tem carregando,
- * erro nem offline.
+ * Aba ainda sem conteúdo: título da aba e aviso "chega em breve" centralizado (estados.md, seção
+ * 9). A tela é estática e não chama a API, então não tem carregando, erro nem offline. Na Conta,
+ * [footer] traz o grupo Privacidade abaixo do aviso.
  */
 @Composable
 fun ComingSoonScreen(
     content: ComingSoonContent,
     onSeeTodayLessons: () -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
+    footer: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(
         modifier =
@@ -83,10 +86,12 @@ fun ComingSoonScreen(
             ComingSoonNotice(
                 content = content,
                 onSeeTodayLessons = onSeeTodayLessons,
-                onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.weight(1f))
+            if (footer != null) {
+                Box(Modifier.padding(bottom = MoonglishSpacing.md)) { footer() }
+            }
         }
     }
 }
@@ -95,7 +100,6 @@ fun ComingSoonScreen(
 private fun ComingSoonNotice(
     content: ComingSoonContent,
     onSeeTodayLessons: () -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -135,17 +139,6 @@ private fun ComingSoonNotice(
                 Text(text = stringResource(R.string.soon_action_today))
             }
         }
-        if (content.showPrivacyPolicy) {
-            TextButton(
-                onClick = onOpenPrivacyPolicy,
-                modifier =
-                    Modifier
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .testTag(ComingSoonTestTags.PRIVACY_POLICY),
-            ) {
-                Text(text = stringResource(R.string.account_privacy_link))
-            }
-        }
     }
 }
 
@@ -159,7 +152,9 @@ private fun ComingSoonAccountPreview() {
             ComingSoonScreen(
                 content = comingSoonContentFor(TopLevelDestination.ACCOUNT),
                 onSeeTodayLessons = {},
-                onOpenPrivacyPolicy = {},
+                footer = {
+                    AccountPrivacySection(analyticsEnabled = false, onAnalyticsToggle = {}, onOpenPrivacyPolicy = {})
+                },
             )
         }
     }
@@ -174,7 +169,6 @@ private fun ComingSoonFriendsPreview() {
             ComingSoonScreen(
                 content = comingSoonContentFor(TopLevelDestination.FRIENDS),
                 onSeeTodayLessons = {},
-                onOpenPrivacyPolicy = {},
             )
         }
     }
