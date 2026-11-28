@@ -45,6 +45,18 @@ No CI, as mesmas chaves entram por variável de ambiente: `MOONGLISH_POSTHOG_API
 ./gradlew -p build-logic test  # testes do gerador de tema
 ```
 
+## Testes de ponta a ponta (Maestro)
+
+Fluxos em `.maestro/` (configuração em `.maestro/config.yaml`). Precisam de um aparelho ou emulador pelo adb e do [Maestro](https://docs.maestro.dev) no PATH ou em `~/.maestro/bin`.
+
+```bash
+ANDROID_SERIAL=<serial> ./gradlew installDebug
+maestro --device <serial> test .maestro                         # todos os fluxos
+maestro --device <serial> test .maestro --test-output-dir /tmp/maestro   # capturas fora do repositório
+```
+
+Sem `--test-output-dir`, as capturas do `takeScreenshot` vão para `~/.maestro/tests/`. Seletores pelo texto de `strings.xml` até as tags de teste virarem `resource-id` (`testTagsAsResourceId`).
+
 ## Tema gerado dos tokens de design
 
 O tema vem de `design/tokens/` do hub (decisão DD-0001, T3). O gerador fica neste repositório, em `build-logic/` (plugin Gradle `moonglish.design-tokens`), e a saída gerada é versionada aqui, para o build e o CI não dependerem do hub.

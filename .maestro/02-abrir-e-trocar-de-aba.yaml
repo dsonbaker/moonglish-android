@@ -1,0 +1,95 @@
+# Ticket 02, subtarefa e. Casos LI-H2-14, LI-H2-16 e parte automatizável de LI-H2-21
+# (plano de teste no hub: qa/plans/licao.md).
+#
+# Seletores: texto de app/src/main/res/values/strings.xml. As tags de teste do app ainda não
+# viram resource-id (falta testTagsAsResourceId, dependência M1 do plano); quando virar, troque
+# os textos por id: tab_today, tab_friends, tab_progress, tab_account,
+# coming_soon_today_action e coming_soon_privacy_policy.
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+# Capturas: takeScreenshot grava em ~/.maestro/tests/<data>/ ou em --test-output-dir, nunca no repo.
+appId: com.moonglish.app
+name: 02 abrir o app e trocar de aba
+tags:
+  - ticket-02
+  - smoke
+---
+# Abertura a frio a partir de estado limpo. A launch screen é a do sistema (S-01, OB-01): o app
+# não tem splash próprio e vai direto para Hoje.
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: "As lições chegam em breve"   # today_soon_title
+    timeout: 15000
+
+# Hoje: aba selecionada, sem "Ver lições de hoje" nem link da Política.
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Hoje"                        # tab_today
+- assertVisible: "Aqui você vai ver as lições do A2 ao B1 e começar a próxima com um toque."
+- assertNotVisible: "Ver lições de hoje"
+- assertNotVisible: "Política de privacidade"
+- takeScreenshot: 01-hoje
+
+# Amigos
+- tapOn: "Amigos"                           # tab_friends
+- assertVisible: "Amigos chega em breve"    # friends_soon_title
+- assertVisible: "Aqui você vai ver os amigos que convidar e o ranking da semana."
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Amigos"
+- assertVisible: "Ver lições de hoje"       # soon_action_today
+- assertNotVisible: "Política de privacidade"
+- takeScreenshot: 02-amigos
+
+# Progresso
+- tapOn: "Progresso"                        # tab_progress
+- assertVisible: "Progresso chega em breve" # progress_soon_title
+- assertVisible: "Aqui você vai ver as lições concluídas e as reduções que já entendeu."
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Progresso"
+- assertVisible: "Ver lições de hoje"
+- assertNotVisible: "Política de privacidade"
+- takeScreenshot: 03-progresso
+
+# Conta, com o link da Política de privacidade (D6)
+- tapOn: "Conta"                            # tab_account
+- assertVisible: "Conta chega em breve"     # account_soon_title
+- assertVisible: "Aqui vão ficar seus dados, a assinatura e as configurações."
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Conta"
+- assertVisible: "Ver lições de hoje"
+- assertVisible: "Política de privacidade"  # account_privacy_link
+- takeScreenshot: 04-conta
+
+# O link abre o navegador do sistema: o app sai da frente. O navegador muda por aparelho, então o
+# fluxo confere só que a tela da Conta saiu e que voltar traz o app na mesma aba.
+- tapOn: "Política de privacidade"
+- extendedWaitUntil:
+    notVisible: "Conta chega em breve"
+    timeout: 10000
+- takeScreenshot: 05-politica-no-navegador
+- back
+- extendedWaitUntil:
+    visible: "Conta chega em breve"
+    timeout: 10000
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Conta"
+
+# "Ver lições de hoje" volta para Hoje.
+- tapOn: "Ver lições de hoje"
+- assertVisible: "As lições chegam em breve"
+- assertVisible:
+    selected: true
+    containsDescendants:
+      - text: "Hoje"
+- assertNotVisible: "Ver lições de hoje"
+- takeScreenshot: 06-de-volta-a-hoje
