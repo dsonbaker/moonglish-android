@@ -5,6 +5,8 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import retrofit2.HttpException
 import java.io.IOException
+import java.security.GeneralSecurityException
+import java.security.ProviderException
 import java.time.format.DateTimeParseException
 
 /** Por que uma chamada à API falhou, no formato que a UI precisa para escolher o estado. */
@@ -20,6 +22,13 @@ sealed interface ApiError {
 
     /** Resposta fora do contrato (JSON que não bate com os modelos). */
     data object InvalidResponse : ApiError
+
+    /**
+     * O aparelho não conseguiu cifrar ou guardar a sessão: o Keystore ou a cifra falharam ao criar a
+     * chave ou ao cifrar (`GeneralSecurityException`, `KeyStoreException`, `ProviderException`). A
+     * tela mostra o erro com "Tentar de novo"; a chave é criada de novo na próxima tentativa.
+     */
+    data object SecureStorage : ApiError
 }
 
 sealed interface ApiResult<out T> {
@@ -38,7 +47,11 @@ inline fun <T, R> ApiResult<T>.map(transform: (T) -> R): ApiResult<R> =
         is ApiResult.Failure -> this
     }
 
-/** Converte as exceções do Retrofit e do OkHttp em [ApiResult], num lugar só. */
+/**
+ * Converte as exceções do Retrofit e do OkHttp em [ApiResult], num lugar só. As do Keystore e da
+ * cifra, que a sessão do aluno usa antes da chamada, viram [ApiError.SecureStorage] em vez de
+ * fecharem o app (alguns aparelhos lançam ao criar a chave ou ao cifrar).
+ */
 suspend inline fun <T> apiCall(
     json: Json,
     crossinline block: suspend () -> T,
@@ -57,6 +70,11 @@ suspend inline fun <T> apiCall(
         ApiResult.Failure(ApiError.InvalidResponse)
     } catch (invalid: DateTimeParseException) {
         ApiResult.Failure(ApiError.InvalidResponse)
+    } catch (keystore: GeneralSecurityException) {
+        // Inclui KeyStoreException e as falhas de chave inválida ou parâmetro do Keystore.
+        ApiResult.Failure(ApiError.SecureStorage)
+    } catch (keystore: ProviderException) {
+        ApiResult.Failure(ApiError.SecureStorage)
     }
 
 /** Lê o `code` do corpo `application/problem+json`; sem corpo legível, fica só o status. */

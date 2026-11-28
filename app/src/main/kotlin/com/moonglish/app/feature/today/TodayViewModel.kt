@@ -35,7 +35,7 @@ sealed interface TodayUiState {
     /** A API respondeu lista vazia: "Nenhuma lição ainda". */
     data object Empty : TodayUiState
 
-    /** Falha da API na criação do aluno ou na lista. */
+    /** Falha da API na criação do aluno ou na lista, ou do Keystore ao guardar a sessão. */
     data object Error : TodayUiState
 
     /** Sem rede na abertura; tenta de novo sozinho quando a rede volta. */

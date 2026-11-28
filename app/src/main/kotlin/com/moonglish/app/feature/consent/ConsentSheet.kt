@@ -59,6 +59,13 @@ object ConsentTestTags {
     const val POLICY = "consent_policy"
 }
 
+/**
+ * Ordem do leitor de tela na S-40 (18.8): o grupo do conteúdo, com o título no começo, vem antes
+ * da alça, que é irmã dele no sheet e fica com o índice padrão (0). O índice só ordena irmãos do
+ * mesmo grupo de travessia.
+ */
+internal const val CONSENT_CONTENT_TRAVERSAL_INDEX = -1f
+
 /** A partir desta escala de fonte, os dois botões empilham em largura total (seção 18.7). */
 private const val STACKED_BUTTONS_FONT_SCALE = 1.5f
 
@@ -77,7 +84,7 @@ private val consentItems =
  *   principal nem recebe foco de início (18.4).
  * - Arrastar, tocar fora ou o voltar (preditivo) chamam [onDismiss]: conta como "Agora não", com
  *   uma reaparição na próxima abertura (Q2).
- * - O leitor de tela começa no título (18.8).
+ * - O leitor de tela começa no título e termina na alça (18.8).
  *
  * A escolha só é entregue depois que o sheet desce, para o trecho tocar 300 ms depois de ele sair.
  */
@@ -99,6 +106,9 @@ fun ConsentSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        // A alça fica com o índice padrão (0) e vem depois do conteúdo, que tem -1 (18.8). Um
+        // índice na própria DragHandle não serve: o Material 3 a envolve num nó que funde os
+        // filhos, e o índice do filho se perde na fusão.
         dragHandle = { BottomSheetDefaults.DragHandle() },
         // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca
         // (MoonglishApp): sem isto, as tags consent_* não viram resource-id para o Maestro.
@@ -131,6 +141,9 @@ fun ConsentSheetContent(
                 .semantics {
                     paneTitle = title
                     isTraversalGroup = true
+                    // O grupo inteiro vem antes da alça; sem isto, ela é lida primeiro por estar
+                    // no topo do sheet.
+                    traversalIndex = CONSENT_CONTENT_TRAVERSAL_INDEX
                 },
     ) {
         Column(
@@ -149,8 +162,8 @@ fun ConsentSheetContent(
                     Modifier
                         .semantics {
                             heading()
-                            // Primeiro foco do leitor de tela, antes da alça.
-                            traversalIndex = -1f
+                            // Primeiro foco dentro do grupo do conteúdo.
+                            traversalIndex = CONSENT_CONTENT_TRAVERSAL_INDEX
                         }.testTag(ConsentTestTags.TITLE),
             )
             BodyText(R.string.analytics_consent_intro)

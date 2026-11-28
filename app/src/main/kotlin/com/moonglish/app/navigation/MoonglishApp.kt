@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,13 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -102,6 +110,7 @@ fun MoonglishApp(
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
     var todayReselectRequests by remember { mutableIntStateOf(0) }
+    val tabLabels = TopLevelDestination.entries.map { stringResource(it.labelRes) }
 
     LaunchedEffect(consentState.saveFailed) {
         if (consentState.saveFailed) {
@@ -175,7 +184,7 @@ fun MoonglishApp(
                                 contentDescription = null,
                             )
                         },
-                        label = { TabLabel(stringResource(destination.labelRes)) },
+                        label = { TabLabel(stringResource(destination.labelRes), tabLabels) },
                         modifier = Modifier.testTag(destination.testTag),
                     )
                 }
@@ -232,26 +241,88 @@ fun MoonglishApp(
  */
 private const val TAB_LABEL_MIN_SCALE = 0.5f
 
+/** Passo da busca pelo tamanho do rótulo, o mesmo do `TextAutoSize.StepBased` padrão. */
+private const val TAB_LABEL_STEP_SP = 0.25f
+
 /**
  * Rótulo da aba sempre inteiro e em uma linha (Material 3, Navigation bar). Com fonte grande,
- * quando a palavra não cabe na largura da aba, o tamanho do texto diminui só o necessário, em vez
- * de quebrar a palavra ou cortar com reticências.
+ * quando um rótulo não cabe na largura da aba, os quatro diminuem juntos, só o necessário, em vez
+ * de quebrar a palavra ou cortar com reticências. Todos usam a mesma escala: a maior em que o
+ * rótulo mais largo de [allLabels] cabe (estados.md, seção 6).
  */
 @Composable
-private fun TabLabel(text: String) {
+private fun TabLabel(
+    text: String,
+    allLabels: List<String>,
+) {
     val barStyle = LocalTextStyle.current
     val maxFontSize =
         if (barStyle.fontSize.isSp) barStyle.fontSize else MaterialTheme.typography.labelMedium.fontSize
+    val textMeasurer = rememberTextMeasurer()
+    val autoSize =
+        remember(allLabels, barStyle, maxFontSize, textMeasurer) {
+            SharedTabLabelAutoSize(
+                labels = allLabels,
+                style = barStyle,
+                textMeasurer = textMeasurer,
+                minFontSize = maxFontSize * TAB_LABEL_MIN_SCALE,
+                maxFontSize = maxFontSize,
+            )
+        }
     Text(
         text = text,
         maxLines = 1,
         softWrap = false,
-        autoSize =
-            TextAutoSize.StepBased(
-                minFontSize = maxFontSize * TAB_LABEL_MIN_SCALE,
-                maxFontSize = maxFontSize,
-            ),
+        autoSize = autoSize,
     )
+}
+
+/**
+ * Autoajuste comum às abas: em vez de medir só o próprio texto, como o `StepBased`, mede todos os
+ * [labels] com a largura da aba e escolhe o maior tamanho, em passos de [TAB_LABEL_STEP_SP], em
+ * que todos cabem em uma linha. As abas têm a mesma largura, então as quatro chegam ao mesmo
+ * tamanho.
+ */
+private data class SharedTabLabelAutoSize(
+    val labels: List<String>,
+    val style: TextStyle,
+    val textMeasurer: TextMeasurer,
+    val minFontSize: TextUnit,
+    val maxFontSize: TextUnit,
+) : TextAutoSize {
+    override fun TextAutoSizeLayoutScope.getFontSize(
+        constraints: Constraints,
+        text: AnnotatedString,
+    ): TextUnit {
+        if (!constraints.hasBoundedWidth || allFit(maxFontSize, constraints.maxWidth)) return maxFontSize
+        val steps = ((maxFontSize.value - minFontSize.value) / TAB_LABEL_STEP_SP).toInt()
+        // Maior passo em que todos cabem; o tamanho mínimo é o piso.
+        var low = 0
+        var high = steps
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (allFit(sizeAt(middle), constraints.maxWidth)) low = middle else high = middle - 1
+        }
+        return sizeAt(low)
+    }
+
+    private fun sizeAt(step: Int): TextUnit = (minFontSize.value + step * TAB_LABEL_STEP_SP).sp
+
+    private fun TextAutoSizeLayoutScope.allFit(
+        fontSize: TextUnit,
+        maxWidth: Int,
+    ): Boolean =
+        labels.all { label ->
+            !textMeasurer
+                .measure(
+                    text = label,
+                    style = style.copy(fontSize = fontSize),
+                    maxLines = 1,
+                    softWrap = false,
+                    constraints = Constraints(maxWidth = maxWidth),
+                    density = this,
+                ).didOverflowWidth
+        }
 }
 
 /** Ícones da barra de status e de navegação escuros só sobre fundo claro. */
