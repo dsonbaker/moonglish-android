@@ -10,4 +10,5 @@ Este repositório faz parte do Moonglish (app de inglês para iOS e Android, bac
 ## Proibido
 <!-- O verificador lê esta seção. Uma regra objetiva por linha. -->
 - Editar migração já aplicada (só no repo database).
+- Aplicar migração em ambiente compartilhado (só humano; o agente prepara o runbook).
 - Segredo, token ou chave no código.
