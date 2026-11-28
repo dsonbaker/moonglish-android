@@ -1,0 +1,147 @@
+# Ticket 03, subtarefa e: primeira abertura até Hoje. Casos LI-H1-01 (parte de tela), LI-H11-01,
+# LI-H2-01, LI-H2-04, LI-H2-06, LI-H2-09, LI-H2-10 e LI-H2-18 (plano de teste no hub:
+# qa/plans/licao.md, seção 7, fluxo `03-primeira-abertura-ate-hoje`, juntado com `03-feed-deslizar`).
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse). A lista padrão do mock é o
+# exemplo `lista-com-proxima`: lições 1 e 2 concluídas, a 3 em destaque (`next`) e a 4 disponível.
+# Então o feed abre na página de índice 2, "Lição 3 de 4", "Curta de exemplo 3", nível A2.
+#
+# Seletores: resource-id das testTags de Hoje (today_feed, today_lesson_page_N,
+# today_page_announcement, today_lesson_info, today_end_item, tab_today). A S-40 é um
+# ModalBottomSheet, numa janela à parte, e as tags dela ainda não viram resource-id: o fluxo usa
+# o texto de strings.xml (analytics_consent_*) até isso mudar
+# (hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+appId: com.moonglish.app
+name: 03 primeira abertura até Hoje
+tags:
+  - ticket-03
+  - smoke
+---
+# Instalação limpa: sem login, sem diálogo de permissão; a S-40 sobe sobre Hoje com os dois
+# botões (mesmo peso é conferido à mão, LI-H11-01).
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible: "Enviar dados de uso para melhorar o app?"   # analytics_consent_title
+    timeout: 15000
+- assertVisible: "Agora não"                # analytics_consent_decline
+- assertVisible: "Aceitar"                  # analytics_consent_accept
+- assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
+- takeScreenshot: 01-s40-primeira-abertura
+
+# Responder: o sheet desce e Hoje fica na primeira lição não concluída.
+- tapOn: "Agora não"
+- extendedWaitUntil:
+    notVisible: "Enviar dados de uso para melhorar o app?"
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 15000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 3 de 4"
+- assertVisible: "Curta de exemplo 3"       # obra
+- assertVisible: "A2"                       # nível
+- assertNotVisible: "Concluída"
+# A redução foco não aparece antes da resposta (estados.md, seção 4.2): a lição 3 é "gonna".
+- assertNotVisible: "gonna"
+- assertNotVisible: "going to"
+# Barra de abas visível sobre o feed (F2).
+- assertVisible:
+    id: tab_today
+    selected: true
+- takeScreenshot: 02-feed-primeira-nao-concluida
+
+# Deslizar para cima: a próxima da ordem fixa ocupa a tela.
+- swipe:
+    from:
+      id: today_feed
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 10000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 4 de 4"
+- assertVisible: "Curta de exemplo 4"
+- assertVisible: "B1"
+- takeScreenshot: 03-proxima-licao
+
+# Depois da última lição: o item de fim.
+- swipe:
+    from:
+      id: today_feed
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: today_end_item
+    timeout: 10000
+- assertVisible: "Você fez todas as lições disponíveis"   # today_end_title
+- assertVisible: "Refazer a última lição"                 # today_end_action
+- takeScreenshot: 04-item-de-fim
+
+# Sem rolagem infinita: deslizar de novo no item de fim não traz página nova.
+- swipe:
+    from:
+      id: today_feed
+    direction: UP
+- assertVisible:
+    id: today_end_item
+- assertVisible: "Você fez todas as lições disponíveis"
+
+# Deslizar para baixo volta, inclusive para a lição concluída.
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 10000
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 10000
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_1
+    timeout: 10000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 2 de 4"
+- assertVisible: "Curta de exemplo 2"
+- assertVisible: "Concluída"                # lesson_done_badge
+- takeScreenshot: 05-anterior-concluida
+
+# Toque em Hoje estando em Hoje: volta para a primeira lição não concluída (seção 4.3).
+- tapOn:
+    id: tab_today
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 10000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 3 de 4"
+
+# Fechar e reabrir: a escolha ficou guardada, a S-40 não volta e o feed abre na mesma lição.
+- stopApp
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 15000
+- assertNotVisible: "Enviar dados de uso para melhorar o app?"
+- takeScreenshot: 06-reaberto-sem-s40

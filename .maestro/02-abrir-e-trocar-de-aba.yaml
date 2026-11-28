@@ -1,95 +1,134 @@
-# Ticket 02, subtarefa e. Casos LI-H2-14, LI-H2-16 e parte automatizável de LI-H2-21
-# (plano de teste no hub: qa/plans/licao.md).
+# Ticket 02, subtarefa e; atualizado no ticket 03, subtarefa e (a S-40 agora aparece na primeira
+# abertura e Hoje virou o feed vertical). Casos LI-H2-14, LI-H2-16 e parte automatizável de
+# LI-H2-21 (plano de teste no hub: qa/plans/licao.md).
 #
-# Seletores: texto de app/src/main/res/values/strings.xml. As tags de teste do app ainda não
-# viram resource-id (falta testTagsAsResourceId, dependência M1 do plano); quando virar, troque
-# os textos por id: tab_today, tab_friends, tab_progress, tab_account,
-# coming_soon_today_action e coming_soon_privacy_policy.
-# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse): a lista padrão é o exemplo
+# `lista-com-proxima`, com 4 lições e a terceira em destaque.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): tab_today, tab_friends,
+# tab_progress, tab_account, today_feed, coming_soon_today_action, account_analytics_toggle e
+# coming_soon_privacy_policy. A S-40 é um ModalBottomSheet, numa janela à parte, e as tags dela
+# (consent_decline) ainda não viram resource-id: o fluxo usa o texto de strings.xml
+# (analytics_consent_decline) até isso mudar (bug no hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# Sem espera fixa: só assertVisible (que já espera), extendedWaitUntil e scrollUntilVisible.
 # Capturas: takeScreenshot grava em ~/.maestro/tests/<data>/ ou em --test-output-dir, nunca no repo.
 appId: com.moonglish.app
 name: 02 abrir o app e trocar de aba
 tags:
   - ticket-02
+  - ticket-03
   - smoke
 ---
 # Abertura a frio a partir de estado limpo. A launch screen é a do sistema (S-01, OB-01): o app
-# não tem splash próprio e vai direto para Hoje.
+# não tem splash próprio e vai direto para Hoje, com a S-40 por cima (primeira abertura).
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "As lições chegam em breve"   # today_soon_title
+    visible: "Agora não"                    # analytics_consent_decline
     timeout: 15000
+- tapOn: "Agora não"
 
-# Hoje: aba selecionada, sem "Ver lições de hoje" nem link da Política.
+# Hoje: aba selecionada, feed na tela, sem "Ver lições de hoje" nem link da Política.
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 15000
 - assertVisible:
+    id: tab_today
     selected: true
-    containsDescendants:
-      - text: "Hoje"                        # tab_today
-- assertVisible: "Aqui você vai ver as lições do A2 ao B1 e começar a próxima com um toque."
-- assertNotVisible: "Ver lições de hoje"
-- assertNotVisible: "Política de privacidade"
+- assertNotVisible:
+    id: coming_soon_today_action
+- assertNotVisible:
+    id: coming_soon_privacy_policy
 - takeScreenshot: 01-hoje
 
 # Amigos
-- tapOn: "Amigos"                           # tab_friends
+- tapOn:
+    id: tab_friends
 - assertVisible: "Amigos chega em breve"    # friends_soon_title
 - assertVisible: "Aqui você vai ver os amigos que convidar e o ranking da semana."
 - assertVisible:
+    id: tab_friends
     selected: true
-    containsDescendants:
-      - text: "Amigos"
-- assertVisible: "Ver lições de hoje"       # soon_action_today
-- assertNotVisible: "Política de privacidade"
+- assertVisible:
+    id: coming_soon_today_action
+- assertNotVisible:
+    id: coming_soon_privacy_policy
+- assertNotVisible:
+    id: account_analytics_toggle
 - takeScreenshot: 02-amigos
 
 # Progresso
-- tapOn: "Progresso"                        # tab_progress
+- tapOn:
+    id: tab_progress
 - assertVisible: "Progresso chega em breve" # progress_soon_title
 - assertVisible: "Aqui você vai ver as lições concluídas e as reduções que já entendeu."
 - assertVisible:
+    id: tab_progress
     selected: true
-    containsDescendants:
-      - text: "Progresso"
-- assertVisible: "Ver lições de hoje"
-- assertNotVisible: "Política de privacidade"
+- assertVisible:
+    id: coming_soon_today_action
+- assertNotVisible:
+    id: coming_soon_privacy_policy
+- assertNotVisible:
+    id: account_analytics_toggle
 - takeScreenshot: 03-progresso
 
-# Conta, com o link da Política de privacidade (D6)
-- tapOn: "Conta"                            # tab_account
+# Conta, com o grupo Privacidade: interruptor "Análise de uso" desligado depois de "Agora não"
+# (Q3) e o link da Política de privacidade (D6).
+- tapOn:
+    id: tab_account
 - assertVisible: "Conta chega em breve"     # account_soon_title
 - assertVisible: "Aqui vão ficar seus dados, a assinatura e as configurações."
 - assertVisible:
+    id: tab_account
     selected: true
-    containsDescendants:
-      - text: "Conta"
-- assertVisible: "Ver lições de hoje"
-- assertVisible: "Política de privacidade"  # account_privacy_link
+- assertVisible:
+    id: coming_soon_today_action
+- assertVisible:
+    id: account_analytics_toggle
+    checked: false
+- scrollUntilVisible:
+    element:
+      id: coming_soon_privacy_policy
+    direction: DOWN
+    visibilityPercentage: 100
+    timeout: 10000
 - takeScreenshot: 04-conta
 
-# O link abre o navegador do sistema: o app sai da frente. O navegador muda por aparelho, então o
-# fluxo confere só que a tela da Conta saiu e que voltar traz o app na mesma aba.
-- tapOn: "Política de privacidade"
+# O link abre o navegador (Custom Tabs ou o navegador do aparelho): o app sai da frente. O
+# navegador muda por aparelho, então o fluxo confere só que a Conta saiu e que voltar traz o app
+# na mesma aba.
+- tapOn:
+    id: coming_soon_privacy_policy
 - extendedWaitUntil:
-    notVisible: "Conta chega em breve"
+    notVisible:
+      id: tab_account
     timeout: 10000
 - takeScreenshot: 05-politica-no-navegador
 - back
 - extendedWaitUntil:
-    visible: "Conta chega em breve"
+    visible:
+      id: tab_account
+      selected: true
     timeout: 10000
-- assertVisible:
-    selected: true
-    containsDescendants:
-      - text: "Conta"
 
 # "Ver lições de hoje" volta para Hoje.
-- tapOn: "Ver lições de hoje"
-- assertVisible: "As lições chegam em breve"
+- scrollUntilVisible:
+    element:
+      id: coming_soon_today_action
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: coming_soon_today_action
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 10000
 - assertVisible:
+    id: tab_today
     selected: true
-    containsDescendants:
-      - text: "Hoje"
-- assertNotVisible: "Ver lições de hoje"
+- assertNotVisible:
+    id: coming_soon_today_action
 - takeScreenshot: 06-de-volta-a-hoje
