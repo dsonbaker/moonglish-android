@@ -2,8 +2,8 @@ package com.moonglish.app
 
 import android.app.Application
 import com.moonglish.app.analytics.AnalyticsSettings
-import com.moonglish.app.analytics.PostHogAnalyticsController
-import com.moonglish.app.analytics.PostHogSetup
+import com.moonglish.app.analytics.ConsentGatedAnalyticsController
+import com.moonglish.app.analytics.PostHogSdk
 import com.moonglish.app.analytics.bindAnalyticsToConsent
 import com.moonglish.app.di.ApiSettings
 import com.moonglish.app.di.AppContainer
@@ -29,15 +29,19 @@ class MoonglishApplication : Application() {
                         mockPrefer = if (BuildConfig.DEBUG) BuildConfig.API_MOCK_PREFER else "",
                     ),
             )
-        PostHogSetup.start(
-            context = this,
-            settings =
-                AnalyticsSettings(
-                    apiKey = BuildConfig.POSTHOG_API_KEY,
-                    host = BuildConfig.POSTHOG_HOST,
+        // O PostHog não é iniciado aqui: só quando a escolha guardada for "granted" (na abertura,
+        // no "Aceitar" da S-40 ou no interruptor da Conta). Antes disso, nenhum contato com ele.
+        val analytics =
+            ConsentGatedAnalyticsController(
+                PostHogSdk(
+                    context = this,
+                    settings =
+                        AnalyticsSettings(
+                            apiKey = BuildConfig.POSTHOG_API_KEY,
+                            host = BuildConfig.POSTHOG_HOST,
+                        ),
                 ),
-        )
-        // Desligado até a escolha guardada dizer "granted" (S-40 ou interruptor da Conta).
-        appScope.bindAnalyticsToConsent(container.consentRepository, PostHogAnalyticsController)
+            )
+        appScope.bindAnalyticsToConsent(container.consentRepository, analytics)
     }
 }

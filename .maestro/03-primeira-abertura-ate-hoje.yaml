@@ -7,10 +7,10 @@
 # Então o feed abre na página de índice 2, "Lição 3 de 4", "Curta de exemplo 3", nível A2.
 #
 # Seletores: resource-id das testTags de Hoje (today_feed, today_lesson_page_N,
-# today_page_announcement, today_lesson_info, today_end_item, tab_today). A S-40 é um
-# ModalBottomSheet, numa janela à parte, e as tags dela ainda não viram resource-id: o fluxo usa
-# o texto de strings.xml (analytics_consent_*) até isso mudar
-# (hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# today_page_announcement, today_lesson_info, today_end_item, tab_today). A S-40
+# (ModalBottomSheet, numa janela à parte) liga o testTagsAsResourceId no próprio sheet:
+# consent_title, consent_decline e consent_accept (corrigido na 03g; hub:
+# qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
 # Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
 appId: com.moonglish.app
 name: 03 primeira abertura até Hoje
@@ -24,17 +24,22 @@ tags:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Enviar dados de uso para melhorar o app?"   # analytics_consent_title
+    visible:
+      id: consent_title
     timeout: 15000
-- assertVisible: "Agora não"                # analytics_consent_decline
-- assertVisible: "Aceitar"                  # analytics_consent_accept
+- assertVisible:
+    id: consent_decline
+- assertVisible:
+    id: consent_accept
 - assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
 - takeScreenshot: 01-s40-primeira-abertura
 
 # Responder: o sheet desce e Hoje fica na primeira lição não concluída.
-- tapOn: "Agora não"
+- tapOn:
+    id: consent_decline
 - extendedWaitUntil:
-    notVisible: "Enviar dados de uso para melhorar o app?"
+    notVisible:
+      id: consent_title
     timeout: 10000
 - extendedWaitUntil:
     visible:
@@ -143,5 +148,6 @@ tags:
     visible:
       id: today_lesson_page_2
     timeout: 15000
-- assertNotVisible: "Enviar dados de uso para melhorar o app?"
+- assertNotVisible:
+    id: consent_title
 - takeScreenshot: 06-reaberto-sem-s40

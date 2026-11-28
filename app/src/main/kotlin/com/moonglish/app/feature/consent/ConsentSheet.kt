@@ -39,6 +39,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
@@ -99,7 +100,12 @@ fun ConsentSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = { BottomSheetDefaults.DragHandle() },
-        modifier = Modifier.testTag(ConsentTestTags.SHEET),
+        // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca
+        // (MoonglishApp): sem isto, as tags consent_* não viram resource-id para o Maestro.
+        modifier =
+            Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag(ConsentTestTags.SHEET),
     ) {
         ConsentSheetContent(
             onAccept = { hideThen(onAccept) },

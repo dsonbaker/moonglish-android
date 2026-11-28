@@ -7,9 +7,9 @@
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): tab_today, tab_friends,
 # tab_progress, tab_account, today_feed, coming_soon_today_action, account_analytics_toggle e
-# coming_soon_privacy_policy. A S-40 é um ModalBottomSheet, numa janela à parte, e as tags dela
-# (consent_decline) ainda não viram resource-id: o fluxo usa o texto de strings.xml
-# (analytics_consent_decline) até isso mudar (bug no hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# coming_soon_privacy_policy. A S-40 (ModalBottomSheet, numa janela à parte) liga o
+# testTagsAsResourceId no próprio sheet: consent_decline (corrigido na 03g; hub:
+# qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
 # Sem espera fixa: só assertVisible (que já espera), extendedWaitUntil e scrollUntilVisible.
 # Capturas: takeScreenshot grava em ~/.maestro/tests/<data>/ ou em --test-output-dir, nunca no repo.
 appId: com.moonglish.app
@@ -25,9 +25,11 @@ tags:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Agora não"                    # analytics_consent_decline
+    visible:
+      id: consent_decline
     timeout: 15000
-- tapOn: "Agora não"
+- tapOn:
+    id: consent_decline
 
 # Hoje: aba selecionada, feed na tela, sem "Ver lições de hoje" nem link da Política.
 - extendedWaitUntil:

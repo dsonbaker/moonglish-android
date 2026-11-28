@@ -6,8 +6,9 @@
 # O Maestro não vê o tráfego ao PostHog: se o envio liga ou desliga é conferido à mão (relatório
 # do hub, qa/evidence/2026-11-28-03e-android/).
 #
-# Seletores: resource-id de tab_account, tab_today, today_feed e account_analytics_toggle. A S-40
-# ainda usa o texto de strings.xml (hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# Seletores: resource-id de tab_account, tab_today, today_feed e account_analytics_toggle, e da
+# S-40 consent_title e consent_accept (corrigido na 03g; hub:
+# qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
 # Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
 appId: com.moonglish.app
 name: 03 respostas à S-40 e interruptor da Conta
@@ -19,9 +20,11 @@ tags:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Aceitar"                      # analytics_consent_accept
+    visible:
+      id: consent_accept
     timeout: 15000
-- tapOn: "Aceitar"
+- tapOn:
+    id: consent_accept
 - extendedWaitUntil:
     visible:
       id: today_feed
@@ -38,7 +41,8 @@ tags:
     visible:
       id: today_feed
     timeout: 15000
-- assertNotVisible: "Enviar dados de uso para melhorar o app?"
+- assertNotVisible:
+    id: consent_title
 
 # O interruptor desliga e liga na hora, sem diálogo (Q3).
 - tapOn:
@@ -66,11 +70,13 @@ tags:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Enviar dados de uso para melhorar o app?"
+    visible:
+      id: consent_title
     timeout: 15000
 - back
 - extendedWaitUntil:
-    notVisible: "Enviar dados de uso para melhorar o app?"
+    notVisible:
+      id: consent_title
     timeout: 10000
 - assertVisible:
     id: today_feed
@@ -82,12 +88,14 @@ tags:
 - stopApp
 - launchApp
 - extendedWaitUntil:
-    visible: "Enviar dados de uso para melhorar o app?"
+    visible:
+      id: consent_title
     timeout: 15000
 - takeScreenshot: 03-s40-segunda-aparicao
 - back
 - extendedWaitUntil:
-    notVisible: "Enviar dados de uso para melhorar o app?"
+    notVisible:
+      id: consent_title
     timeout: 10000
 # Nenhuma terceira aparição.
 - stopApp
@@ -96,14 +104,16 @@ tags:
     visible:
       id: today_feed
     timeout: 15000
-- assertNotVisible: "Enviar dados de uso para melhorar o app?"
+- assertNotVisible:
+    id: consent_title
 
 # 3. Mudar o interruptor antes da segunda aparição conta como resposta: a S-40 não volta.
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
-    visible: "Enviar dados de uso para melhorar o app?"
+    visible:
+      id: consent_title
     timeout: 15000
 - back
 - extendedWaitUntil:
@@ -123,5 +133,6 @@ tags:
     visible:
       id: today_feed
     timeout: 15000
-- assertNotVisible: "Enviar dados de uso para melhorar o app?"
+- assertNotVisible:
+    id: consent_title
 - takeScreenshot: 04-sem-s40-depois-do-interruptor

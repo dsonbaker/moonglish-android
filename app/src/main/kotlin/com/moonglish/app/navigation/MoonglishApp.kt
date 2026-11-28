@@ -12,7 +12,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -172,7 +175,7 @@ fun MoonglishApp(
                                 contentDescription = null,
                             )
                         },
-                        label = { Text(stringResource(destination.labelRes)) },
+                        label = { TabLabel(stringResource(destination.labelRes)) },
                         modifier = Modifier.testTag(destination.testTag),
                     )
                 }
@@ -221,6 +224,34 @@ fun MoonglishApp(
             onOpenPrivacyPolicy = openPrivacyPolicy,
         )
     }
+}
+
+/**
+ * Menor escala do rótulo da aba em relação ao estilo da barra. Com a fonte do sistema em 200%,
+ * o rótulo no menor tamanho ainda fica do tamanho que tem com a fonte em 100%.
+ */
+private const val TAB_LABEL_MIN_SCALE = 0.5f
+
+/**
+ * Rótulo da aba sempre inteiro e em uma linha (Material 3, Navigation bar). Com fonte grande,
+ * quando a palavra não cabe na largura da aba, o tamanho do texto diminui só o necessário, em vez
+ * de quebrar a palavra ou cortar com reticências.
+ */
+@Composable
+private fun TabLabel(text: String) {
+    val barStyle = LocalTextStyle.current
+    val maxFontSize =
+        if (barStyle.fontSize.isSp) barStyle.fontSize else MaterialTheme.typography.labelMedium.fontSize
+    Text(
+        text = text,
+        maxLines = 1,
+        softWrap = false,
+        autoSize =
+            TextAutoSize.StepBased(
+                minFontSize = maxFontSize * TAB_LABEL_MIN_SCALE,
+                maxFontSize = maxFontSize,
+            ),
+    )
 }
 
 /** Ícones da barra de status e de navegação escuros só sobre fundo claro. */
