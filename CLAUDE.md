@@ -1,6 +1,6 @@
 # Moonglish · repositório android
 
-Este repositório faz parte do Moonglish (app de inglês para iOS e Android, backend em Go). O trabalho é orquestrado a partir do hub `moonglish-development` (produto, specs, tickets, design e kits de agentes). Abra o Claude Code no hub para features (`/pm`); aqui, só para tarefas pontuais deste repositório.
+Este repositório faz parte do Moonglish (app de inglês para iOS e Android, backend em Go). O trabalho é orquestrado a partir do hub `moonglish-development` (produto, specs, tickets, design e kits de agentes). Abra o Claude Code no hub para features (`/moonglish-pm-kit:pm`); aqui, só para tarefas pontuais deste repositório.
 
 - Produto e telas: `../moonglish-development/docs/product/` (brief e mapa de telas).
 - Regras gerais dos agentes: `../moonglish-development/AGENTS.md`.
