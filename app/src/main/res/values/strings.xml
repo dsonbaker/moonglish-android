@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Moonglish</string>
+
+    <!-- Barra de abas (docs/design/licao/estados.md, seção 7) -->
+    <string name="tab_today">Hoje</string>
+    <string name="tab_friends">Amigos</string>
+    <string name="tab_progress">Progresso</string>
+    <string name="tab_account">Conta</string>
+
+    <!-- S-05 Hoje: texto provisório até as lições chegarem (ticket 03). Não está em estados.md. -->
+    <string name="today_soon_title">As lições chegam em breve</string>
+    <string name="today_soon_body">Aqui você vai ver as lições do A2 ao B1 e começar a próxima com um toque.</string>
+
+    <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
+    <string name="friends_soon_title">Amigos chega em breve</string>
+    <string name="friends_soon_body">Aqui você vai ver os amigos que convidar e o ranking da semana.</string>
+    <string name="progress_soon_title">Progresso chega em breve</string>
+    <string name="progress_soon_body">Aqui você vai ver as lições concluídas e as reduções que já entendeu.</string>
+    <string name="account_soon_title">Conta chega em breve</string>
+    <string name="account_soon_body">Aqui vão ficar seus dados, a assinatura e as configurações.</string>
+    <string name="soon_action_today">Ver lições de hoje</string>
+
+    <!-- S-08 Conta: link para a Política de privacidade (D6) -->
+    <string name="account_privacy_link">Política de privacidade</string>
+</resources>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Tema escuro da janela; a splash usa as mesmas cores de tokens_colors.xml (values-night). -->
+    <style name="Theme.Moonglish" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/moonglish_surface</item>
+    </style>
+</resources>

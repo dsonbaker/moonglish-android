@@ -1,0 +1,64 @@
+package com.moonglish.app.navigation
+
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import androidx.navigation3.runtime.NavKey
+import com.moonglish.app.R
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object TodayRoute : NavKey
+
+@Serializable
+data object FriendsRoute : NavKey
+
+@Serializable
+data object ProgressRoute : NavKey
+
+@Serializable
+data object AccountRoute : NavKey
+
+/** As 4 abas da barra (S-05 a S-08), na ordem em que aparecem. Hoje abre por padrão. */
+enum class TopLevelDestination(
+    val route: NavKey,
+    @param:StringRes val labelRes: Int,
+    @param:DrawableRes val selectedIconRes: Int,
+    @param:DrawableRes val unselectedIconRes: Int,
+    val testTag: String,
+) {
+    TODAY(
+        route = TodayRoute,
+        labelRes = R.string.tab_today,
+        selectedIconRes = R.drawable.ic_tab_today_filled,
+        unselectedIconRes = R.drawable.ic_tab_today_outlined,
+        testTag = "tab_today",
+    ),
+    FRIENDS(
+        route = FriendsRoute,
+        labelRes = R.string.tab_friends,
+        selectedIconRes = R.drawable.ic_tab_friends_filled,
+        unselectedIconRes = R.drawable.ic_tab_friends_outlined,
+        testTag = "tab_friends",
+    ),
+    PROGRESS(
+        route = ProgressRoute,
+        labelRes = R.string.tab_progress,
+        selectedIconRes = R.drawable.ic_tab_progress,
+        unselectedIconRes = R.drawable.ic_tab_progress,
+        testTag = "tab_progress",
+    ),
+    ACCOUNT(
+        route = AccountRoute,
+        labelRes = R.string.tab_account,
+        selectedIconRes = R.drawable.ic_tab_account_filled,
+        unselectedIconRes = R.drawable.ic_tab_account_outlined,
+        testTag = "tab_account",
+    ),
+    ;
+
+    companion object {
+        val START: TopLevelDestination = TODAY
+
+        fun fromRoute(route: NavKey): TopLevelDestination? = entries.firstOrNull { it.route == route }
+    }
+}

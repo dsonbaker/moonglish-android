@@ -13,3 +13,5 @@ captures/
 .moonglish/inbox/
 .moonglish/review-index.tsv
 .moonglish/hook-errors.log
+# Kotlin (cache do compilador)
+.kotlin/

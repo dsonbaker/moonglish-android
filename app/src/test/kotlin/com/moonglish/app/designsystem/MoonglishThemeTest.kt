@@ -1,0 +1,75 @@
+package com.moonglish.app.designsystem
+
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.ui.graphics.Color
+import com.moonglish.app.designsystem.generated.MoonglishDarkColorScheme
+import com.moonglish.app.designsystem.generated.MoonglishLightColorScheme
+import com.moonglish.app.designsystem.generated.MoonglishMotion
+import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.generated.MoonglishSpacing
+import com.moonglish.app.designsystem.theme.moonglishColorScheme
+import com.moonglish.app.designsystem.theme.moonglishExtendedColors
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
+import org.junit.Test
+
+/** Confere o tema gerado contra os valores da decisão DD-0001 (hub, design/tokens). */
+class MoonglishThemeTest {
+    @Test
+    fun lightThemeUsesBrandIndigoAndWhiteSurface() {
+        val scheme = MoonglishLightColorScheme
+
+        assertEquals(Color(0xFF3B5BDB), scheme.primary)
+        assertEquals(Color(0xFFFFFFFF), scheme.onPrimary)
+        assertEquals(Color(0xFFFFFFFF), scheme.surface)
+        assertEquals(Color(0xFF1B1D29), scheme.onSurface)
+        assertEquals(Color(0xFFB3261E), scheme.error)
+    }
+
+    @Test
+    fun darkThemeUsesLightIndigoOnDarkSurface() {
+        val scheme = MoonglishDarkColorScheme
+
+        assertEquals(Color(0xFFAFC0FF), scheme.primary)
+        assertEquals(Color(0xFF0F1C5C), scheme.onPrimary)
+        assertEquals(Color(0xFF121420), scheme.surface)
+        assertEquals(Color(0xFFE6E7EF), scheme.onSurface)
+    }
+
+    @Test
+    fun navigationIndicatorUsesPrimaryContainerInsteadOfDefaultPurple() {
+        val m3Default = lightColorScheme()
+
+        assertEquals(MoonglishLightColorScheme.primaryContainer, MoonglishLightColorScheme.secondaryContainer)
+        assertNotEquals(m3Default.secondaryContainer, MoonglishLightColorScheme.secondaryContainer)
+        assertNotEquals(m3Default.tertiary, MoonglishLightColorScheme.tertiary)
+    }
+
+    @Test
+    fun dynamicColorIsOffSoSchemeIsAlwaysTheGeneratedOne() {
+        assertSame(MoonglishLightColorScheme, moonglishColorScheme(darkTheme = false))
+        assertSame(MoonglishDarkColorScheme, moonglishColorScheme(darkTheme = true))
+    }
+
+    @Test
+    fun extendedColorsCoverSuccessHighlightAndMedia() {
+        val light = moonglishExtendedColors(darkTheme = false)
+        val dark = moonglishExtendedColors(darkTheme = true)
+
+        assertEquals(Color(0xFF1E7A46), light.success)
+        assertEquals(Color(0xFF7FD6A0), dark.success)
+        assertEquals(Color(0xFFFFE08A), light.highlightContainer)
+        // Mídia tem o mesmo valor nos dois temas.
+        assertEquals(light.mediaBackground, dark.mediaBackground)
+        assertEquals(light.mediaScrim, dark.mediaScrim)
+    }
+
+    @Test
+    fun dimensionsAndMotionComeFromTokens() {
+        assertEquals(48f, MoonglishSize.touchMin.value)
+        assertEquals(16f, MoonglishSpacing.md.value)
+        assertEquals(200, MoonglishMotion.SHORT_MILLIS)
+        assertEquals(350, MoonglishMotion.MEDIUM_MILLIS)
+    }
+}

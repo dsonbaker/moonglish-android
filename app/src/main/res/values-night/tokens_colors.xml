@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arquivo gerado por ./gradlew :app:generateDesignTokens. Não edite à mão. -->
+<resources>
+    <color name="moonglish_surface">#FF121420</color>
+</resources>

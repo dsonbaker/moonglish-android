@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Arquivo gerado por ./gradlew :app:generateDesignTokens. Não edite à mão. -->
+<resources>
+    <color name="moonglish_surface">#FFFFFFFF</color>
+    <color name="moonglish_brand_indigo">#FF3B5BDB</color>
+    <color name="moonglish_palette_neutral_100">#FFFFFFFF</color>
+</resources>

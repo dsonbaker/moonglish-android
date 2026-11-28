@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+        Splash do sistema (S-01, OB-01) pela Splash Screen API. Sem splash próprio depois: o app
+        troca para Theme.Moonglish assim que o primeiro quadro do Compose fica pronto.
+        Cores vêm de tokens_colors.xml, gerado de design/tokens do hub.
+    -->
+    <style name="Theme.Moonglish.Splash" parent="Theme.SplashScreen.IconBackground">
+        <item name="windowSplashScreenBackground">@color/moonglish_surface</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenIconBackgroundColor">@color/moonglish_brand_indigo</item>
+        <item name="postSplashScreenTheme">@style/Theme.Moonglish</item>
+    </style>
+
+    <!-- Tema da janela. O conteúdo é todo Compose (MoonglishTheme); aqui só o fundo da janela. -->
+    <style name="Theme.Moonglish" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/moonglish_surface</item>
+    </style>
+</resources>
