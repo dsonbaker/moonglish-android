@@ -8,3 +8,8 @@ captures/
 .externalNativeBuild/
 .cxx/
 *.keystore
+# moonglish-review-kit
+.moonglish/tasks/
+.moonglish/inbox/
+.moonglish/review-index.tsv
+.moonglish/hook-errors.log

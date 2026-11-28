@@ -1,0 +1,20 @@
+# moonglish-review-kit — configuração do revisor neste repositório.
+# A existência deste arquivo LIGA o kit aqui (os hooks não fazem nada em repositórios sem ele).
+versao: 1
+
+rodadas_maximas: {P: 2, M: 3, G: 4}   # R1: rodadas de verificação por tamanho de tarefa
+limiar_confianca: 80                   # R2: achado só bloqueia com confiança >= limiar e evidência
+tentativas_por_achado: 2               # R4: correções por bloqueante antes de escalar
+orcamento_minutos: 45                  # R8: tempo máximo desde o lock
+validador: true                        # roda o finding-validator nos bloqueantes de julgamento
+fora_de_escopo_bloqueia: false         # mudança fora do pedido vai só para o relatório
+pular_verificador_se_checks_falharem: true   # build/testes quebrados: corrige antes de gastar o verificador
+max_cards_por_rodada: 8
+bloqueios_do_portao_por_estado: 2      # Stop: bloqueios no mesmo estado antes de pausar
+timeout_padrao_segundos: 900
+
+# Saídas que indicam ambiente quebrado (R10: escala em vez de "consertar" o ambiente).
+# Os padrões abaixo SUBSTITUEM a lista embutida; apague a chave para usar a lista padrão.
+# padroes_de_ambiente:
+#   - "SDK location not found"
+#   - "Cannot connect to the Docker daemon"

@@ -1,0 +1,12 @@
+# android (Kotlin). gradle-changed-modules.sh vem do moonglish-review-kit (copiado pelo setup).
+versao: 1
+sempre:
+  - id: unit-e-lint
+    categoria: teste-existente
+    cmd: "bash .moonglish/scripts/gradle-changed-modules.sh testDebugUnitTest lintDebug"
+    timeout: 1500
+    quando: ["**/*.kt", "**/*.kts", "**/*.xml", "gradle/libs.versions.toml"]
+  - id: texto
+    categoria: qualidade
+    cmd: "python3 ${MOONGLISH_HUB:-../moonglish-development}/kits/plugins/moonglish-text-kit/scripts/text-lint.py app fastlane"
+    quando: ["**/strings.xml", "**/*.kt", "fastlane/metadata/**"]
