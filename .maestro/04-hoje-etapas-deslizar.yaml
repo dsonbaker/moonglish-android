@@ -91,14 +91,12 @@ tags:
 - assertVisible: "Curta de exemplo 3"
 - takeScreenshot: 04-hoje-etapas--04-exercicio
 
-# Deslizar para cima no exercício: sai sem confirmação; a próxima começa sozinha na etapa 1.
-# Contorno do bug do hub qa/bugs/2026-11-29-feed-para-entre-paginas-ao-deslizar-no-exercicio.md:
-# começando no painel do exercício (75% da tela), o feed para entre as duas lições. Aqui o gesto
-# começa acima do painel, na legenda e na obra (44% a 3% da tela, cerca de 51% da página de
-# 1024 px). Corrigido o bug, voltar ao gesto de 75% a 15%.
+# Deslizar para cima no exercício, começando no painel (75% da tela): sai sem confirmação, o feed
+# encaixa na lição seguinte inteira e ela começa sozinha na etapa 1 (bug do hub
+# qa/bugs/2026-11-29-feed-para-entre-paginas-ao-deslizar-no-exercicio.md, corrigido na 04f).
 - swipe:
-    start: "50%, 44%"
-    end: "50%, 3%"
+    start: "50%, 75%"
+    end: "50%, 15%"
 - extendedWaitUntil:
     visible:
       id: today_lesson_page_3
@@ -205,3 +203,49 @@ tags:
     id: lesson_play
     text: "Pausar trecho"
 - takeScreenshot: 04-hoje-etapas--07-volta-da-aba-etapa-1
+
+# Deslizar devagar (1,5 s) começando no painel do exercício da lição 3: o feed encaixa na lição 4
+# inteira, sem pular para o item de fim (bug do hub, variante lenta, corrigido na 04f).
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_3
+- extendedWaitUntil:
+    visible:
+      id: lesson_skip
+    timeout: 30000
+- tapOn:
+    id: lesson_skip
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 30000
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+    duration: 1500
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_2                    # encaixou: a lição 3 saiu da tela
+- assertNotVisible:
+    id: today_end_item                         # e não pulou a lição 4
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 4 de 4"
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertVisible:
+    id: lesson_stage_selector                  # os controles de baixo da lição 4 estão na tela
+- takeScreenshot: 04-hoje-etapas--08-deslizar-lento-do-exercicio

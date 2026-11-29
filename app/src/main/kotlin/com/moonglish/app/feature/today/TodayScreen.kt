@@ -6,6 +6,8 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -32,8 +35,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.IntState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -47,6 +54,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -71,7 +80,9 @@ import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonArrival
 import com.moonglish.app.feature.lesson.LessonFeedState
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 
 /** Tags estáveis de Hoje. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object TodayTestTags {
@@ -209,11 +220,13 @@ private fun TodayFeed(
     }
 
     // Só a página encaixada toca (estados.md seção 6: `settledPage`); a que sai para na hora.
+    val fingerDown = remember { mutableStateOf(false) }
+    val settledPage = rememberFeedSettledPage(pagerState, fingerDown)
     val lessonIds = feed.lessons.map { it.id }
     val latestActions by rememberUpdatedState(lessonActions)
     LaunchedEffect(pagerState, lessonIds) {
         var previous = -1
-        snapshotFlow { pagerState.settledPage }.collect { page ->
+        snapshotFlow { settledPage.intValue }.collect { page ->
             val arrival =
                 pendingArrival ?: when {
                     previous < 0 -> LessonArrival.OPEN
@@ -231,12 +244,12 @@ private fun TodayFeed(
     val endTitleFocus = remember { FocusRequester() }
     LaunchedEffect(focusRequests) {
         if (focusRequests > 0) {
-            if (pagerState.settledPage < feed.lessons.size) infoFocus.requestFocusAfterFrame() else endTitleFocus.requestFocusAfterFrame()
+            if (settledPage.intValue < feed.lessons.size) infoFocus.requestFocusAfterFrame() else endTitleFocus.requestFocusAfterFrame()
         }
     }
 
     val feedLabel = stringResource(R.string.today_feed_a11y)
-    val settled = pagerState.settledPage
+    val settled = settledPage.intValue
     val announcement =
         if (settled < feed.lessons.size) {
             stringResource(R.string.today_page_a11y, settled + 1, feed.lessons.size)
@@ -252,12 +265,13 @@ private fun TodayFeed(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .trackFingerDown(fingerDown)
                     .semantics { contentDescription = feedLabel }
                     .testTag(TodayTestTags.FEED),
         ) { page ->
             val lesson = feed.lessons.getOrNull(page)
             if (lesson != null) {
-                val active = lesson.id == lessonState.activeLessonId && page == pagerState.settledPage
+                val active = lesson.id == lessonState.activeLessonId && page == settled
                 LessonPage(
                     lesson = lesson,
                     onNext = { goTo(page + 1, LessonArrival.ACCESSIBILITY_ACTION) },
@@ -270,7 +284,7 @@ private fun TodayFeed(
                     session = lessonState.active?.takeIf { active && it.lessonId == lesson.id },
                     player = player,
                     actions = lessonActions,
-                    infoFocusRequester = infoFocus.takeIf { page == pagerState.settledPage },
+                    infoFocusRequester = infoFocus.takeIf { page == settled },
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },
                     positionMs = positionMs,
                 )
@@ -295,6 +309,55 @@ private fun TodayFeed(
         )
     }
 }
+
+/**
+ * Página encaixada do feed para a lição: a [PagerState.settledPage] só quando o feed parou de vez,
+ * sem dedo na tela ([fingerDown]), sem rolagem em andamento e sem deslocamento.
+ *
+ * O `settledPage` sozinho não basta quando o arrasto começa num filho que rola na mesma direção (o
+ * painel do exercício, estados.md 4.3): o feed anda pela rolagem aninhada com `dispatchRawDelta`,
+ * fora de uma rolagem do pager, e o `settledPage` passa para a página seguinte assim que ela cruza
+ * a metade, ainda com o dedo na tela. A página que sai trocava o exercício pelo modo assistindo e
+ * tirava da tela o painel dono do gesto e do encaixe: o feed ficava parado entre as páginas ou, com
+ * o gesto lento, o pager assumia o resto do arrasto e pulava uma lição.
+ */
+@Composable
+private fun rememberFeedSettledPage(
+    pagerState: PagerState,
+    fingerDown: State<Boolean>,
+): IntState {
+    val settled = remember(pagerState) { mutableIntStateOf(pagerState.settledPage) }
+    LaunchedEffect(pagerState, fingerDown) {
+        snapshotFlow {
+            val atRest =
+                !fingerDown.value &&
+                    !pagerState.isScrollInProgress &&
+                    abs(pagerState.currentPageOffsetFraction) < SETTLED_OFFSET_TOLERANCE
+            if (atRest) pagerState.settledPage else null
+        }.filterNotNull().collect { settled.intValue = it }
+    }
+    return settled
+}
+
+/**
+ * Marca em [fingerDown] se há algum dedo na tela do feed, sem consumir o gesto (o pager e os filhos
+ * recebem tudo igual). A chave é o próprio estado, estável: recompor a tela no meio do arrasto não
+ * reinicia a leitura.
+ */
+private fun Modifier.trackFingerDown(fingerDown: MutableState<Boolean>): Modifier =
+    pointerInput(fingerDown) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            fingerDown.value = true
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                } while (event.changes.any { it.pressed })
+            } finally {
+                fingerDown.value = false
+            }
+        }
+    }
 
 /** Item de fim do feed: não há rolagem infinita (estados.md, seções 4.1 e 8). */
 @Composable
@@ -519,6 +582,9 @@ private suspend fun FocusRequester.requestFocusAfterFrame() {
         // O FocusRequester não está em nenhum nó agora.
     }
 }
+
+/** Deslocamento da página (fração da altura) abaixo do qual o feed conta como encaixado. */
+private const val SETTLED_OFFSET_TOLERANCE = 0.001f
 
 private const val SKELETON_CHIP_WIDTH = 0.55f
 private const val SKELETON_WORK_WIDTH = 0.5f
