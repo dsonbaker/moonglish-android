@@ -164,6 +164,7 @@ fun LessonPage(
     infoFocusRequester: FocusRequester? = null,
     onErrorNext: () -> Unit = onNext,
     positionMs: () -> Long = { session?.positionMs ?: 0L },
+    exerciseGesture: ExercisePanelGesture? = null,
 ) {
     val clip = (detail as? LessonDetailState.Loaded)?.detail?.clip
     val status: ClipStatus? =
@@ -188,6 +189,7 @@ fun LessonPage(
             onErrorNext = onErrorNext,
             infoFocusRequester = infoFocusRequester,
             positionMs = positionMs,
+            exerciseGesture = exerciseGesture,
         )
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BoxWithConstraints(
@@ -239,6 +241,8 @@ private class LessonPageContent(
     val infoFocusRequester: FocusRequester?,
     /** Lida só pela legenda e pela barra de tempo, para o resto da página não recompor a cada leitura. */
     val positionMs: () -> Long,
+    /** Gesto que começa no painel do exercício (P29); nulo fora do feed. */
+    val exerciseGesture: ExercisePanelGesture?,
 )
 
 /** Assistindo: vídeo em tela cheia (aspect fill) e os controles por cima (seção 4.2). */
@@ -352,7 +356,7 @@ private fun ExerciseLayout(
             LessonInfo(content)
             content.clip?.let { SourceLine(it) }
         }
-        ExercisePlaceholder(Modifier.weight(1f))
+        ExercisePlaceholder(content.exerciseGesture, Modifier.weight(1f))
     }
 }
 
@@ -1025,9 +1029,17 @@ private fun ErrorNotice(
     }
 }
 
-/** Marcador do exercício (ticket 04). O painel segue o tema do sistema (seção 7). */
+/**
+ * Marcador do exercício (ticket 04). O painel segue o tema do sistema (seção 7). A rolagem dele passa
+ * pelo [gesture] do feed (P29): o arrasto que começa rolando o painel fica nele até soltar.
+ */
 @Composable
-private fun ExercisePlaceholder(modifier: Modifier = Modifier) {
+private fun ExercisePlaceholder(
+    gesture: ExercisePanelGesture?,
+    modifier: Modifier = Modifier,
+) {
+    val scroll = rememberScrollState()
+    val gestureConnection = rememberExercisePanelConnection(gesture, scroll)
     MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(
             modifier = modifier.fillMaxWidth().testTag(LessonTestTags.EXERCISE),
@@ -1035,7 +1047,11 @@ private fun ExercisePlaceholder(modifier: Modifier = Modifier) {
             shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
         ) {
             Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()).padding(MoonglishSpacing.lg),
+                modifier =
+                    Modifier
+                        .exercisePanelGesture(gestureConnection)
+                        .verticalScroll(scroll)
+                        .padding(MoonglishSpacing.lg),
                 verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
             ) {
                 Text(

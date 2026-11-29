@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -203,6 +204,9 @@ private fun TodayFeed(
 ) {
     val pagerState = rememberPagerState(initialPage = feed.initialPage) { feed.pageCount }
     val scope = rememberCoroutineScope()
+    // O mesmo limite de troca de página no pager e no gesto que começa no painel do exercício (P29b).
+    val flingBehavior = PagerDefaults.flingBehavior(state = pagerState)
+    val exerciseGesture = remember(pagerState, flingBehavior, scope) { ExercisePanelGesture(pagerState, flingBehavior, scope) }
     // Como o aluno chegou à próxima página encaixada, para o `lesson_started`; sem valor, foi o gesto.
     var pendingArrival by remember { mutableStateOf<LessonArrival?>(null) }
     val goTo: (Int, LessonArrival) -> Unit = { page, arrival ->
@@ -261,6 +265,7 @@ private fun TodayFeed(
         VerticalPager(
             state = pagerState,
             beyondViewportPageCount = BEYOND_VIEWPORT_PAGES,
+            flingBehavior = flingBehavior,
             key = { page -> feed.lessons.getOrNull(page)?.id ?: END_ITEM_KEY },
             modifier =
                 Modifier
@@ -287,6 +292,7 @@ private fun TodayFeed(
                     infoFocusRequester = infoFocus.takeIf { page == settled },
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },
                     positionMs = positionMs,
+                    exerciseGesture = exerciseGesture,
                 )
             } else {
                 FeedEndItem(
@@ -584,7 +590,7 @@ private suspend fun FocusRequester.requestFocusAfterFrame() {
 }
 
 /** Deslocamento da página (fração da altura) abaixo do qual o feed conta como encaixado. */
-private const val SETTLED_OFFSET_TOLERANCE = 0.001f
+internal const val SETTLED_OFFSET_TOLERANCE = 0.001f
 
 private const val SKELETON_CHIP_WIDTH = 0.55f
 private const val SKELETON_WORK_WIDTH = 0.5f
