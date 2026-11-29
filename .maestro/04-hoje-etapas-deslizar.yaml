@@ -1,0 +1,207 @@
+# Ticket 04, subtarefa d: Hoje, etapas, deslizar. Casos LI-H2-02, LI-H3-02, LI-H3-03, LI-H9-01,
+# LI-H9-02, LI-H2-15 e LI-GS-05 (plano de teste no hub: qa/plans/licao.md, seção 7, fluxo
+# `04-hoje-etapas-deslizar`, com a troca de aba de `04-sair-trocando-de-aba`).
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
+# HLS de 8 s que toca de verdade (127.0.0.1:4011). A lista padrão do mock é `lista-com-proxima`:
+# o feed abre em "Lição 3 de 4" (página de índice 2). O detalhe de toda lição é o mesmo exemplo,
+# com legendas em inglês de 0 a 5,6 s.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, today_feed,
+# today_lesson_page_N, today_page_announcement, lesson_stage_label, lesson_play, lesson_caption,
+# lesson_source, lesson_countdown, lesson_countdown_go, lesson_stage_2, lesson_exercise,
+# tab_today e tab_progress. Textos só onde o texto é o que se confere (rótulo da etapa, aviso de
+# contagem), iguais a strings.xml.
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil. Os tempos de espera são
+# tetos: o trecho tem 8 s, a contagem 2,5 s e 1,5 s (D1). O ritmo em si é medido à mão (LI-H3-04).
+# Atenção: no Maestro 2.13 o timeout do extendedWaitUntil conta a partir da última interação
+# (toque ou deslizar), não do começo do passo. Por isso os tetos depois de um toque cobrem todo o
+# caminho desde ele (etapa 1, contagem, etapa 2 e contagem: cerca de 20 s, teto de 60 s).
+#
+# Deslizar para cima com início e fim explícitos (de 75% a 15% da tela), como no fluxo 03: com o
+# trecho tocando, o Genymotion leva cerca de 48 ms por quadro e o deslizar curto do `direction: UP`
+# dependia da velocidade do fling (medido na 04b em 2026-11-29). Deslizar para baixo não falhou.
+appId: com.moonglish.app
+name: 04 Hoje, etapas, deslizar
+tags:
+  - ticket-04
+  - smoke
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+
+# Etapa 1 começa sozinha, sem legenda, com obra e origem visíveis (LI-H2-02, LI-H3-02).
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_3
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 3 de 4"
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"                      # tocando sem nenhum toque
+- assertNotVisible:
+    id: lesson_caption
+- assertVisible: "Curta de exemplo 3"          # obra
+- assertVisible:
+    id: lesson_source                          # origem e crédito
+- takeScreenshot: 04-hoje-etapas--01-etapa-1
+
+# Sem toque: aviso de 2,5 s, etapa 2 com legenda em inglês (LI-H3-03).
+- extendedWaitUntil:
+    visible: "A seguir: legenda em inglês"
+    timeout: 60000
+- assertVisible:
+    id: lesson_countdown_go                    # "Seguir agora"
+- takeScreenshot: 04-hoje-etapas--02-aviso-legenda
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 2 de 3: ouça com legenda em inglês"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_caption
+    timeout: 60000
+- takeScreenshot: 04-hoje-etapas--03-etapa-2-legenda
+
+# Fim da etapa 2: aviso de 1,5 s e o marcador do exercício na metade de baixo, obra visível.
+- extendedWaitUntil:
+    visible: "A seguir: exercício"
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 60000
+- assertVisible: "Curta de exemplo 3"
+- takeScreenshot: 04-hoje-etapas--04-exercicio
+
+# Deslizar para cima no exercício: sai sem confirmação; a próxima começa sozinha na etapa 1.
+# Contorno do bug do hub qa/bugs/2026-11-29-feed-para-entre-paginas-ao-deslizar-no-exercicio.md:
+# começando no painel do exercício (75% da tela), o feed para entre as duas lições. Aqui o gesto
+# começa acima do painel, na legenda e na obra (44% a 3% da tela, cerca de 51% da página de
+# 1024 px). Corrigido o bug, voltar ao gesto de 75% a 15%.
+- swipe:
+    start: "50%, 44%"
+    end: "50%, 3%"
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_2                    # o feed encaixou: a lição 3 saiu da tela
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 4 de 4"
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"
+
+# Etapa 2 da lição 4 pelo seletor e, no meio dela, deslizar para baixo (LI-H9-01): sem diálogo,
+# a lição 3 recomeça da etapa 1, sem exercício e sem "Concluída" (progresso descartado).
+- tapOn:
+    id: lesson_stage_2
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 2 de 3: ouça com legenda em inglês"
+    timeout: 30000
+- takeScreenshot: 04-hoje-etapas--05-licao-4-etapa-2
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_3                    # o feed encaixou na lição 3
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 3 de 4"
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"
+- assertNotVisible:
+    id: lesson_exercise
+- assertNotVisible: "Concluída"
+- takeScreenshot: 04-hoje-etapas--06-volta-etapa-1
+
+# Deslizar durante o aviso de contagem (LI-GS-05): sai, e a contagem não segue na página nova.
+- extendedWaitUntil:
+    visible: "A seguir: legenda em inglês"
+    timeout: 60000
+- swipe:                                       # para cima, mais de 50% da página (ver nota acima)
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- assertNotVisible:
+    id: today_lesson_page_2
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertNotVisible:
+    id: lesson_countdown
+
+# Trocar de aba no meio da etapa 2 (LI-H9-02, LI-H2-15): ao voltar, mesma página, etapa 1 tocando.
+- tapOn:
+    id: lesson_stage_2
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 2 de 3: ouça com legenda em inglês"
+    timeout: 30000
+- tapOn:
+    id: tab_progress
+- assertVisible:
+    id: tab_progress
+    selected: true
+- tapOn:
+    id: tab_today
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 4 de 4"
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"
+- takeScreenshot: 04-hoje-etapas--07-volta-da-aba-etapa-1
