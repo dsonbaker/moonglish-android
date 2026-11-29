@@ -18,6 +18,10 @@ class MoonglishApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    /** Envio de eventos ao PostHog, que só sai com a escolha `granted` (H11). */
+    lateinit var analytics: ConsentGatedAnalyticsController
+        private set
+
     override fun onCreate() {
         super.onCreate()
         container =
@@ -31,7 +35,7 @@ class MoonglishApplication : Application() {
             )
         // O PostHog não é iniciado aqui: só quando a escolha guardada for "granted" (na abertura,
         // no "Aceitar" da S-40 ou no interruptor da Conta). Antes disso, nenhum contato com ele.
-        val analytics =
+        analytics =
             ConsentGatedAnalyticsController(
                 PostHogSdk(
                     context = this,

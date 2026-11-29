@@ -12,6 +12,17 @@ fun interface AnalyticsController {
     fun setEnabled(enabled: Boolean)
 }
 
+/**
+ * Por onde o app manda os eventos da lição (estados.md, seção 15). Só valores sem dado pessoal:
+ * ids de conteúdo, números de etapa e nomes fixos (ADR-0001). Nada sai sem consentimento.
+ */
+fun interface AnalyticsEvents {
+    fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    )
+}
+
 /** O SDK de análise visto pelo app. A implementação real é [PostHogSdk]. */
 interface AnalyticsSdk {
     /**
@@ -25,6 +36,18 @@ interface AnalyticsSdk {
 
     /** Desliga a captura no SDK já iniciado, na hora. */
     fun optOut()
+
+    /**
+     * Descarta os eventos que estão na fila local do SDK e ainda não foram enviados, sem mandar
+     * nada (nem `flush()` nem `close()`, que enviam a fila antes de parar).
+     */
+    fun discardQueue()
+
+    /** Põe um evento na fila do SDK já iniciado e ligado. */
+    fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    )
 }
 
 /**
@@ -36,23 +59,38 @@ interface AnalyticsSdk {
  *   liga a captura. Se não iniciou (sem chave ou falha), tenta de novo na próxima vez que a
  *   escolha for `granted`, inclusive na próxima abertura (18.5).
  * - Desligar com o SDK já iniciado: `optOut()`, que barra a captura na hora e fica guardado pelo
- *   SDK. Não usamos `close()` porque ele faz `flush()` antes de parar, o que mandaria a fila logo
- *   depois de o aluno desligar. Na próxima abertura com `denied`, o SDK não é iniciado.
+ *   SDK, e depois descarta a fila local (estados.md 9 e 18.9, P24): os eventos capturados antes de
+ *   desligar e ainda não enviados não saem mais. Não usamos `close()` nem `flush()`, porque os dois
+ *   mandam a fila logo depois de o aluno desligar. Na próxima abertura com `denied`, o SDK não é
+ *   iniciado.
+ * - Eventos ([capture]) só vão ao SDK iniciado e com a escolha `granted` em vigor.
  */
 class ConsentGatedAnalyticsController(
     private val sdk: AnalyticsSdk,
-) : AnalyticsController {
+) : AnalyticsController,
+    AnalyticsEvents {
     private var started = false
+    private var enabled = false
 
     @Synchronized
     override fun setEnabled(enabled: Boolean) {
+        this.enabled = enabled
         if (enabled) {
             if (!started) started = sdk.start()
             // O SDK guarda o último opt-out no aparelho: ligar depois de iniciar vence esse valor.
             if (started) sdk.optIn()
         } else if (started) {
             sdk.optOut()
+            sdk.discardQueue()
         }
+    }
+
+    @Synchronized
+    override fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    ) {
+        if (started && enabled) sdk.capture(event, properties)
     }
 }
 

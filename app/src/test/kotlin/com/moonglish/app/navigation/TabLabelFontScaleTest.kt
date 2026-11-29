@@ -30,6 +30,7 @@ import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.FakeLessonsRepository
 import com.moonglish.app.testing.contractLessons
+import com.moonglish.app.testing.fakeLessonFeedViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -61,6 +62,7 @@ class TabLabelFontScaleTest {
         val todayViewModel =
             TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor())
         val consentViewModel = ConsentViewModel(consent, ConsentPromptGate(consent))
+        val lessonViewModel = fakeLessonFeedViewModel()
         composeRule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale ?: density.fontScale)) {
@@ -70,6 +72,7 @@ class TabLabelFontScaleTest {
                         linkOpener = LinkOpener { LinkOpenResult.CUSTOM_TAB },
                         todayViewModel = todayViewModel,
                         consentViewModel = consentViewModel,
+                        lessonViewModel = lessonViewModel,
                     )
                 }
             }

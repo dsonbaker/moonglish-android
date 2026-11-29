@@ -176,6 +176,12 @@ dependencies {
 
     implementation(libs.posthog.android)
 
+    // Trecho da lição (P25): ExoPlayer com DefaultPreloadManager, HLS assinado do Stream e a
+    // superfície do player em Compose. Sem download: a pré-carga fica na memória do player.
+    implementation(libs.androidx.media3.exoplayer)
+    implementation(libs.androidx.media3.exoplayer.hls)
+    implementation(libs.androidx.media3.ui.compose)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

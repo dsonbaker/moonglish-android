@@ -1,9 +1,11 @@
 package com.moonglish.app.feature.today
 
 import android.content.res.Configuration
+import android.view.accessibility.AccessibilityManager
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -29,14 +31,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -48,6 +59,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -55,6 +67,9 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.lesson.LessonActions
+import com.moonglish.app.feature.lesson.LessonArrival
+import com.moonglish.app.feature.lesson.LessonFeedState
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 
@@ -84,6 +99,10 @@ private const val END_ITEM_KEY = "today_end_item"
  *
  * [reselectRequests] sobe a cada toque na aba Hoje estando em Hoje: o feed volta para a primeira
  * lição não concluída (seção 4.3).
+ *
+ * [lessonState], [lessonActions] e [player] ligam a lição da página encaixada (S-09, ticket 04).
+ * [focusRequests] sobe quando a S-40 fecha: o foco do leitor de tela vai para a obra da página ou
+ * para o título do estado de Hoje (estados.md 18.8), antes de o trecho começar (Q1).
  */
 @Composable
 fun TodayScreen(
@@ -91,7 +110,18 @@ fun TodayScreen(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
     reselectRequests: Int = 0,
+    lessonState: LessonFeedState = LessonFeedState(),
+    lessonActions: LessonActions = LessonActions,
+    player: Player? = null,
+    focusRequests: Int = 0,
+    positionMs: () -> Long = { lessonState.active?.positionMs ?: 0L },
 ) {
+    val screenReader = rememberScreenReaderEnabled()
+    LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
+    val stateTitleFocus = remember { FocusRequester() }
+    if (state !is TodayUiState.Feed) {
+        LaunchedEffect(focusRequests) { if (focusRequests > 0) stateTitleFocus.requestFocusAfterFrame() }
+    }
     MoonglishTheme(darkTheme = true) {
         Box(
             modifier =
@@ -100,7 +130,7 @@ fun TodayScreen(
                     .background(MoonglishTheme.extendedColors.mediaBackground),
         ) {
             when (state) {
-                TodayUiState.Loading -> TodaySkeleton()
+                TodayUiState.Loading -> TodaySkeleton(Modifier.focusRequester(stateTitleFocus).focusable())
                 TodayUiState.Empty ->
                     TodayMessage(
                         iconRes = R.drawable.ic_state_empty,
@@ -109,6 +139,7 @@ fun TodayScreen(
                         actionRes = R.string.today_empty_action,
                         isAlert = false,
                         onAction = onRetry,
+                        titleFocus = stateTitleFocus,
                         modifier = Modifier.testTag(TodayTestTags.EMPTY),
                     )
                 TodayUiState.Error ->
@@ -119,6 +150,7 @@ fun TodayScreen(
                         actionRes = R.string.common_retry,
                         isAlert = true,
                         onAction = onRetry,
+                        titleFocus = stateTitleFocus,
                         modifier = Modifier.testTag(TodayTestTags.ERROR),
                     )
                 TodayUiState.Offline ->
@@ -129,9 +161,19 @@ fun TodayScreen(
                         actionRes = R.string.common_retry,
                         isAlert = true,
                         onAction = onRetry,
+                        titleFocus = stateTitleFocus,
                         modifier = Modifier.testTag(TodayTestTags.OFFLINE),
                     )
-                is TodayUiState.Feed -> TodayFeed(feed = state, reselectRequests = reselectRequests)
+                is TodayUiState.Feed ->
+                    TodayFeed(
+                        feed = state,
+                        reselectRequests = reselectRequests,
+                        lessonState = lessonState,
+                        lessonActions = lessonActions,
+                        player = player,
+                        focusRequests = focusRequests,
+                        positionMs = positionMs,
+                    )
             }
         }
     }
@@ -141,16 +183,56 @@ fun TodayScreen(
 private fun TodayFeed(
     feed: TodayUiState.Feed,
     reselectRequests: Int,
+    lessonState: LessonFeedState,
+    lessonActions: LessonActions,
+    player: Player?,
+    focusRequests: Int,
+    positionMs: () -> Long,
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(initialPage = feed.initialPage) { feed.pageCount }
     val scope = rememberCoroutineScope()
-    val goTo: (Int) -> Unit = { page -> scope.launch { pagerState.animateScrollToPage(page) } }
+    // Como o aluno chegou à próxima página encaixada, para o `lesson_started`; sem valor, foi o gesto.
+    var pendingArrival by remember { mutableStateOf<LessonArrival?>(null) }
+    val goTo: (Int, LessonArrival) -> Unit = { page, arrival ->
+        if (page != pagerState.currentPage) pendingArrival = arrival
+        scope.launch { pagerState.animateScrollToPage(page) }
+    }
 
     val latestReselect by rememberUpdatedState(reselectRequests)
     LaunchedEffect(pagerState, feed.initialPage) {
         // Só toques novos na aba: voltar para Hoje recompõe sem disparar a rolagem.
-        snapshotFlow { latestReselect }.drop(1).collect { pagerState.animateScrollToPage(feed.initialPage) }
+        snapshotFlow { latestReselect }.drop(1).collect {
+            if (feed.initialPage != pagerState.currentPage) pendingArrival = LessonArrival.BUTTON
+            pagerState.animateScrollToPage(feed.initialPage)
+        }
+    }
+
+    // Só a página encaixada toca (estados.md seção 6: `settledPage`); a que sai para na hora.
+    val lessonIds = feed.lessons.map { it.id }
+    val latestActions by rememberUpdatedState(lessonActions)
+    LaunchedEffect(pagerState, lessonIds) {
+        var previous = -1
+        snapshotFlow { pagerState.settledPage }.collect { page ->
+            val arrival =
+                pendingArrival ?: when {
+                    previous < 0 -> LessonArrival.OPEN
+                    page > previous -> LessonArrival.SWIPE_UP
+                    else -> LessonArrival.SWIPE_DOWN
+                }
+            pendingArrival = null
+            previous = page
+            latestActions.onPageSettled(page, lessonIds, arrival)
+        }
+    }
+
+    // Ao fechar a S-40, o foco vai para a obra da página (ou para o título do item de fim).
+    val infoFocus = remember { FocusRequester() }
+    val endTitleFocus = remember { FocusRequester() }
+    LaunchedEffect(focusRequests) {
+        if (focusRequests > 0) {
+            if (pagerState.settledPage < feed.lessons.size) infoFocus.requestFocusAfterFrame() else endTitleFocus.requestFocusAfterFrame()
+        }
     }
 
     val feedLabel = stringResource(R.string.today_feed_a11y)
@@ -175,14 +257,28 @@ private fun TodayFeed(
         ) { page ->
             val lesson = feed.lessons.getOrNull(page)
             if (lesson != null) {
+                val active = lesson.id == lessonState.activeLessonId && page == pagerState.settledPage
                 LessonPage(
                     lesson = lesson,
-                    onNext = { goTo(page + 1) },
-                    onPrevious = if (page > 0) ({ goTo(page - 1) }) else null,
-                    modifier = Modifier.testTag(TodayTestTags.lessonPage(page)),
+                    onNext = { goTo(page + 1, LessonArrival.ACCESSIBILITY_ACTION) },
+                    onPrevious = if (page > 0) ({ goTo(page - 1, LessonArrival.ACCESSIBILITY_ACTION) }) else null,
+                    // Camada própria: ao deslizar, a página só muda de posição, sem redesenhar o
+                    // conteúdo a cada quadro.
+                    modifier = Modifier.graphicsLayer().testTag(TodayTestTags.lessonPage(page)),
+                    detail = lessonState.details[lesson.id],
+                    isActive = active,
+                    session = lessonState.active?.takeIf { active && it.lessonId == lesson.id },
+                    player = player,
+                    actions = lessonActions,
+                    infoFocusRequester = infoFocus.takeIf { page == pagerState.settledPage },
+                    onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },
+                    positionMs = positionMs,
                 )
             } else {
-                FeedEndItem(onRedoLastLesson = { goTo(feed.lessons.lastIndex) })
+                FeedEndItem(
+                    onRedoLastLesson = { goTo(feed.lessons.lastIndex, LessonArrival.BUTTON) },
+                    titleFocus = endTitleFocus,
+                )
             }
         }
         // "Lição 3 de 10" anunciado ao chegar em cada página (LiveRegion educada, seção 8).
@@ -204,6 +300,7 @@ private fun TodayFeed(
 @Composable
 private fun FeedEndItem(
     onRedoLastLesson: () -> Unit,
+    titleFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     StateLayout(modifier = modifier.testTag(TodayTestTags.END_ITEM)) {
@@ -218,7 +315,11 @@ private fun FeedEndItem(
             style = MoonglishTypography.sectionTitle,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { heading() },
+            modifier =
+                Modifier
+                    .focusRequester(titleFocus)
+                    .focusable()
+                    .semantics { heading() },
         )
         Text(
             text = stringResource(R.string.today_end_body),
@@ -248,6 +349,7 @@ private fun TodayMessage(
     @StringRes actionRes: Int,
     isAlert: Boolean,
     onAction: () -> Unit,
+    titleFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     StateLayout(modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
@@ -263,11 +365,14 @@ private fun TodayMessage(
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
             modifier =
-                Modifier.semantics {
-                    heading()
-                    // Erro e offline são anunciados como alerta; o vazio, de forma educada.
-                    liveRegion = if (isAlert) LiveRegionMode.Assertive else LiveRegionMode.Polite
-                },
+                Modifier
+                    .focusRequester(titleFocus)
+                    .focusable()
+                    .semantics {
+                        heading()
+                        // Erro e offline são anunciados como alerta; o vazio, de forma educada.
+                        liveRegion = if (isAlert) LiveRegionMode.Assertive else LiveRegionMode.Polite
+                    },
         )
         Text(
             text = stringResource(bodyRes),
@@ -382,6 +487,36 @@ private fun TodaySkeleton(modifier: Modifier = Modifier) {
                     .background(skeleton),
             )
         }
+    }
+}
+
+/**
+ * Leitor de tela ligado (exploração por toque): a contagem dobra e o trecho espera o anúncio da
+ * página (estados.md seção 5).
+ */
+@Composable
+private fun rememberScreenReaderEnabled(): Boolean {
+    val context = LocalContext.current
+    val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
+    var enabled by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }
+    DisposableEffect(manager) {
+        val listener = AccessibilityManager.TouchExplorationStateChangeListener { enabled = it }
+        manager?.addTouchExplorationStateChangeListener(listener)
+        onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
+    }
+    return enabled
+}
+
+/**
+ * Pede o foco depois do próximo quadro: a S-40 acabou de sair da tela e o nó de destino pode ainda
+ * não estar ligado. Sem o nó (a página mudou no meio), não há para onde levar o foco.
+ */
+private suspend fun FocusRequester.requestFocusAfterFrame() {
+    withFrameNanos { }
+    try {
+        requestFocus()
+    } catch (notAttached: IllegalStateException) {
+        // O FocusRequester não está em nenhum nó agora.
     }
 }
 

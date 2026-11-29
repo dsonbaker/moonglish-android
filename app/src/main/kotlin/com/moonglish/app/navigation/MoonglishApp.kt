@@ -29,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
@@ -61,6 +64,7 @@ import com.moonglish.app.feature.comingsoon.ComingSoonScreen
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
 import com.moonglish.app.feature.consent.ConsentViewModel
+import com.moonglish.app.feature.lesson.LessonFeedViewModel
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
@@ -80,6 +84,9 @@ object MoonglishAppTestTags {
  * (docs/design/licao/estados.md, seção 6). Em Hoje, a barra fica escura sobre `media-background`
  * (F2) e os ícones da barra de status ficam claros sobre o feed.
  *
+ * A lição da página encaixada de Hoje toca pelo [lessonViewModel] (S-09): trocar de aba sai da
+ * lição, ir para segundo plano só pausa, e o trecho espera a resposta à S-40 (Q1).
+ *
  * A S-40 aparece por cima de tudo na primeira abertura (seção 18). Links externos abrem pelo
  * [linkOpener] (Custom Tabs, S-29); sem app para o endereço, uma snackbar acima da barra de abas
  * diz o que fazer, e o app segue aberto.
@@ -91,6 +98,7 @@ fun MoonglishApp(
     linkOpener: LinkOpener = rememberLinkOpener(),
     todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
     consentViewModel: ConsentViewModel = viewModel(factory = ConsentViewModel.Factory),
+    lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
 ) {
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
@@ -109,7 +117,28 @@ fun MoonglishApp(
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
+    val lessonState by lessonViewModel.state.collectAsStateWithLifecycle()
+    // Lida só dentro da legenda e da barra de tempo (leitura adiada), não aqui.
+    val lessonPosition = lessonViewModel.position.collectAsStateWithLifecycle()
     var todayReselectRequests by remember { mutableIntStateOf(0) }
+    var todayFocusRequests by remember { mutableIntStateOf(0) }
+    var consentSheetWasVisible by remember { mutableStateOf(false) }
+
+    // Q1: o trecho só toca sozinho depois da resposta à S-40 (e 300 ms depois de ela sair).
+    LaunchedEffect(consentState.playbackAllowed) { lessonViewModel.setPlaybackAllowed(consentState.playbackAllowed) }
+    // Ao fechar a S-40, o foco vai para a obra da página ou o título do estado de Hoje (18.8), antes
+    // de o trecho começar.
+    LaunchedEffect(consentState.sheetVisible) {
+        if (consentState.sheetVisible) {
+            consentSheetWasVisible = true
+        } else if (consentSheetWasVisible) {
+            consentSheetWasVisible = false
+            todayFocusRequests++
+        }
+    }
+    // Segundo plano pausa o trecho e, na volta, ele fica pausado; não é saída da lição (Q5).
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lessonViewModel.onAppBackground() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) { lessonViewModel.onAppForeground() }
     val tabLabels = TopLevelDestination.entries.map { stringResource(it.labelRes) }
 
     LaunchedEffect(consentState.saveFailed) {
@@ -128,6 +157,11 @@ fun MoonglishApp(
                     state = todayState,
                     onRetry = todayViewModel::retry,
                     reselectRequests = todayReselectRequests,
+                    lessonState = lessonState,
+                    lessonActions = lessonViewModel,
+                    player = lessonViewModel.mediaPlayer,
+                    focusRequests = todayFocusRequests,
+                    positionMs = { lessonPosition.value },
                 )
             }
             listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
@@ -154,6 +188,8 @@ fun MoonglishApp(
         }
 
     val onToday = navigationState.currentDestination == TopLevelDestination.TODAY
+    // Trocar de aba sai da lição sem confirmação; voltar para Hoje recomeça a lição da página.
+    LaunchedEffect(onToday) { lessonViewModel.onTodayVisibilityChanged(onToday) }
     val shellDark = onToday || isSystemInDarkTheme()
     LightStatusBarIcons(enabled = !shellDark)
 

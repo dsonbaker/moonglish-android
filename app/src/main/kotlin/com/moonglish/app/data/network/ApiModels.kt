@@ -60,3 +60,57 @@ data class ProblemDto(
     val code: String? = null,
     val detail: String? = null,
 )
+
+/**
+ * `Playback`: reprodução assinada do Cloudflare Stream. A URL leva o token assinado e vale pouco
+ * tempo; não vai para log nem para telemetria.
+ */
+@Serializable
+data class PlaybackDto(
+    @SerialName("clip_id") val clipId: String,
+    @SerialName("hls_url") val hlsUrl: String,
+    @SerialName("expires_at") val expiresAt: String,
+) {
+    override fun toString(): String = "PlaybackDto(clipId=$clipId, hlsUrl=<oculto>, expiresAt=$expiresAt)"
+}
+
+/** `Credit`: obra, origem e o crédito da licença, exibidos durante todo o trecho (D-07). */
+@Serializable
+data class CreditDto(
+    @SerialName("work_title") val workTitle: String,
+    val origin: String,
+    val attribution: String? = null,
+)
+
+/** `TranscriptCue`. `language` fica como texto: um idioma novo é ignorado, não quebra a lição. */
+@Serializable
+data class TranscriptCueDto(
+    val language: String,
+    @SerialName("start_ms") val startMs: Long,
+    @SerialName("end_ms") val endMs: Long,
+    val text: String,
+)
+
+/** `Clip`: trecho de até 15 s com a reprodução assinada e as legendas com tempos. */
+@Serializable
+data class ClipDto(
+    val id: String,
+    @SerialName("duration_ms") val durationMs: Long,
+    val credit: CreditDto,
+    val playback: PlaybackDto,
+    @SerialName("transcript_cues") val transcriptCues: List<TranscriptCueDto>,
+)
+
+/**
+ * `Lesson` (`getLesson`), só com o que a S-09 usa no ticket 04. Exercícios, redução foco e
+ * ocorrências chegam com o ticket 05 e ficam de fora por enquanto (campos ignorados).
+ */
+@Serializable
+data class LessonDto(
+    val id: String,
+    val position: Int,
+    val title: String,
+    @SerialName("cefr_level") val cefrLevel: String,
+    @SerialName("next_lesson_id") val nextLessonId: String? = null,
+    val clip: ClipDto,
+)

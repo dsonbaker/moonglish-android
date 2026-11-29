@@ -41,6 +41,7 @@ import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.FakeLessonsRepository
 import com.moonglish.app.testing.contractLessons
+import com.moonglish.app.testing.fakeLessonFeedViewModel
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -70,6 +71,7 @@ class MoonglishAppTest {
             }
         val todayViewModel = TodayViewModel(FakeLessonsRepository(ApiResult.Success(lessons)), FakeConnectivityMonitor())
         val consentViewModel = ConsentViewModel(consentRepository, ConsentPromptGate(consentRepository))
+        val lessonViewModel = fakeLessonFeedViewModel()
         composeRule.setContent {
             MoonglishTheme {
                 MoonglishApp(
@@ -77,6 +79,7 @@ class MoonglishAppTest {
                     linkOpener = linkOpener,
                     todayViewModel = todayViewModel,
                     consentViewModel = consentViewModel,
+                    lessonViewModel = lessonViewModel,
                 )
             }
         }

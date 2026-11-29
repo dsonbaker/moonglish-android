@@ -12,6 +12,13 @@
 # consent_title, consent_decline e consent_accept (corrigido na 03g; hub:
 # qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
 # Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+#
+# Deslizar para cima com início e fim explícitos (medido na 04b em 2026-11-29): o `direction: UP`
+# vai de 50% a 10% da tela, só cerca de 33% da página, e a troca dependia da velocidade do fling.
+# Com o trecho tocando, o Genymotion leva cerca de 48 ms por quadro e o VelocityTracker chegava
+# a 0, então a página voltava. De 75% a 15% da tela percorre cerca de 75% da página (feed de
+# 1024 px numa tela de 1280) e não depende da velocidade. O início fica acima da barra de abas
+# (80% da tela) e o fim longe da barra de status. Deslizar para baixo não falhou e não mudou.
 appId: com.moonglish.app
 name: 03 primeira abertura até Hoje
 tags:
@@ -61,10 +68,9 @@ tags:
 - takeScreenshot: 02-feed-primeira-nao-concluida
 
 # Deslizar para cima: a próxima da ordem fixa ocupa a tela.
-- swipe:
-    from:
-      id: today_feed
-    direction: UP
+- swipe:                                     # para cima, mais de 50% da página (ver nota acima)
+    start: "50%, 75%"
+    end: "50%, 15%"
 - extendedWaitUntil:
     visible:
       id: today_lesson_page_3
@@ -77,10 +83,9 @@ tags:
 - takeScreenshot: 03-proxima-licao
 
 # Depois da última lição: o item de fim.
-- swipe:
-    from:
-      id: today_feed
-    direction: UP
+- swipe:                                     # para cima, mais de 50% da página (ver nota acima)
+    start: "50%, 75%"
+    end: "50%, 15%"
 - extendedWaitUntil:
     visible:
       id: today_end_item
@@ -90,10 +95,9 @@ tags:
 - takeScreenshot: 04-item-de-fim
 
 # Sem rolagem infinita: deslizar de novo no item de fim não traz página nova.
-- swipe:
-    from:
-      id: today_feed
-    direction: UP
+- swipe:                                     # para cima, mais de 50% da página (ver nota acima)
+    start: "50%, 75%"
+    end: "50%, 15%"
 - assertVisible:
     id: today_end_item
 - assertVisible: "Você fez todas as lições disponíveis"

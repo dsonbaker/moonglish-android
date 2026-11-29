@@ -31,6 +31,55 @@
     <string name="lesson_menu_next">Próxima lição</string>
     <string name="lesson_menu_previous">Lição anterior</string>
 
+    <!-- S-09 Lição tocando: etapas, controles, contagem, carregando e erro (estados.md, seções 5 e 10) -->
+    <string name="lesson_source_line" translatable="false">%1$s · %2$s</string>
+    <string name="lesson_origin_a11y">Origem: %1$s.</string>
+    <string name="lesson_origin_credit_a11y">Origem: %1$s. Crédito: %2$s.</string>
+    <string name="lesson_video_label">Trecho em vídeo</string>
+    <string name="lesson_video_action">pausar ou tocar</string>
+    <string name="lesson_stage_1">Sem legenda</string>
+    <string name="lesson_stage_2">Legenda em inglês</string>
+    <string name="lesson_stage_3">Legenda em português</string>
+    <string name="lesson_stage_2_short">Inglês</string>
+    <string name="lesson_stage_3_short">Português</string>
+    <string name="lesson_stage_3_locked">Disponível depois da resposta</string>
+    <string name="lesson_stage_menu">Etapa: %1$s</string>
+    <string name="lesson_stage_selector_a11y">Etapa de legenda</string>
+    <string name="lesson_stage_hint_1">Etapa 1 de 3: ouça sem legenda</string>
+    <string name="lesson_stage_hint_2">Etapa 2 de 3: ouça com legenda em inglês</string>
+    <string name="lesson_stage_hint_3">Etapa 3 de 3: veja o sentido em português</string>
+    <string name="lesson_play">Tocar</string>
+    <string name="lesson_pause">Pausar</string>
+    <string name="lesson_play_a11y">Tocar trecho</string>
+    <string name="lesson_pause_a11y">Pausar trecho</string>
+    <string name="lesson_repeat">Repetir</string>
+    <string name="lesson_repeat_a11y">Repetir trecho do início</string>
+    <string name="lesson_slow">0,75x</string>
+    <string name="lesson_slow_a11y">Velocidade 0,75x</string>
+    <string name="lesson_caption">Legenda</string>
+    <string name="lesson_toggle_on">ligada</string>
+    <string name="lesson_toggle_off">desligada</string>
+    <string name="lesson_skip">Pular para o exercício</string>
+    <string name="lesson_next_stage_2">A seguir: legenda em inglês</string>
+    <string name="lesson_next_exercise">A seguir: exercício</string>
+    <string name="lesson_next_go">Seguir agora</string>
+    <string name="lesson_next_pause">Pausar</string>
+    <string name="lesson_next_resume">Retomar</string>
+    <string name="lesson_next_in">em %1$d s</string>
+    <plurals name="lesson_timeline_a11y">
+        <item quantity="one">Tempo do trecho: %1$d de %2$d segundo</item>
+        <item quantity="other">Tempo do trecho: %1$d de %2$d segundos</item>
+    </plurals>
+    <string name="lesson_loading">Carregando o trecho</string>
+    <string name="lesson_error_title">Não deu para carregar o trecho</string>
+    <string name="lesson_error_body">Confira a conexão e tente de novo. Você também pode ir para a próxima lição.</string>
+    <string name="lesson_offline_body">A lição precisa de conexão para tocar o trecho.</string>
+    <string name="lesson_error_next">Ir para a próxima lição</string>
+
+    <!-- Marcador do exercício na metade de baixo: o exercício de verdade chega no ticket 05 -->
+    <string name="exercise_placeholder_title">Exercício</string>
+    <string name="exercise_placeholder_body">O exercício desta lição aparece aqui.</string>
+
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>
     <string name="friends_soon_body">Aqui você vai ver os amigos que convidar e o ranking da semana.</string>

@@ -1,9 +1,16 @@
 package com.moonglish.app.feature.today
 
+import android.provider.Settings
+import androidx.annotation.DrawableRes
+import androidx.annotation.OptIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -11,44 +18,137 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.traversalIndex
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.ui.compose.ContentFrame
 import com.moonglish.app.R
+import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
+import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.lesson.ClipStatus
+import com.moonglish.app.feature.lesson.Countdown
+import com.moonglish.app.feature.lesson.CountdownTarget
+import com.moonglish.app.feature.lesson.LessonActions
+import com.moonglish.app.feature.lesson.LessonDetailState
+import com.moonglish.app.feature.lesson.LessonStageState
+import com.moonglish.app.feature.lesson.SubtitleStage
+import com.moonglish.app.feature.lesson.captionCue
+
+/** Tags estáveis da página da lição tocando. Com `testTagsAsResourceId`, viram resource-id. */
+object LessonTestTags {
+    const val VIDEO = "lesson_video"
+    const val STAGE_LABEL = "lesson_stage_label"
+    const val PLAY = "lesson_play"
+    const val REPEAT = "lesson_repeat"
+    const val SLOW = "lesson_slow"
+    const val CAPTION_TOGGLE = "lesson_caption_toggle"
+    const val CAPTION = "lesson_caption"
+    const val SOURCE = "lesson_source"
+    const val SKIP = "lesson_skip"
+    const val STAGE_SELECTOR = "lesson_stage_selector"
+    const val STAGE_MENU = "lesson_stage_menu"
+    const val TIMELINE = "lesson_timeline"
+    const val COUNTDOWN = "lesson_countdown"
+    const val COUNTDOWN_GO = "lesson_countdown_go"
+    const val COUNTDOWN_PAUSE = "lesson_countdown_pause"
+    const val LOADING = "lesson_loading"
+    const val ERROR = "lesson_error"
+    const val RETRY = "lesson_retry"
+    const val ERROR_NEXT = "lesson_error_next"
+    const val EXERCISE = "lesson_exercise"
+
+    fun stageSegment(stage: SubtitleStage): String = "lesson_stage_${stage.number}"
+}
 
 /**
- * Página parada de uma Lição no feed (S-09, estados.md seções 4.2 e 10): quadro do trecho (por
- * enquanto um quadro de espera, a lista não traz imagem), obra e nível. A redução foco não
- * aparece antes da resposta, para não entregar a lacuna. Tocar o trecho, etapas e exercícios
- * chegam no ticket 04.
+ * Página de uma Lição no feed (S-09, estados.md seções 4.2 e 10). Toda página mostra o quadro do
+ * trecho, a obra e o nível e, quando o detalhe chega, a origem e o crédito (D-07). A redução foco
+ * não aparece antes da resposta, para não entregar a lacuna.
+ *
+ * Só a página encaixada ([isActive]) toca: vídeo 9:16 em tela cheia, rótulo da etapa, coluna de
+ * controles, legenda desenhada pelo app, "Pular para o exercício", seletor de etapa e barra de
+ * tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no ticket 04, um
+ * marcador). Falha do trecho mostra o erro sem nenhum controle de resposta (H9).
  *
  * Leitor de tela: a obra e o nível são lidos juntos, com as ações "Próxima lição" e "Lição
- * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar.
+ * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: obra e
+ * crédito, rótulo da etapa, controles, seletor e "Pular".
  */
 @Composable
 fun LessonPage(
@@ -56,17 +156,112 @@ fun LessonPage(
     onNext: () -> Unit,
     onPrevious: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    detail: LessonDetailState? = null,
+    isActive: Boolean = false,
+    session: LessonStageState? = null,
+    player: Player? = null,
+    actions: LessonActions = LessonActions,
+    infoFocusRequester: FocusRequester? = null,
+    onErrorNext: () -> Unit = onNext,
+    positionMs: () -> Long = { session?.positionMs ?: 0L },
 ) {
-    val nextLabel = stringResource(R.string.lesson_menu_next)
-    val previousLabel = stringResource(R.string.lesson_menu_previous)
-    val media = MoonglishTheme.extendedColors
-    Box(
+    val clip = (detail as? LessonDetailState.Loaded)?.detail?.clip
+    val status: ClipStatus? =
+        when {
+            !isActive -> null
+            detail is LessonDetailState.Failed -> ClipStatus.Failed(detail.offline)
+            session == null -> ClipStatus.Loading
+            else -> session.clipStatus
+        }
+    val ready = status == ClipStatus.Ready && session != null
+    KeepScreenOn(enabled = ready && session.playing)
+    val content =
+        LessonPageContent(
+            lesson = lesson,
+            clip = clip,
+            status = status,
+            session = session?.takeIf { ready },
+            player = player.takeIf { isActive },
+            actions = actions,
+            onNext = onNext,
+            onPrevious = onPrevious,
+            onErrorNext = onErrorNext,
+            infoFocusRequester = infoFocusRequester,
+            positionMs = positionMs,
+        )
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    BoxWithConstraints(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(media.mediaBackground),
+                .background(MoonglishTheme.extendedColors.mediaBackground)
+                .semantics { isTraversalGroup = true },
     ) {
-        ClipFramePlaceholder(Modifier.fillMaxSize())
+        val exerciseSession = content.session?.takeIf { it.inExercise }
+        val topHeight = maxHeight * if (largeFont) TOP_FRACTION_LARGE_FONT else TOP_FRACTION
+        // O vídeo fica sempre no mesmo lugar da árvore: ao abrir o exercício ele só encolhe, sem
+        // recriar a superfície, e o quadro pausado continua na tela.
+        ClipVideo(
+            player = content.player,
+            contentScale = if (exerciseSession != null) ContentScale.Fit else ContentScale.Crop,
+            modifier =
+                if (exerciseSession != null) {
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(topHeight)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = MoonglishSize.touchMin + MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+        )
+        if (exerciseSession != null) {
+            ExerciseLayout(content, exerciseSession, topHeight)
+        } else {
+            WatchLayout(content)
+        }
+    }
+}
+
+/** Tudo o que os dois arranjos da página (assistindo e exercício) usam. */
+private class LessonPageContent(
+    val lesson: TodayLesson,
+    val clip: Clip?,
+    val status: ClipStatus?,
+    /** Só com o trecho pronto. */
+    val session: LessonStageState?,
+    val player: Player?,
+    val actions: LessonActions,
+    val onNext: () -> Unit,
+    val onPrevious: (() -> Unit)?,
+    val onErrorNext: () -> Unit,
+    val infoFocusRequester: FocusRequester?,
+    /** Lida só pela legenda e pela barra de tempo, para o resto da página não recompor a cada leitura. */
+    val positionMs: () -> Long,
+)
+
+/** Assistindo: vídeo em tela cheia (aspect fill) e os controles por cima (seção 4.2). */
+@Composable
+private fun WatchLayout(content: LessonPageContent) {
+    val media = MoonglishTheme.extendedColors
+    val session = content.session
+    Box(Modifier.fillMaxSize()) {
+        if (session != null) {
+            VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.fillMaxSize())
+        }
+        Row(
+            modifier =
+                Modifier
+                    .align(Alignment.TopStart)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(MoonglishSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (content.lesson.completed) DoneBadge()
+            if (session != null) StageLabel(session.stage)
+        }
         Column(
             modifier =
                 Modifier
@@ -78,48 +273,783 @@ fun LessonPage(
                         end = MoonglishSpacing.md,
                         top = MoonglishSpacing.xl,
                         bottom = MoonglishSpacing.lg,
-                    ).semantics(mergeDescendants = true) {
-                        customActions =
-                            buildList {
+                    ),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                    if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs)
+                    LessonInfo(content)
+                    content.clip?.let { SourceLine(it) }
+                }
+                if (session != null) ControlRail(session, content.actions)
+            }
+            if (session != null) {
+                if (session.canSkip) SkipButton(content.actions::onSkipToExercise)
+                StageSwitcher(session, content.actions, compact = false)
+                Timeline(session)
+            }
+        }
+        session?.countdown?.let { countdown ->
+            // Abaixo do rótulo da etapa, para não cobrir a obra, a origem e o crédito.
+            CountdownNotice(
+                countdown = countdown,
+                actions = content.actions,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(
+                            start = MoonglishSpacing.lg,
+                            end = MoonglishSpacing.lg,
+                            top = MoonglishSize.touchMin + MoonglishSpacing.md,
+                        ),
+            )
+        }
+        StatusOverlay(content, Modifier.align(Alignment.Center))
+    }
+}
+
+/**
+ * Exercício na metade de baixo (seção 10): o vídeo encolhe para a parte de cima, inteiro e pausado,
+ * com os controles dos dois lados; obra e origem continuam visíveis. O painel segue o tema do
+ * sistema. No ticket 04 o painel é só um marcador: o exercício chega no ticket 05.
+ */
+@Composable
+private fun ExerciseLayout(
+    content: LessonPageContent,
+    session: LessonStageState,
+    topHeight: Dp,
+) {
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            modifier =
+                Modifier
+                    .height(topHeight)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                PlayButton(session, content.actions, showLabel = false)
+                RepeatButton(content.actions, showLabel = false)
+                StageSwitcher(session, content.actions, compact = true)
+            }
+            // O vídeo está desenhado por baixo (na raiz da página); aqui só o toque nele.
+            VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.weight(1f).fillMaxHeight())
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                SlowButton(session, content.actions, showLabel = false)
+                CaptionButton(session, content.actions, showLabel = false)
+            }
+        }
+        Column(
+            modifier = Modifier.padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+        ) {
+            content.clip?.let { Caption(session, it, content.positionMs) }
+            LessonInfo(content)
+            content.clip?.let { SourceLine(it) }
+        }
+        ExercisePlaceholder(Modifier.weight(1f))
+    }
+}
+
+/** Vídeo do trecho (só na página encaixada) ou o quadro de espera. Decorativo para o leitor. */
+@OptIn(UnstableApi::class)
+@Composable
+private fun ClipVideo(
+    player: Player?,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+) {
+    if (player == null) {
+        ClipFramePlaceholder(modifier)
+        return
+    }
+    ContentFrame(
+        player = player,
+        modifier = modifier.clearAndSetSemantics {},
+        contentScale = contentScale,
+        shutter = { ClipFramePlaceholder(Modifier.fillMaxSize()) },
+    )
+}
+
+/** Toque no vídeo, fora dos controles: pausa ou volta a tocar (seção 4.3). */
+@Composable
+private fun VideoTapTarget(
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val label = stringResource(R.string.lesson_video_label)
+    val action = stringResource(R.string.lesson_video_action)
+    Box(
+        modifier
+            .clickable(onClickLabel = action, onClick = onToggle)
+            .semantics {
+                contentDescription = label
+                traversalIndex = TRAVERSAL_VIDEO
+            }.testTag(LessonTestTags.VIDEO),
+    )
+}
+
+/** Obra e nível, com as ações de troca de lição; recebe o foco ao fechar a S-40 (18.8). */
+@Composable
+private fun LessonInfo(content: LessonPageContent) {
+    val nextLabel = stringResource(R.string.lesson_menu_next)
+    val previousLabel = stringResource(R.string.lesson_menu_previous)
+    val onNext = content.onNext
+    val onPrevious = content.onPrevious
+    Row(
+        modifier =
+            Modifier
+                .then(content.infoFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
+                .focusable()
+                .semantics(mergeDescendants = true) {
+                    traversalIndex = TRAVERSAL_INFO
+                    customActions =
+                        buildList {
+                            add(
+                                CustomAccessibilityAction(nextLabel) {
+                                    onNext()
+                                    true
+                                },
+                            )
+                            if (onPrevious != null) {
                                 add(
-                                    CustomAccessibilityAction(nextLabel) {
-                                        onNext()
+                                    CustomAccessibilityAction(previousLabel) {
+                                        onPrevious()
                                         true
                                     },
                                 )
-                                if (onPrevious != null) {
-                                    add(
-                                        CustomAccessibilityAction(previousLabel) {
-                                            onPrevious()
-                                            true
-                                        },
-                                    )
-                                }
                             }
-                    }.testTag(TodayTestTags.LESSON_INFO),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Text(
-                    text = lesson.workTitle,
-                    style = MoonglishTypography.itemTitle,
-                    color = media.onMedia,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
-                LevelChip(level = lesson.cefrLevel)
-            }
+                        }
+                }.testTag(TodayTestTags.LESSON_INFO),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        Text(
+            text = content.lesson.workTitle,
+            style = MoonglishTypography.itemTitle,
+            color = MoonglishTheme.extendedColors.onMedia,
+            modifier = Modifier.weight(1f, fill = false),
+        )
+        LevelChip(level = content.lesson.cefrLevel)
+    }
+}
+
+/** Origem e crédito da licença, visíveis durante todo o trecho (D-07). */
+@Composable
+private fun SourceLine(clip: Clip) {
+    val credit = clip.credit
+    val attribution = credit.attribution
+    val text = if (attribution == null) credit.origin else stringResource(R.string.lesson_source_line, credit.origin, attribution)
+    val description =
+        if (attribution == null) {
+            stringResource(R.string.lesson_origin_a11y, credit.origin)
+        } else {
+            stringResource(R.string.lesson_origin_credit_a11y, credit.origin, attribution)
         }
-        if (lesson.completed) {
-            DoneBadge(
+    Text(
+        text = text,
+        style = MoonglishTypography.supporting,
+        color = MoonglishTheme.extendedColors.onMedia,
+        modifier =
+            Modifier
+                .semantics {
+                    contentDescription = description
+                    traversalIndex = TRAVERSAL_INFO
+                }.testTag(LessonTestTags.SOURCE),
+    )
+}
+
+/**
+ * Legenda desenhada pelo app (seção 10): a frase da fala atual, marcada como inglês ou português
+ * para o leitor de tela (WCAG 3.1.2). Não é região viva: o leitor não a lê enquanto o trecho toca;
+ * o aluno pode tocar nela depois.
+ */
+@Composable
+private fun Caption(
+    session: LessonStageState,
+    clip: Clip,
+    positionMs: () -> Long,
+) {
+    // Só recompõe quando a frase muda, não a cada leitura da posição.
+    val cue by remember(session, clip) { derivedStateOf { session.captionCue(clip, positionMs()) } }
+    val current = cue ?: return
+    val locale = if (session.stage == SubtitleStage.PORTUGUESE) LOCALE_PORTUGUESE else LOCALE_ENGLISH
+    val media = MoonglishTheme.extendedColors
+    Text(
+        text = buildAnnotatedString { withStyle(SpanStyle(localeList = LocaleList(locale))) { append(current.text) } },
+        style = MoonglishTypography.body,
+        color = media.onMedia,
+        modifier =
+            Modifier
+                .clip(MoonglishShapes.small)
+                .background(media.mediaScrim)
+                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
+                .semantics { traversalIndex = TRAVERSAL_INFO }
+                .testTag(LessonTestTags.CAPTION),
+    )
+}
+
+/** "Etapa 1 de 3: ouça sem legenda", anunciado como status educado ao mudar (WCAG 4.1.3). */
+@Composable
+private fun StageLabel(stage: SubtitleStage) {
+    val media = MoonglishTheme.extendedColors
+    Text(
+        text = stringResource(stageHintRes(stage)),
+        style = MoonglishTypography.label,
+        color = media.onMedia,
+        modifier =
+            Modifier
+                .clip(MoonglishRadius.full)
+                .background(media.mediaScrim)
+                .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs)
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    traversalIndex = TRAVERSAL_STAGE_LABEL
+                }.testTag(LessonTestTags.STAGE_LABEL),
+    )
+}
+
+/** Coluna de controles à direita: tocar e pausar, repetir, 0,75x e legenda (seção 6). */
+@Composable
+private fun ControlRail(
+    session: LessonStageState,
+    actions: LessonActions,
+) {
+    val showLabels = LocalDensity.current.fontScale < LARGE_FONT_SCALE
+    Column(
+        modifier = Modifier.semantics { traversalIndex = TRAVERSAL_CONTROLS },
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        PlayButton(session, actions, showLabels)
+        RepeatButton(actions, showLabels)
+        SlowButton(session, actions, showLabels)
+        CaptionButton(session, actions, showLabels)
+    }
+}
+
+@Composable
+private fun PlayButton(
+    session: LessonStageState,
+    actions: LessonActions,
+    showLabel: Boolean,
+) {
+    RailButton(
+        iconRes = if (session.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+        label = stringResource(if (session.playing) R.string.lesson_pause else R.string.lesson_play),
+        description = stringResource(if (session.playing) R.string.lesson_pause_a11y else R.string.lesson_play_a11y),
+        onClick = actions::onTogglePlay,
+        testTag = LessonTestTags.PLAY,
+        showLabel = showLabel,
+    )
+}
+
+@Composable
+private fun RepeatButton(
+    actions: LessonActions,
+    showLabel: Boolean,
+) {
+    RailButton(
+        iconRes = R.drawable.ic_replay,
+        label = stringResource(R.string.lesson_repeat),
+        description = stringResource(R.string.lesson_repeat_a11y),
+        onClick = actions::onRepeat,
+        testTag = LessonTestTags.REPEAT,
+        showLabel = showLabel,
+    )
+}
+
+@Composable
+private fun SlowButton(
+    session: LessonStageState,
+    actions: LessonActions,
+    showLabel: Boolean,
+) {
+    RailButton(
+        iconRes = R.drawable.ic_slow_motion_video,
+        label = stringResource(R.string.lesson_slow),
+        description = stringResource(R.string.lesson_slow_a11y),
+        onClick = actions::onToggleSlow,
+        testTag = LessonTestTags.SLOW,
+        showLabel = showLabel,
+        checked = session.slow,
+    )
+}
+
+@Composable
+private fun CaptionButton(
+    session: LessonStageState,
+    actions: LessonActions,
+    showLabel: Boolean,
+) {
+    RailButton(
+        iconRes = R.drawable.ic_closed_caption,
+        label = stringResource(R.string.lesson_caption),
+        description = stringResource(R.string.lesson_caption),
+        onClick = actions::onToggleCaption,
+        testTag = LessonTestTags.CAPTION_TOGGLE,
+        showLabel = showLabel,
+        checked = session.captionOn,
+    )
+}
+
+/**
+ * Botão de 48 x 48 sobre o vídeo, com fundo `media-scrim`. Com fonte grande, o rótulo visível some
+ * e aparece ampliado ao tocar e segurar (dica com `TooltipBox`, seção 10). [checked] liga o estado
+ * "ligada" ou "desligada" para o leitor de tela.
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RailButton(
+    @DrawableRes iconRes: Int,
+    label: String,
+    description: String,
+    onClick: () -> Unit,
+    testTag: String,
+    showLabel: Boolean,
+    checked: Boolean? = null,
+) {
+    val media = MoonglishTheme.extendedColors
+    val onText = stringResource(R.string.lesson_toggle_on)
+    val offText = stringResource(R.string.lesson_toggle_off)
+    val buttonModifier =
+        Modifier
+            .size(MoonglishSize.touchMin)
+            .semantics {
+                contentDescription = description
+                if (checked != null) stateDescription = if (checked) onText else offText
+            }.testTag(testTag)
+    val button: @Composable () -> Unit = {
+        if (checked == null) {
+            FilledIconButton(
+                onClick = onClick,
+                modifier = buttonModifier,
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = media.mediaScrim, contentColor = media.onMedia),
+            ) { Icon(painter = painterResource(iconRes), contentDescription = null) }
+        } else {
+            FilledIconToggleButton(
+                checked = checked,
+                onCheckedChange = { onClick() },
+                modifier = buttonModifier,
+                colors =
+                    IconButtonDefaults.filledIconToggleButtonColors(
+                        containerColor = media.mediaScrim,
+                        contentColor = media.onMedia,
+                        checkedContainerColor = MaterialTheme.colorScheme.primary,
+                        checkedContentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+            ) { Icon(painter = painterResource(iconRes), contentDescription = null) }
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showLabel) {
+            button()
+            Text(
+                text = label,
+                style = MoonglishTypography.label,
+                color = media.onMedia,
+                // O botão já tem o rótulo para o leitor de tela.
+                modifier = Modifier.clearAndSetSemantics {},
+            )
+        } else {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+                tooltip = { PlainTooltip { Text(text = label, style = MoonglishTypography.label) } },
+                state = rememberTooltipState(),
+            ) { button() }
+        }
+    }
+}
+
+@Composable
+private fun SkipButton(onSkip: () -> Unit) {
+    FilledTonalButton(
+        onClick = onSkip,
+        modifier =
+            Modifier
+                .heightIn(min = MoonglishSize.touchMin)
+                .semantics { traversalIndex = TRAVERSAL_SKIP }
+                .testTag(LessonTestTags.SKIP),
+    ) {
+        Text(text = stringResource(R.string.lesson_skip), style = MoonglishTypography.label)
+    }
+}
+
+/**
+ * Trocar de etapa: seletor segmentado; em fonte grande e no exercício, o menu "Etapa: Sem legenda"
+ * (seção 6). A etapa 3 fica indisponível até a resposta. Abrir o menu pausa o trecho e a contagem.
+ */
+@Composable
+private fun StageSwitcher(
+    session: LessonStageState,
+    actions: LessonActions,
+    compact: Boolean,
+) {
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    if (compact || largeFont) {
+        StageMenu(session, actions, iconOnly = compact)
+    } else {
+        StageSelector(session, actions)
+    }
+}
+
+@Composable
+private fun StageSelector(
+    session: LessonStageState,
+    actions: LessonActions,
+) {
+    val selectorLabel = stringResource(R.string.lesson_stage_selector_a11y)
+    val locked = stringResource(R.string.lesson_stage_3_locked)
+    val media = MoonglishTheme.extendedColors
+    val colors =
+        SegmentedButtonDefaults.colors(
+            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+            activeBorderColor = media.onMedia,
+            inactiveContainerColor = media.mediaScrim,
+            inactiveContentColor = media.onMedia,
+            inactiveBorderColor = media.onMedia,
+            disabledInactiveContainerColor = media.mediaScrim,
+            disabledInactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledInactiveBorderColor = MaterialTheme.colorScheme.outline,
+        )
+    SingleChoiceSegmentedButtonRow(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .semantics {
+                    contentDescription = selectorLabel
+                    traversalIndex = TRAVERSAL_SELECTOR
+                }.testTag(LessonTestTags.STAGE_SELECTOR),
+    ) {
+        SubtitleStage.entries.forEachIndexed { index, stage ->
+            val available = stage != SubtitleStage.PORTUGUESE || session.stage3Available
+            val name = stringResource(stageNameRes(stage))
+            SegmentedButton(
+                selected = session.stage == stage,
+                onClick = { actions.onSelectStage(stage) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = SubtitleStage.entries.size),
+                enabled = available,
+                colors = colors,
                 modifier =
                     Modifier
-                        .align(Alignment.TopStart)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(MoonglishSpacing.md),
+                        .heightIn(min = MoonglishSize.touchMin)
+                        .semantics {
+                            contentDescription = name
+                            if (!available) stateDescription = locked
+                        }.testTag(LessonTestTags.stageSegment(stage)),
+                // Sem a marca de seleção: o texto inteiro cabe e o selecionado já muda de cor e é
+                // anunciado como selecionado.
+                icon = {},
+                label = { Text(text = stringResource(stageShortRes(stage)), style = MoonglishTypography.label) },
             )
+        }
+    }
+}
+
+@Composable
+private fun StageMenu(
+    session: LessonStageState,
+    actions: LessonActions,
+    iconOnly: Boolean,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    val menuLabel = stringResource(R.string.lesson_stage_menu, stringResource(stageNameRes(session.stage)))
+    val locked = stringResource(R.string.lesson_stage_3_locked)
+    val open: (Boolean) -> Unit = { value ->
+        expanded = value
+        actions.onStageMenuVisibilityChanged(value)
+    }
+    Box(Modifier.semantics { traversalIndex = TRAVERSAL_SELECTOR }) {
+        if (iconOnly) {
+            RailButton(
+                iconRes = R.drawable.ic_arrow_drop_down,
+                label = menuLabel,
+                description = menuLabel,
+                onClick = { open(true) },
+                testTag = LessonTestTags.STAGE_MENU,
+                showLabel = false,
+            )
+        } else {
+            FilledTonalButton(
+                onClick = { open(true) },
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MoonglishSize.touchMin)
+                        .testTag(LessonTestTags.STAGE_MENU),
+            ) {
+                Text(text = menuLabel, style = MoonglishTypography.label, modifier = Modifier.weight(1f, fill = false))
+                Icon(painter = painterResource(R.drawable.ic_arrow_drop_down), contentDescription = null)
+            }
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { open(false) }) {
+            SubtitleStage.entries.forEach { stage ->
+                val available = stage != SubtitleStage.PORTUGUESE || session.stage3Available
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(text = stringResource(stageNameRes(stage)), style = MoonglishTypography.body)
+                            if (!available) Text(text = locked, style = MoonglishTypography.supporting)
+                        }
+                    },
+                    onClick = {
+                        open(false)
+                        actions.onSelectStage(stage)
+                    },
+                    enabled = available,
+                    leadingIcon =
+                        if (session.stage == stage) {
+                            { Icon(painter = painterResource(R.drawable.ic_check), contentDescription = null) }
+                        } else {
+                            null
+                        },
+                    modifier = Modifier.heightIn(min = MoonglishSize.touchMin),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Barra de tempo do trecho, só leitura: "Tempo do trecho: 4 de 6 segundos". Anda a cada segundo
+ * (e na troca de frase), pela posição do estado da lição: redesenhar a página a cada leitura da
+ * posição deixa o deslizar do feed travado em aparelho lento.
+ */
+@Composable
+private fun Timeline(session: LessonStageState) {
+    val duration = session.durationMs.coerceAtLeast(1)
+    val totalSeconds = ((duration + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).toInt()
+    val description =
+        pluralStringResource(
+            R.plurals.lesson_timeline_a11y,
+            totalSeconds,
+            (session.positionMs / MILLIS_PER_SECOND).toInt(),
+            totalSeconds,
+        )
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(MoonglishSpacing.xs)
+                .clip(MoonglishRadius.full)
+                .background(MoonglishTheme.extendedColors.mediaScrim)
+                .semantics {
+                    contentDescription = description
+                    traversalIndex = TRAVERSAL_TIMELINE
+                }.testTag(LessonTestTags.TIMELINE),
+    ) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    scaleX = (session.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                    transformOrigin = TransformOrigin(0f, TIMELINE_ORIGIN_Y)
+                }.background(MaterialTheme.colorScheme.primary),
+        )
+    }
+}
+
+/**
+ * Aviso "A seguir" com a contagem do protótipo (D1): barra, "em 2 s", "Seguir agora" e "Pausar".
+ * Com "Remover animações", a contagem fica só em texto.
+ */
+@Composable
+private fun CountdownNotice(
+    countdown: Countdown,
+    actions: LessonActions,
+    modifier: Modifier = Modifier,
+) {
+    val media = MoonglishTheme.extendedColors
+    val reducedMotion = rememberReducedMotion()
+    Column(
+        modifier =
+            modifier
+                .clip(MoonglishShapes.large)
+                .background(media.mediaScrim)
+                .padding(MoonglishSpacing.md)
+                .semantics { traversalIndex = TRAVERSAL_COUNTDOWN }
+                .testTag(LessonTestTags.COUNTDOWN),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        Text(
+            text =
+                stringResource(
+                    if (countdown.target == CountdownTarget.ENGLISH_STAGE) R.string.lesson_next_stage_2 else R.string.lesson_next_exercise,
+                ),
+            style = MoonglishTypography.itemTitle,
+            color = media.onMedia,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        if (!reducedMotion) {
+            Box(
+                Modifier
+                    .fillMaxWidth(COUNTDOWN_BAR_WIDTH_FRACTION)
+                    .height(MoonglishSpacing.xs)
+                    .clip(MoonglishRadius.full)
+                    .background(media.mediaScrim)
+                    .clearAndSetSemantics {},
+            ) {
+                Box(
+                    Modifier
+                        .fillMaxWidth(countdown.remainingFraction)
+                        .fillMaxHeight()
+                        .background(media.onMedia),
+                )
+            }
+        }
+        if (!countdown.paused) {
+            Text(
+                text = stringResource(R.string.lesson_next_in, countdown.remainingSeconds),
+                style = MoonglishTypography.supporting,
+                color = media.onMedia,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+            Button(
+                onClick = actions::onCountdownGoNow,
+                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.COUNTDOWN_GO),
+            ) { Text(text = stringResource(R.string.lesson_next_go), style = MoonglishTypography.label) }
+            FilledTonalButton(
+                onClick = actions::onCountdownTogglePause,
+                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.COUNTDOWN_PAUSE),
+            ) {
+                Text(
+                    text = stringResource(if (countdown.paused) R.string.lesson_next_resume else R.string.lesson_next_pause),
+                    style = MoonglishTypography.label,
+                )
+            }
+        }
+    }
+}
+
+/** Carregando e erro do trecho na página encaixada (seção 10, estados). */
+@Composable
+private fun StatusOverlay(
+    content: LessonPageContent,
+    modifier: Modifier = Modifier,
+) {
+    when (val status = content.status) {
+        ClipStatus.Loading -> LoadingNotice(modifier)
+        is ClipStatus.Failed ->
+            ErrorNotice(
+                offline = status.offline,
+                actions = content.actions,
+                onNext = content.onErrorNext,
+                modifier = modifier,
+            )
+        ClipStatus.Ready, null -> Unit
+    }
+}
+
+@Composable
+private fun LoadingNotice(modifier: Modifier = Modifier) {
+    val media = MoonglishTheme.extendedColors
+    Column(
+        modifier = modifier.padding(MoonglishSpacing.lg).testTag(LessonTestTags.LOADING),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        CircularProgressIndicator(color = media.onMedia, modifier = Modifier.clearAndSetSemantics {})
+        Text(
+            text = stringResource(R.string.lesson_loading),
+            style = MoonglishTypography.body,
+            color = media.onMedia,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+    }
+}
+
+/**
+ * Erro do trecho: sem nenhum controle de resposta, porque não dá para responder sem o trecho (H9).
+ * "Tentar de novo" é a ação principal; "Ir para a próxima lição" e o deslizar levam à próxima.
+ */
+@Composable
+private fun ErrorNotice(
+    offline: Boolean,
+    actions: LessonActions,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val media = MoonglishTheme.extendedColors
+    Column(
+        modifier =
+            modifier
+                .padding(MoonglishSpacing.lg)
+                .clip(MoonglishShapes.large)
+                .background(media.mediaScrim)
+                .padding(MoonglishSpacing.lg)
+                .semantics { traversalIndex = TRAVERSAL_ERROR }
+                .testTag(LessonTestTags.ERROR),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        Icon(
+            painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+            contentDescription = null,
+            tint = media.onMedia,
+            modifier = Modifier.size(MoonglishSize.touchMin),
+        )
+        Text(
+            text = stringResource(if (offline) R.string.common_offline_title else R.string.lesson_error_title),
+            style = MoonglishTypography.sectionTitle,
+            color = media.onMedia,
+            textAlign = TextAlign.Center,
+            modifier =
+                Modifier.semantics {
+                    heading()
+                    liveRegion = LiveRegionMode.Assertive
+                },
+        )
+        Text(
+            text = stringResource(if (offline) R.string.lesson_offline_body else R.string.lesson_error_body),
+            style = MoonglishTypography.body,
+            color = media.onMedia,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            onClick = actions::onRetryLesson,
+            modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.RETRY),
+        ) { Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label) }
+        OutlinedButton(
+            onClick = onNext,
+            modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.ERROR_NEXT),
+        ) { Text(text = stringResource(R.string.lesson_error_next), style = MoonglishTypography.label, color = media.onMedia) }
+    }
+}
+
+/** Marcador do exercício (ticket 04). O painel segue o tema do sistema (seção 7). */
+@Composable
+private fun ExercisePlaceholder(modifier: Modifier = Modifier) {
+    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+        Surface(
+            modifier = modifier.fillMaxWidth().testTag(LessonTestTags.EXERCISE),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()).padding(MoonglishSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.exercise_placeholder_title),
+                    style = MoonglishTypography.sectionTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(R.string.exercise_placeholder_body),
+                    style = MoonglishTypography.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
     }
 }
@@ -173,7 +1103,7 @@ private fun DoneBadge(modifier: Modifier = Modifier) {
 
 /**
  * Quadro de espera do trecho vertical 9:16 (aspect fill, quem fala no centro), como o protótipo.
- * Decorativo: o leitor de tela não passa por ele.
+ * Aparece nas páginas que não estão tocando e até o primeiro quadro do vídeo. Decorativo.
  */
 @Composable
 private fun ClipFramePlaceholder(modifier: Modifier = Modifier) {
@@ -210,6 +1140,77 @@ private fun ClipFramePlaceholder(modifier: Modifier = Modifier) {
         }
     }
 }
+
+/** A tela não apaga só enquanto o trecho toca (seção 10, plataforma). */
+@Composable
+private fun KeepScreenOn(enabled: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(view, enabled) {
+        view.keepScreenOn = enabled
+        onDispose { view.keepScreenOn = false }
+    }
+}
+
+/** "Remover animações" do Android: a escala de animação em zero. */
+@Composable
+private fun rememberReducedMotion(): Boolean {
+    val context = LocalContext.current
+    return remember(context) {
+        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }
+}
+
+private fun stageHintRes(stage: SubtitleStage): Int =
+    when (stage) {
+        SubtitleStage.NONE -> R.string.lesson_stage_hint_1
+        SubtitleStage.ENGLISH -> R.string.lesson_stage_hint_2
+        SubtitleStage.PORTUGUESE -> R.string.lesson_stage_hint_3
+    }
+
+private fun stageNameRes(stage: SubtitleStage): Int =
+    when (stage) {
+        SubtitleStage.NONE -> R.string.lesson_stage_1
+        SubtitleStage.ENGLISH -> R.string.lesson_stage_2
+        SubtitleStage.PORTUGUESE -> R.string.lesson_stage_3
+    }
+
+private fun stageShortRes(stage: SubtitleStage): Int =
+    when (stage) {
+        SubtitleStage.NONE -> R.string.lesson_stage_1
+        SubtitleStage.ENGLISH -> R.string.lesson_stage_2_short
+        SubtitleStage.PORTUGUESE -> R.string.lesson_stage_3_short
+    }
+
+/** Fonte grande (seção 10): rótulos da coluna viram dica e o seletor vira menu. */
+private const val LARGE_FONT_SCALE = 1.5f
+
+/**
+ * Exercício: a parte de cima (vídeo e controles) ocupa 45% da página; com fonte grande, 40%. O
+ * painel fica com o resto, abaixo da obra e da origem.
+ */
+private const val TOP_FRACTION = 0.45f
+private const val TOP_FRACTION_LARGE_FONT = 0.4f
+
+/** Ordem de leitura da seção 10: obra e crédito, etapa, controles, seletor, "Pular". */
+private const val TRAVERSAL_ERROR = -1f
+private const val TRAVERSAL_INFO = 0f
+private const val TRAVERSAL_STAGE_LABEL = 1f
+private const val TRAVERSAL_COUNTDOWN = 1.5f
+private const val TRAVERSAL_CONTROLS = 2f
+private const val TRAVERSAL_SELECTOR = 3f
+private const val TRAVERSAL_SKIP = 4f
+private const val TRAVERSAL_TIMELINE = 5f
+private const val TRAVERSAL_VIDEO = 6f
+
+/** Barra de contagem com 70% da largura do aviso, como o protótipo. */
+private const val COUNTDOWN_BAR_WIDTH_FRACTION = 0.7f
+
+/** A barra de tempo cresce a partir da esquerda, no meio da altura. */
+private const val TIMELINE_ORIGIN_Y = 0.5f
+
+private const val LOCALE_ENGLISH = "en-US"
+private const val LOCALE_PORTUGUESE = "pt-BR"
+private const val MILLIS_PER_SECOND = 1_000L
 
 private const val FRAME_ASPECT_RATIO = 9f / 16f
 private const val FIGURE_WIDTH_FRACTION = 0.46f

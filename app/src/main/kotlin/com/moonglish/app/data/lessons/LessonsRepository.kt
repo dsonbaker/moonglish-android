@@ -36,6 +36,12 @@ data class LessonSummary(
 interface LessonsRepository {
     /** Garante o aluno anônimo e devolve as lições em ordem fixa (A2 para B1). */
     suspend fun lessons(): ApiResult<List<LessonSummary>>
+
+    /** Detalhe da lição (`getLesson`): trecho com reprodução assinada e legendas com tempos. */
+    suspend fun lesson(id: String): ApiResult<LessonDetail>
+
+    /** Reprodução assinada nova do trecho (`renewClipPlayback`). */
+    suspend fun renewPlayback(clipId: String): ApiResult<Playback>
 }
 
 class NetworkLessonsRepository(
@@ -47,6 +53,17 @@ class NetworkLessonsRepository(
         apiCall(json) {
             learner.withAuthorization { authorization -> api.listLessons(authorization) }
         }.map { list -> list.lessons.map(LessonSummaryDto::toLessonSummary) }
+
+    // A conversão roda dentro do apiCall: uma data fora do formato vira resposta inválida.
+    override suspend fun lesson(id: String): ApiResult<LessonDetail> =
+        apiCall(json) {
+            learner.withAuthorization { authorization -> api.getLesson(authorization, id) }.toLessonDetail()
+        }
+
+    override suspend fun renewPlayback(clipId: String): ApiResult<Playback> =
+        apiCall(json) {
+            learner.withAuthorization { authorization -> api.renewClipPlayback(authorization, clipId) }.toPlayback()
+        }
 }
 
 fun LessonSummaryDto.toLessonSummary(): LessonSummary =

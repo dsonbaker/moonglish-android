@@ -2,7 +2,8 @@ package com.moonglish.app.analytics
 
 import android.content.Context
 import com.posthog.PersonProfiles
-import com.posthog.PostHog
+import com.posthog.PostHogInterface
+import com.posthog.PostHogStateless
 import com.posthog.android.PostHogAndroid
 import com.posthog.android.PostHogAndroidConfig
 
@@ -52,21 +53,47 @@ object PostHogSetup {
     }
 
     /**
-     * Inicia o SDK se houver chave. Devolve `true` quando iniciou. Uma falha do SDK não derruba o
-     * app: a escolha fica guardada e a próxima abertura tenta de novo (estados.md 18.5).
+     * Inicia uma instância do SDK se houver chave e a devolve; `null` sem chave ou com falha. Uma
+     * falha do SDK não derruba o app: a escolha fica guardada e a próxima abertura tenta de novo
+     * (estados.md 18.5). A instância é só do app (não é o `PostHog` global), para o
+     * [PostHogSdk] poder descartar a fila dela.
      */
     fun start(
         context: Context,
         settings: AnalyticsSettings,
-    ): Boolean {
-        val config = configFor(settings) ?: return false
+    ): PostHogInterface? {
+        val config = configFor(settings) ?: return null
         return try {
-            PostHogAndroid.setup(context, config)
-            true
+            PostHogAndroid.with(context, config)
         } catch (error: RuntimeException) {
-            false
+            null
         }
     }
+}
+
+/**
+ * Fila de eventos do PostHog. O SDK não tem API pública para descartar a fila sem enviá-la: `reset()`
+ * não mexe nela e `close()` e `flush()` a enviam. A fila de eventos (`PostHogQueueInterface.clear()`,
+ * que apaga os eventos guardados no aparelho sem rede) fica atrás de `PostHogStateless.getQueue()`,
+ * protegido, então chegamos a ela por reflexão. O R8 mantém o nome desse método
+ * (`proguard-rules.pro`) e o teste `postHogQueueIsDiscardedWithClearAndNeverFlushed` falha se uma
+ * versão nova do SDK mudar isso.
+ */
+object PostHogEventQueue {
+    internal const val QUEUE_GETTER = "getQueue"
+
+    /** Descarta a fila de [instance]. Devolve `false` se a fila não foi encontrada. */
+    fun discard(instance: PostHogInterface): Boolean =
+        try {
+            val getter = PostHogStateless::class.java.getDeclaredMethod(QUEUE_GETTER).apply { isAccessible = true }
+            val queue = getter.invoke(instance) as? com.posthog.internal.PostHogQueueInterface<*>
+            queue?.clear()
+            queue != null
+        } catch (missing: ReflectiveOperationException) {
+            false
+        } catch (denied: SecurityException) {
+            false
+        }
 }
 
 /** O PostHog atrás de [AnalyticsSdk]. Nada aqui roda antes de a escolha ser `granted`. */
@@ -74,9 +101,29 @@ class PostHogSdk(
     private val context: Context,
     private val settings: AnalyticsSettings,
 ) : AnalyticsSdk {
-    override fun start(): Boolean = PostHogSetup.start(context, settings)
+    @Volatile private var instance: PostHogInterface? = null
 
-    override fun optIn() = PostHog.optIn()
+    override fun start(): Boolean {
+        instance = PostHogSetup.start(context, settings)
+        return instance != null
+    }
 
-    override fun optOut() = PostHog.optOut()
+    override fun optIn() {
+        instance?.optIn()
+    }
+
+    override fun optOut() {
+        instance?.optOut()
+    }
+
+    override fun discardQueue() {
+        instance?.let(PostHogEventQueue::discard)
+    }
+
+    override fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    ) {
+        instance?.capture(event = event, properties = properties)
+    }
 }

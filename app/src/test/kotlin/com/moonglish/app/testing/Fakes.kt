@@ -1,28 +1,44 @@
 package com.moonglish.app.testing
 
+import androidx.media3.common.Player
+import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.data.consent.AnalyticsConsent
 import com.moonglish.app.data.consent.ConsentPreferences
 import com.moonglish.app.data.consent.ConsentRepository
 import com.moonglish.app.data.learner.LearnerSession
 import com.moonglish.app.data.learner.LearnerSessionStore
 import com.moonglish.app.data.learner.StoredLearner
+import com.moonglish.app.data.lessons.Clip
+import com.moonglish.app.data.lessons.Credit
 import com.moonglish.app.data.lessons.FocusReduction
+import com.moonglish.app.data.lessons.LessonDetail
 import com.moonglish.app.data.lessons.LessonStatus
 import com.moonglish.app.data.lessons.LessonSummary
 import com.moonglish.app.data.lessons.LessonsRepository
+import com.moonglish.app.data.lessons.Playback
+import com.moonglish.app.data.lessons.TranscriptCue
 import com.moonglish.app.data.network.AnonymousLearnerRequest
 import com.moonglish.app.data.network.AnonymousLearnerSessionDto
+import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.network.LessonDto
 import com.moonglish.app.data.network.LessonListDto
 import com.moonglish.app.data.network.MoonglishApi
+import com.moonglish.app.data.network.PlaybackDto
+import com.moonglish.app.feature.lesson.LessonFeedViewModel
+import com.moonglish.app.media.ClipPlayer
+import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.media.PreloadRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
 import java.io.IOException
+import java.time.Instant
 
 /** Resposta HTTP de erro como o Retrofit lança. */
 fun httpError(status: Int): HttpException = HttpException(Response.error<Any>(status, "".toResponseBody()))
@@ -54,6 +70,32 @@ class FakeMoonglishApi : MoonglishApi {
         authorizations += authorization
         val index = (authorizations.size - 1).coerceAtMost(lessonResponses.lastIndex)
         return lessonResponses[index]()
+    }
+
+    /** Resposta de `getLesson`; sem valor, a chamada falha como 404. */
+    var lessonResponse: (String) -> LessonDto = { throw httpError(404) }
+    val lessonRequests = mutableListOf<String>()
+
+    override suspend fun getLesson(
+        authorization: String,
+        id: String,
+    ): LessonDto {
+        authorizations += authorization
+        lessonRequests += id
+        return lessonResponse(id)
+    }
+
+    /** Resposta de `renewClipPlayback`; sem valor, a chamada falha como 404. */
+    var playbackResponse: (String) -> PlaybackDto = { throw httpError(404) }
+    val playbackRequests = mutableListOf<String>()
+
+    override suspend fun renewClipPlayback(
+        authorization: String,
+        id: String,
+    ): PlaybackDto {
+        authorizations += authorization
+        playbackRequests += id
+        return playbackResponse(id)
     }
 }
 
@@ -93,12 +135,67 @@ class FakeLessonsRepository(
     var calls = 0
     var gate: CompletableDeferred<Unit>? = null
 
+    /** Detalhe por lição; sem valor, devolve [lessonDetail] com o id pedido. */
+    val details = mutableMapOf<String, ApiResult<LessonDetail>>()
+    val detailRequests = mutableListOf<String>()
+
+    /** Respostas de renovação, uma por chamada; a última se repete. */
+    val renewals = mutableListOf<ApiResult<Playback>>()
+    val renewRequests = mutableListOf<String>()
+
     override suspend fun lessons(): ApiResult<List<LessonSummary>> {
         calls++
         gate?.await()
         return result
     }
+
+    override suspend fun lesson(id: String): ApiResult<LessonDetail> {
+        detailRequests += id
+        return details[id] ?: ApiResult.Success(lessonDetail(id))
+    }
+
+    override suspend fun renewPlayback(clipId: String): ApiResult<Playback> {
+        renewRequests += clipId
+        val index = (renewRequests.size - 1).coerceAtMost(renewals.lastIndex)
+        return if (index < 0) ApiResult.Failure(ApiError.Network) else renewals[index]
+    }
 }
+
+/** Agora dos testes da lição: a URL assinada do exemplo vale até [PLAYBACK_EXPIRES_AT]. */
+val TEST_NOW: Instant = Instant.parse("2026-11-29T12:00:00Z")
+val PLAYBACK_EXPIRES_AT: Instant = Instant.parse("2026-11-29T13:00:00Z")
+
+/** Detalhe da lição como o exemplo `licao-gonna` do contrato: trecho de 6 s com legendas. */
+fun lessonDetail(
+    id: String = "0197c9e0-1a00-7000-8000-000000000003",
+    clipId: String = "clip-$id",
+    expiresAt: Instant = PLAYBACK_EXPIRES_AT,
+): LessonDetail =
+    LessonDetail(
+        id = id,
+        title = "Vou pegar um café",
+        cefrLevel = "A2",
+        nextLessonId = null,
+        clip =
+            Clip(
+                id = clipId,
+                durationMs = 6_000,
+                credit = Credit("Curta de exemplo 3", "cena 1, 0:42", "Curta fictício para testes, licença CC BY 4.0"),
+                playback = Playback(clipId, "https://stream.example/$clipId/token-1/video.m3u8", expiresAt),
+                englishCues =
+                    listOf(
+                        TranscriptCue(0, 900, "Hold on."),
+                        TranscriptCue(1_100, 3_400, "I'm gonna grab some coffee."),
+                        TranscriptCue(3_700, 5_600, "Want one?"),
+                    ),
+                portugueseCues =
+                    listOf(
+                        TranscriptCue(0, 900, "Espera aí."),
+                        TranscriptCue(1_100, 3_400, "Vou pegar um café."),
+                        TranscriptCue(3_700, 5_600, "Quer um?"),
+                    ),
+            ),
+    )
 
 class FakeConsentRepository(
     initial: ConsentPreferences = ConsentPreferences(),
@@ -144,4 +241,101 @@ private val CONTRACT_WORKS =
         Triple("Curta de exemplo 2", "A2", "gotta"),
         Triple("Curta de exemplo 3", "A2", "gonna"),
         Triple("Curta de exemplo 4", "B1", "lemme"),
+    )
+
+/** Registra os eventos de análise na ordem, com as propriedades. */
+class RecordingAnalyticsEvents : AnalyticsEvents {
+    val events = mutableListOf<Pair<String, Map<String, Any>>>()
+
+    val names: List<String> get() = events.map { it.first }
+
+    fun last(name: String): Map<String, Any> = events.last { it.first == name }.second
+
+    override fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    ) {
+        events += event to properties
+    }
+}
+
+/** Player falso: registra os comandos e deixa o teste emitir os eventos do player. */
+class FakeClipPlayer : ClipPlayer {
+    private val flow = MutableSharedFlow<ClipPlayerEvent>(extraBufferCapacity = 64)
+    override val events: Flow<ClipPlayerEvent> = flow
+    override val mediaPlayer: Player? = null
+
+    val commands = mutableListOf<String>()
+    val loads = mutableListOf<Triple<String, String, Long>>()
+    var preloads: List<PreloadRequest> = emptyList()
+    var playing = false
+    var slowOn = false
+    var released = false
+
+    override var positionMs: Long = 0
+    override var durationMs: Long? = null
+
+    fun emit(event: ClipPlayerEvent) {
+        check(flow.tryEmit(event))
+    }
+
+    override fun load(
+        clipId: String,
+        url: String,
+        startPositionMs: Long,
+    ) {
+        loads += Triple(clipId, url, startPositionMs)
+        positionMs = startPositionMs
+        commands += "load"
+    }
+
+    override fun play() {
+        playing = true
+        commands += "play"
+    }
+
+    override fun pause() {
+        playing = false
+        commands += "pause"
+    }
+
+    override fun seekTo(positionMs: Long) {
+        this.positionMs = positionMs
+        commands += "seek:$positionMs"
+    }
+
+    override fun setSlow(slow: Boolean) {
+        slowOn = slow
+        commands += "slow:$slow"
+    }
+
+    override fun stop() {
+        playing = false
+        commands += "stop"
+    }
+
+    override fun preload(
+        requests: List<PreloadRequest>,
+        currentIndex: Int,
+    ) {
+        preloads = requests
+    }
+
+    override fun release() {
+        released = true
+    }
+}
+
+/** A lição do feed com player, repositório e eventos falsos (sem Media3 nem rede nos testes de tela). */
+fun fakeLessonFeedViewModel(
+    repository: FakeLessonsRepository = FakeLessonsRepository(),
+    player: FakeClipPlayer = FakeClipPlayer(),
+    events: RecordingAnalyticsEvents = RecordingAnalyticsEvents(),
+): LessonFeedViewModel =
+    LessonFeedViewModel(
+        repository = repository,
+        player = player,
+        events = events,
+        connectivity = FakeConnectivityMonitor(),
+        now = { TEST_NOW },
     )
