@@ -223,7 +223,8 @@ private fun TodayFeed(
         }
     }
 
-    // Só a página encaixada toca (estados.md seção 6: `settledPage`); a que sai para na hora.
+    // Só a página encaixada toca (estados.md seção 6: `settledPage`). A que sai toca durante o arrasto
+    // e para quando a próxima encaixa (P29a, estados.md 4.3).
     val fingerDown = remember { mutableStateOf(false) }
     val settledPage = rememberFeedSettledPage(pagerState, fingerDown)
     val lessonIds = feed.lessons.map { it.id }
