@@ -81,7 +81,14 @@ data class Countdown(
 
 /** Situação do trecho na página: carregando (inclui renovar a URL), pronto ou com falha. */
 sealed interface ClipStatus {
+    /** Estado Carregando: a página chegou sem pré-carga ou a reprodução assinada está sendo renovada. */
     data object Loading : ClipStatus
+
+    /**
+     * A lição chegou pré-carregada (o começo do trecho já está na memória) e o player ainda está
+     * abrindo o decodificador: a página fica no quadro do trecho, sem o estado Carregando (P30b).
+     */
+    data object Preparing : ClipStatus
 
     data object Ready : ClipStatus
 

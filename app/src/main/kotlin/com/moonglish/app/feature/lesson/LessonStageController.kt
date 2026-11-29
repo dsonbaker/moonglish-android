@@ -7,6 +7,7 @@ import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.media.ClipReadiness
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -90,6 +91,10 @@ class LessonStageController(
     ) {
         this.arrival = arrival
         screenReader = screenReaderOn
+        arrivalStatus()?.let { status ->
+            val duration = if (status == ClipStatus.Ready) player.durationMs ?: clip.durationMs else clip.durationMs
+            _state.update { it.copy(clipStatus = status, durationMs = duration) }
+        }
         scope.launch {
             player.events.collect { event -> if (event.clipId == clip.id) onPlayerEvent(event) }
         }
@@ -99,6 +104,20 @@ class LessonStageController(
             maybeAutoPlay()
         }
         load(positionMs = 0, thenPlay = false, forceRenew = false)
+    }
+
+    /**
+     * P30b: a lição que chega pré-carregada não passa pelo estado Carregando. Com o player da página
+     * já preparado, começa pronta; com o começo do trecho só na memória, espera o decodificador no
+     * quadro do trecho. Sem pré-carga, ou com a URL vencida (renova antes), fica o Carregando.
+     */
+    private fun arrivalStatus(): ClipStatus? {
+        if (playback.isExpiredAt(now())) return null
+        return when (player.readiness(clip.id, playback.hlsUrl)) {
+            ClipReadiness.READY -> ClipStatus.Ready
+            ClipReadiness.PRELOADED -> ClipStatus.Preparing
+            ClipReadiness.NOT_LOADED -> null
+        }
     }
 
     /** Q1: falso enquanto a S-40 está aberta e até 300 ms depois de ela sair. */
@@ -383,7 +402,8 @@ class LessonStageController(
         loadTimeoutJob =
             scope.launch {
                 delay(timing.loadTimeoutMillis)
-                if (_state.value.clipStatus == ClipStatus.Loading) fail()
+                val status = _state.value.clipStatus
+                if (status == ClipStatus.Loading || status == ClipStatus.Preparing) fail()
             }
         loadJob =
             scope.launch {

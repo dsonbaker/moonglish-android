@@ -29,11 +29,13 @@ import com.moonglish.app.data.network.PlaybackDto
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.media.ClipReadiness
 import com.moonglish.app.media.PreloadRequest
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
 import retrofit2.Response
@@ -263,11 +265,20 @@ class RecordingAnalyticsEvents : AnalyticsEvents {
 class FakeClipPlayer : ClipPlayer {
     private val flow = MutableSharedFlow<ClipPlayerEvent>(extraBufferCapacity = 64)
     override val events: Flow<ClipPlayerEvent> = flow
-    override val mediaPlayer: Player? = null
+    override val pagePlayers: StateFlow<Map<Int, Player>> = MutableStateFlow(emptyMap())
 
     val commands = mutableListOf<String>()
     val loads = mutableListOf<Triple<String, String, Long>>()
     var preloads: List<PreloadRequest> = emptyList()
+
+    /** Página da tela no último [preload]. */
+    var preloadIndex: Int? = null
+
+    /** Ordem das chamadas de pré-carga e de carga: `preload:<página>` e `load:<trecho>`. */
+    val calls = mutableListOf<String>()
+
+    /** Como cada trecho está na página da tela (P30b); sem valor, não carregado. */
+    val readiness = mutableMapOf<String, ClipReadiness>()
     var playing = false
     var slowOn = false
     var released = false
@@ -279,12 +290,18 @@ class FakeClipPlayer : ClipPlayer {
         check(flow.tryEmit(event))
     }
 
+    override fun readiness(
+        clipId: String,
+        url: String,
+    ): ClipReadiness = readiness[clipId] ?: ClipReadiness.NOT_LOADED
+
     override fun load(
         clipId: String,
         url: String,
         startPositionMs: Long,
     ) {
         loads += Triple(clipId, url, startPositionMs)
+        calls += "load:$clipId"
         positionMs = startPositionMs
         commands += "load"
     }
@@ -319,6 +336,8 @@ class FakeClipPlayer : ClipPlayer {
         currentIndex: Int,
     ) {
         preloads = requests
+        preloadIndex = currentIndex
+        calls += "preload:$currentIndex"
     }
 
     override fun release() {

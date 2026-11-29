@@ -16,6 +16,7 @@ import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.Media3ClipPlayer
 import com.moonglish.app.media.PreloadRequest
+import com.moonglish.app.media.PreloadWindow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -42,13 +43,38 @@ sealed interface LessonDetailState {
 
 /**
  * O que as páginas do feed precisam além da lista: o detalhe de cada lição já buscada (a da tela e
- * as 2 seguintes) e o estado da lição em andamento, que só existe na página encaixada.
+ * as da janela de pré-carga: a anterior e as 2 seguintes) e o estado da lição em andamento, que só
+ * existe na página encaixada.
  */
 data class LessonFeedState(
     val details: Map<String, LessonDetailState> = emptyMap(),
     val activeLessonId: String? = null,
     val active: LessonStageState? = null,
 )
+
+/**
+ * O estado do trecho que a página de uma lição mostra (estados.md seção 10): `null` fora da página
+ * encaixada ([isActive]); Carregando enquanto a lição da página ainda não começou.
+ */
+fun pageClipStatus(
+    isActive: Boolean,
+    detail: LessonDetailState?,
+    session: LessonStageState?,
+): ClipStatus? =
+    when {
+        !isActive -> null
+        detail is LessonDetailState.Failed -> ClipStatus.Failed(detail.offline)
+        session == null -> ClipStatus.Loading
+        else -> session.clipStatus
+    }
+
+/** O estado do trecho na página da lição [lessonId], como a tela de Hoje mostra ([pageClipStatus]). */
+fun LessonFeedState.clipStatusOf(lessonId: String): ClipStatus? =
+    pageClipStatus(
+        isActive = lessonId == activeLessonId,
+        detail = details[lessonId],
+        session = active?.takeIf { it.lessonId == lessonId },
+    )
 
 /** Ações da página da lição (S-09). Os padrões vazios servem para prévias e testes de tela. */
 interface LessonActions {
@@ -86,8 +112,9 @@ interface LessonActions {
 }
 
 /**
- * Lições do feed de Hoje (S-05/S-09): busca o detalhe da lição da tela e das 2 seguintes, deixa os
- * trechos delas pré-carregados no player e conduz a lição da página encaixada.
+ * Lições do feed de Hoje (S-05/S-09): busca o detalhe da lição da tela e da janela de pré-carga (a
+ * anterior e as 2 seguintes, P30a), deixa os trechos delas pré-carregados no player e conduz a
+ * lição da página encaixada. A lição que chega pré-carregada começa sem o estado Carregando (P30b).
  *
  * - Deslizar para outra lição ou trocar de aba: sai sem confirmação, o trecho para e o progresso
  *   parcial é descartado; `lesson_exited` registra o passo (F1). Na volta, a lição recomeça.
@@ -110,8 +137,8 @@ class LessonFeedViewModel(
     private val _position = MutableStateFlow(0L)
     val position: StateFlow<Long> = _position.asStateFlow()
 
-    /** O player do Media3 para a superfície de vídeo da página encaixada. */
-    val mediaPlayer: Player? get() = player.mediaPlayer
+    /** O player do Media3 de cada página que tem um (a da tela e as vizinhas), para a superfície de vídeo. */
+    val pagePlayers: StateFlow<Map<Int, Player>> get() = player.pagePlayers
 
     private var lessonIds: List<String> = emptyList()
     private var currentIndex = -1
@@ -136,8 +163,10 @@ class LessonFeedViewModel(
         currentIndex = index
         exitActive(LessonExitReason.SWIPE)
         loadDetailsAround(index)
-        if (lessonId != null && todayVisible) startLesson(lessonId, arrival)
+        // Antes de a lição começar: o player da página nova passa a ser o da tela, e a vizinha já
+        // preparada toca sem Carregando (P30b).
         refreshPreload()
+        if (lessonId != null && todayVisible) startLesson(lessonId, arrival)
     }
 
     /** Trocar de aba sai da lição; voltar para Hoje recomeça a lição da página da etapa 1. */
@@ -228,11 +257,17 @@ class LessonFeedViewModel(
     ) {
         if (_state.value.activeLessonId == lessonId && controller != null) return
         pendingArrival = arrival
-        _state.update { it.copy(activeLessonId = lessonId, active = null) }
         when (val detail = _state.value.details[lessonId]) {
+            // A página passa a ser a da lição já com o estado inicial dela (sem um Carregando no meio).
             is LessonDetailState.Loaded -> startController(lessonId, detail.detail)
-            is LessonDetailState.Failed -> loadDetail(lessonId, force = true)
-            LessonDetailState.Loading, null -> loadDetail(lessonId, force = false)
+            is LessonDetailState.Failed -> {
+                _state.update { it.copy(activeLessonId = lessonId, active = null) }
+                loadDetail(lessonId, force = true)
+            }
+            LessonDetailState.Loading, null -> {
+                _state.update { it.copy(activeLessonId = lessonId, active = null) }
+                loadDetail(lessonId, force = false)
+            }
         }
     }
 
@@ -257,11 +292,12 @@ class LessonFeedViewModel(
             )
         controllerScope = scope
         controller = lesson
-        scope.launch { lesson.state.collect { stage -> _state.update { it.copy(active = stage) } } }
-        scope.launch { lesson.position.collect { _position.value = it } }
         lesson.start(pendingArrival, screenReader)
         lesson.setAutoPlayAllowed(playbackAllowed)
         if (inBackground) lesson.setHold(LessonHold.BACKGROUND, true)
+        _state.update { it.copy(activeLessonId = lessonId, active = lesson.state.value) }
+        scope.launch { lesson.state.collect { stage -> _state.update { it.copy(active = stage) } } }
+        scope.launch { lesson.position.collect { _position.value = it } }
     }
 
     private fun exitActive(reason: LessonExitReason) {
@@ -272,9 +308,12 @@ class LessonFeedViewModel(
         if (_state.value.activeLessonId != null) _state.update { it.copy(activeLessonId = null, active = null) }
     }
 
-    /** A página da tela e as 2 seguintes (H2); nada além disso (plano de teste LI-H2-11). */
+    /**
+     * A página da tela e a janela de pré-carga (a seguinte, a anterior e a outra seguinte, P30a);
+     * nada além disso (plano de teste LI-H2-11).
+     */
     private fun loadDetailsAround(index: Int) {
-        (index..index + PRELOAD_AHEAD).forEach { position ->
+        (listOf(index) + PreloadWindow.around(index, lessonIds.size)).forEach { position ->
             lessonIds.getOrNull(position)?.let { loadDetail(it, force = false) }
         }
     }
@@ -315,21 +354,19 @@ class LessonFeedViewModel(
     }
 
     /**
-     * Deixa prontos os trechos das 2 lições seguintes com URL ainda válida. O trecho da página da
-     * tela fica de fora: ele é carregado pelo player, não pela pré-carga.
+     * Deixa prontos os trechos da janela de pré-carga (a anterior e as 2 seguintes, P30a) com URL
+     * ainda válida. O trecho da página da tela fica de fora: ele é carregado pelo player, não pela
+     * pré-carga (e o mesmo trecho em outra página também, o mock responde o mesmo para toda lição).
      */
     private fun refreshPreload() {
         if (currentIndex < 0) return
-        val playingClipId =
-            _state.value.activeLessonId
-                ?.let { (_state.value.details[it] as? LessonDetailState.Loaded)?.detail?.clip?.id }
+        val screenClipId = lessonIds.getOrNull(currentIndex)?.let { loadedDetail(it)?.clip?.id }
         val requests =
-            (currentIndex + 1..currentIndex + PRELOAD_AHEAD).mapNotNull { position ->
-                val id = lessonIds.getOrNull(position) ?: return@mapNotNull null
-                val detail = (_state.value.details[id] as? LessonDetailState.Loaded)?.detail ?: return@mapNotNull null
+            PreloadWindow.around(currentIndex, lessonIds.size).mapNotNull { position ->
+                val detail = loadedDetail(lessonIds[position]) ?: return@mapNotNull null
                 val playback = detail.clip.playback
                 when {
-                    detail.clip.id == playingClipId -> null
+                    detail.clip.id == screenClipId -> null
                     playback.isExpiredAt(now()) -> null
                     else -> PreloadRequest(position, detail.clip.id, playback.hlsUrl)
                 }
@@ -337,9 +374,9 @@ class LessonFeedViewModel(
         player.preload(requests, currentIndex)
     }
 
-    companion object {
-        private const val PRELOAD_AHEAD = 2
+    private fun loadedDetail(lessonId: String): LessonDetail? = (_state.value.details[lessonId] as? LessonDetailState.Loaded)?.detail
 
+    companion object {
         val Factory: ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {

@@ -23,7 +23,7 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * A lição no feed (S-05/S-09): pré-carga das 2 seguintes, sair deslizando ou trocando de aba sem
+ * A lição no feed (S-05/S-09): busca da janela de pré-carga (a anterior e as 2 seguintes), sair deslizando ou trocando de aba sem
  * confirmação e descartando o progresso, segundo plano sem `lesson_exited` (Q5) e S-40 antes (Q1).
  */
 class LessonStageFeedViewModelTest {
@@ -75,15 +75,16 @@ class LessonStageFeedViewModelTest {
     }
 
     @Test
-    fun settledPageLoadsItsDetailAndTheNextTwoOnlyAndPreloadsTheirClips() =
+    fun settledPageLoadsItsDetailAndItsPreloadWindowOnlyAndPreloadsTheirClips() =
         runLessonTest { vm ->
 
             vm.onPageSettled(1, ids, LessonArrival.OPEN)
             runCurrent()
 
-            assertEquals(listOf("licao-2", "licao-3", "licao-4"), repository.detailRequests)
-            assertEquals(listOf(2, 3), player.preloads.map { it.feedIndex })
-            assertEquals(listOf(clipOf(2), clipOf(3)), player.preloads.map { it.clipId })
+            // A da tela primeiro; depois a janela de pré-carga, da mais perto para a mais longe (P30a).
+            assertEquals(listOf("licao-2", "licao-3", "licao-1", "licao-4"), repository.detailRequests)
+            assertEquals(listOf(2, 0, 3), player.preloads.map { it.feedIndex })
+            assertEquals(listOf(clipOf(2), clipOf(0), clipOf(3)), player.preloads.map { it.clipId })
             assertEquals("licao-2", vm.state.value.activeLessonId)
             assertEquals(listOf(clipOf(1)), player.loads.map { it.first })
         }

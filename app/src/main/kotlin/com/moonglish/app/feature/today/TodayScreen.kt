@@ -112,7 +112,8 @@ private const val END_ITEM_KEY = "today_end_item"
  * [reselectRequests] sobe a cada toque na aba Hoje estando em Hoje: o feed volta para a primeira
  * lição não concluída (seção 4.3).
  *
- * [lessonState], [lessonActions] e [player] ligam a lição da página encaixada (S-09, ticket 04).
+ * [lessonState], [lessonActions] e [pagePlayers] ligam a lição da página encaixada (S-09, ticket 04);
+ * [pagePlayers] traz o player de cada página que tem um (a da tela e as vizinhas preparadas, P30b).
  * [focusRequests] sobe quando a S-40 fecha: o foco do leitor de tela vai para a obra da página ou
  * para o título do estado de Hoje (estados.md 18.8), antes de o trecho começar (Q1).
  */
@@ -124,7 +125,7 @@ fun TodayScreen(
     reselectRequests: Int = 0,
     lessonState: LessonFeedState = LessonFeedState(),
     lessonActions: LessonActions = LessonActions,
-    player: Player? = null,
+    pagePlayers: Map<Int, Player> = emptyMap(),
     focusRequests: Int = 0,
     positionMs: () -> Long = { lessonState.active?.positionMs ?: 0L },
 ) {
@@ -182,7 +183,7 @@ fun TodayScreen(
                         reselectRequests = reselectRequests,
                         lessonState = lessonState,
                         lessonActions = lessonActions,
-                        player = player,
+                        pagePlayers = pagePlayers,
                         focusRequests = focusRequests,
                         positionMs = positionMs,
                     )
@@ -197,7 +198,7 @@ private fun TodayFeed(
     reselectRequests: Int,
     lessonState: LessonFeedState,
     lessonActions: LessonActions,
-    player: Player?,
+    pagePlayers: Map<Int, Player>,
     focusRequests: Int,
     positionMs: () -> Long,
     modifier: Modifier = Modifier,
@@ -288,7 +289,7 @@ private fun TodayFeed(
                     detail = lessonState.details[lesson.id],
                     isActive = active,
                     session = lessonState.active?.takeIf { active && it.lessonId == lesson.id },
-                    player = player,
+                    player = pagePlayers[page],
                     actions = lessonActions,
                     infoFocusRequester = infoFocus.takeIf { page == settled },
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },

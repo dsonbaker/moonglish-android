@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
@@ -93,6 +94,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.ui.compose.ContentFrame
+import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.designsystem.generated.MoonglishRadius
@@ -109,6 +111,7 @@ import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonStageState
 import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
+import com.moonglish.app.feature.lesson.pageClipStatus
 
 /** Tags estáveis da página da lição tocando. Com `testTagsAsResourceId`, viram resource-id. */
 object LessonTestTags {
@@ -146,6 +149,9 @@ object LessonTestTags {
  * tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no ticket 04, um
  * marcador). Falha do trecho mostra o erro sem nenhum controle de resposta (H9).
  *
+ * [player] é o player da própria página: o da tela, ou o de uma vizinha já preparada e parada no
+ * primeiro quadro, que aparece enquanto o aluno desliza e toca assim que ela encaixa (P30b).
+ *
  * Leitor de tela: a obra e o nível são lidos juntos, com as ações "Próxima lição" e "Lição
  * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: obra e
  * crédito, rótulo da etapa, controles, seletor e "Pular".
@@ -167,13 +173,7 @@ fun LessonPage(
     exerciseGesture: ExercisePanelGesture? = null,
 ) {
     val clip = (detail as? LessonDetailState.Loaded)?.detail?.clip
-    val status: ClipStatus? =
-        when {
-            !isActive -> null
-            detail is LessonDetailState.Failed -> ClipStatus.Failed(detail.offline)
-            session == null -> ClipStatus.Loading
-            else -> session.clipStatus
-        }
+    val status: ClipStatus? = pageClipStatus(isActive, detail, session)
     val ready = status == ClipStatus.Ready && session != null
     KeepScreenOn(enabled = ready && session.playing)
     val content =
@@ -182,7 +182,7 @@ fun LessonPage(
             clip = clip,
             status = status,
             session = session?.takeIf { ready },
-            player = player.takeIf { isActive },
+            player = player,
             actions = actions,
             onNext = onNext,
             onPrevious = onPrevious,
@@ -360,7 +360,14 @@ private fun ExerciseLayout(
     }
 }
 
-/** Vídeo do trecho (só na página encaixada) ou o quadro de espera. Decorativo para o leitor. */
+/**
+ * Vídeo do trecho (da página da tela ou de uma vizinha preparada) ou o quadro de espera. Decorativo
+ * para o leitor.
+ *
+ * `TextureView`, recortado na página: com as vizinhas também com vídeo, a sobra do aspect fill de
+ * uma `SurfaceView` (que não respeita o recorte do Compose) furava a página do lado e cobria os
+ * controles dela.
+ */
 @OptIn(UnstableApi::class)
 @Composable
 private fun ClipVideo(
@@ -374,7 +381,8 @@ private fun ClipVideo(
     }
     ContentFrame(
         player = player,
-        modifier = modifier.clearAndSetSemantics {},
+        modifier = modifier.clipToBounds().clearAndSetSemantics {},
+        surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
         contentScale = contentScale,
         shutter = { ClipFramePlaceholder(Modifier.fillMaxSize()) },
     )
@@ -949,7 +957,8 @@ private fun StatusOverlay(
                 onNext = content.onErrorNext,
                 modifier = modifier,
             )
-        ClipStatus.Ready, null -> Unit
+        // Pré-carregada, esperando o decodificador: só o quadro do trecho, sem aviso (P30b).
+        ClipStatus.Preparing, ClipStatus.Ready, null -> Unit
     }
 }
 
