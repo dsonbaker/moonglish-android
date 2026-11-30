@@ -3,6 +3,12 @@ package com.moonglish.app.feature.today
 import android.provider.Settings
 import androidx.annotation.DrawableRes
 import androidx.annotation.OptIn
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +57,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -64,6 +71,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -97,6 +105,7 @@ import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
+import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -135,6 +144,7 @@ object LessonTestTags {
     const val RETRY = "lesson_retry"
     const val ERROR_NEXT = "lesson_error_next"
     const val EXERCISE = "lesson_exercise"
+    const val POSTER = "lesson_poster"
 
     fun stageSegment(stage: SubtitleStage): String = "lesson_stage_${stage.number}"
 }
@@ -152,6 +162,11 @@ object LessonTestTags {
  * [player] é o player da própria página: o da tela, ou o de uma vizinha já preparada e parada no
  * primeiro quadro, que aparece enquanto o aluno desliza e toca assim que ela encaixa (P30b).
  *
+ * [poster] é a imagem borrada do primeiro quadro do trecho (`poster_blurhash`, P31c): cobre o vídeo
+ * até [firstFrameShown], quando o player avisa que desenhou o primeiro quadro do trecho no início.
+ * Assim a página nunca mostra o quadro antigo da vizinha que volta ao início, nem a tela vazia
+ * enquanto o vídeo se prepara. Sem imagem (código nulo ou inválido), fica o fundo de mídia de hoje.
+ *
  * Leitor de tela: a obra e o nível são lidos juntos, com as ações "Próxima lição" e "Lição
  * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: obra e
  * crédito, rótulo da etapa, controles, seletor e "Pular".
@@ -166,6 +181,8 @@ fun LessonPage(
     isActive: Boolean = false,
     session: LessonStageState? = null,
     player: Player? = null,
+    poster: ImageBitmap? = null,
+    firstFrameShown: Boolean = false,
     actions: LessonActions = LessonActions,
     infoFocusRequester: FocusRequester? = null,
     onErrorNext: () -> Unit = onNext,
@@ -205,6 +222,8 @@ fun LessonPage(
         // recriar a superfície, e o quadro pausado continua na tela.
         ClipVideo(
             player = content.player,
+            poster = poster,
+            covered = !firstFrameShown,
             contentScale = if (exerciseSession != null) ContentScale.Fit else ContentScale.Crop,
             modifier =
                 if (exerciseSession != null) {
@@ -361,8 +380,10 @@ private fun ExerciseLayout(
 }
 
 /**
- * Vídeo do trecho (da página da tela ou de uma vizinha preparada) ou o quadro de espera. Decorativo
- * para o leitor.
+ * Vídeo do trecho (da página da tela ou de uma vizinha preparada) ou o quadro de espera e, com
+ * [covered], a imagem borrada [poster] por cima até o player desenhar o primeiro quadro (P31c).
+ * Sem player, ou com a superfície ainda sem quadro, o fundo é a própria imagem borrada quando há
+ * uma. Decorativo para o leitor.
  *
  * `TextureView`, recortado na página: com as vizinhas também com vídeo, a sobra do aspect fill de
  * uma `SurfaceView` (que não respeita o recorte do Compose) furava a página do lado e cobria os
@@ -372,20 +393,73 @@ private fun ExerciseLayout(
 @Composable
 private fun ClipVideo(
     player: Player?,
+    poster: ImageBitmap?,
+    covered: Boolean,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
-    if (player == null) {
-        ClipFramePlaceholder(modifier)
-        return
+    Box(modifier.clipToBounds()) {
+        if (player == null) {
+            ClipStill(poster, contentScale, Modifier.fillMaxSize())
+        } else {
+            ContentFrame(
+                player = player,
+                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
+                surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
+                contentScale = contentScale,
+                shutter = { ClipStill(poster, contentScale, Modifier.fillMaxSize()) },
+            )
+        }
+        ClipPoster(poster?.takeIf { covered }, contentScale)
     }
-    ContentFrame(
-        player = player,
-        modifier = modifier.clipToBounds().clearAndSetSemantics {},
-        surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
-        contentScale = contentScale,
-        shutter = { ClipFramePlaceholder(Modifier.fillMaxSize()) },
-    )
+}
+
+/** O que fica no lugar do vídeo sem quadro: a imagem borrada, ou o quadro de espera sem ela. */
+@Composable
+private fun ClipStill(
+    poster: ImageBitmap?,
+    contentScale: ContentScale,
+    modifier: Modifier = Modifier,
+) {
+    if (poster == null) {
+        ClipFramePlaceholder(modifier)
+    } else {
+        Image(bitmap = poster, contentDescription = null, contentScale = contentScale, modifier = modifier)
+    }
+}
+
+/**
+ * A imagem borrada do primeiro quadro do trecho, pequena (32 px de largura) e ampliada com o mesmo
+ * enquadramento do vídeo ([contentScale]). Aparece na hora, para nunca deixar ver o quadro antigo,
+ * e some em esmaecimento curto quando o vídeo mostra o primeiro quadro; com "Remover animações",
+ * some na hora. Decorativa: nada para o leitor de tela.
+ */
+@Composable
+private fun ClipPoster(
+    poster: ImageBitmap?,
+    contentScale: ContentScale,
+) {
+    val reducedMotion = rememberReducedMotion()
+    // A última imagem fica desenhada durante o esmaecimento de saída.
+    val lastPoster = remember { mutableStateOf<ImageBitmap?>(null) }
+    SideEffect { if (poster != null) lastPoster.value = poster }
+    val image = poster ?: lastPoster.value
+    AnimatedVisibility(
+        visible = poster != null,
+        enter = EnterTransition.None,
+        exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(MoonglishMotion.SHORT_MILLIS)),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        image?.let {
+            Image(
+                bitmap = it,
+                contentDescription = null,
+                contentScale = contentScale,
+                // Sem descrição: decorativa, o leitor de tela passa direto.
+                modifier = Modifier.fillMaxSize().testTag(LessonTestTags.POSTER),
+            )
+        }
+    }
 }
 
 /** Toque no vídeo, fora dos controles: pausa ou volta a tocar (seção 4.3). */

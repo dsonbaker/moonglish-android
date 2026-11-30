@@ -43,6 +43,10 @@ import kotlin.math.abs
  * - Áudio de mídia (`USAGE_MEDIA`): no Android, o modo silencioso cala a campainha, não a mídia,
  *   então o trecho sai com o aparelho no silencioso (D5). O player que toca pede o foco de áudio de
  *   mídia e pausa quando o fone é desconectado.
+ * - Imagem borrada (P31c): cada vez que um player recebe o trecho de uma página ou volta para o
+ *   início dela, a página fica coberta pela imagem do `poster_blurhash` até o player avisar que
+ *   desenhou o primeiro quadro ([FirstFrameTracker]). Cobre o quadro antigo da vizinha que volta
+ *   para o início e a espera do decodificador.
  * - Tudo roda na thread principal (o looper dos players), como o resto da UI.
  */
 @OptIn(UnstableApi::class)
@@ -68,7 +72,7 @@ class Media3ClipPlayer(
             )
 
     /** Um player por página com trecho preparado: a da tela e as vizinhas. */
-    private val slots: List<Slot> = List(PLAYER_COUNT) { Slot(buildPlayer()) }
+    private val slots: List<Slot> = List(PLAYER_COUNT) { Slot(it, buildPlayer()) }
     private val preloadManager: DefaultPreloadManager = preloadBuilder.build()
 
     /** Itens por trecho: o mesmo objeto acha a fonte pré-carregada no `DefaultPreloadManager`. */
@@ -93,6 +97,9 @@ class Media3ClipPlayer(
 
     private val pagePlayersFlow = MutableStateFlow<Map<Int, Player>>(emptyMap())
     override val pagePlayers: StateFlow<Map<Int, Player>> = pagePlayersFlow.asStateFlow()
+
+    private val firstFrames = FirstFrameTracker()
+    override val firstFramePages: StateFlow<Set<Int>> = firstFrames.pages
 
     /** O player da página da tela, quando ela já tem um. */
     private val current: Slot? get() = slotAt(currentIndex)
@@ -154,7 +161,7 @@ class Media3ClipPlayer(
             // Já preparado nesta página (a vizinha que encaixou, ou a lição de volta da outra aba):
             // nada de recarregar. Pronto e no ponto pedido, avisa na hora; senão o aviso vem do player.
             if (slot.player.currentPosition != startPositionMs) {
-                slot.player.seekTo(startPositionMs)
+                reposition(slot, startPositionMs)
             } else if (slot.player.playbackState == Player.STATE_READY) {
                 eventFlow.tryEmit(ClipPlayerEvent.Ready(clipId))
             }
@@ -224,7 +231,8 @@ class Media3ClipPlayer(
                     // A vizinha deu erro (rede, decodificador tomado pelo sistema): prepara de novo.
                     assign(slot, requireNotNull(slot.feedIndex), item, 0)
                 } else if (slot.player.playbackState != Player.STATE_IDLE && slot.player.currentPosition != 0L) {
-                    slot.player.seekTo(0)
+                    // Até o quadro do início aparecer, a página fica com a imagem borrada (P31c).
+                    reposition(slot, 0)
                 }
             }
         preloadManager.setCurrentPlayingIndex(currentIndex)
@@ -303,6 +311,7 @@ class Media3ClipPlayer(
         slot.item = item
         slot.fromPreload = preloadedSource != null
         slot.reachedReady = false
+        firstFrames.placed(slot.id, feedIndex)
         // Só depois de o player trocar de fonte: a pré-carga já usada sai (é usada uma vez só).
         if (oldItem != null && oldFromPreload && slots.none { it.item == oldItem }) releasePreload(oldItem)
     }
@@ -321,11 +330,26 @@ class Media3ClipPlayer(
         val fromPreload = slot.fromPreload
         slot.player.pause()
         slot.player.clearMediaItems()
+        firstFrames.released(slot.id)
         slot.feedIndex = null
         slot.item = null
         slot.fromPreload = false
         slot.reachedReady = false
         if (item != null && fromPreload && slots.none { it.item == item }) releasePreload(item)
+    }
+
+    /**
+     * Leva o player de [slot] para [positionMs] dentro do mesmo trecho. A superfície continua com o
+     * quadro de antes até o player desenhar o do novo ponto: a página fica com a imagem borrada até
+     * lá (P31c). Só para os pontos da janela (a vizinha que volta ao início, a lição que chega); o
+     * "Repetir" da lição em andamento não cobre o vídeo.
+     */
+    private fun reposition(
+        slot: Slot,
+        positionMs: Long,
+    ) {
+        slot.player.seekTo(positionMs)
+        slot.feedIndex?.let { firstFrames.placed(slot.id, it) }
     }
 
     private fun releasePreload(item: MediaItem) {
@@ -376,6 +400,8 @@ class Media3ClipPlayer(
 
     /** Um player e a página que ele prepara ou toca. */
     private class Slot(
+        /** Identifica o player no [FirstFrameTracker]. */
+        val id: Int,
         val player: ExoPlayer,
     ) {
         var feedIndex: Int? = null
@@ -395,6 +421,11 @@ class Media3ClipPlayer(
     private inner class SlotListener(
         private val slot: Slot,
     ) : Player.Listener {
+        /** De qualquer player com página, não só o da tela: a vizinha também tira a imagem borrada. */
+        override fun onRenderedFirstFrame() {
+            firstFrames.renderedFirstFrame(slot.id)
+        }
+
         override fun onPlaybackStateChanged(playbackState: Int) {
             if (playbackState == Player.STATE_READY && !slot.reachedReady) {
                 slot.reachedReady = true

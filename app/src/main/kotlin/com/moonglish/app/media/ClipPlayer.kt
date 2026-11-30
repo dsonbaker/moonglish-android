@@ -66,6 +66,14 @@ interface ClipPlayer {
      */
     val pagePlayers: StateFlow<Map<Int, Player>>
 
+    /**
+     * Páginas cujo player já desenhou o primeiro quadro do trecho no ponto em que foi posto (o início,
+     * para a lição que chega, H9). Nas outras, a página cobre o vídeo com a imagem borrada do
+     * `poster_blurhash` (P31c): ao chegar numa lição e ao voltar para a anterior, que ainda pode ter o
+     * quadro antigo até o player voltar ao início. Vazio nos testes que não tratam disso.
+     */
+    val firstFramePages: StateFlow<Set<Int>>
+
     /** Posição atual do trecho carregado, em milissegundos. */
     val positionMs: Long
 

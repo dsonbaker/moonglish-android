@@ -22,7 +22,11 @@ data class FocusReduction(
     val fullForm: String,
 )
 
-/** Uma Lição da lista de Hoje (`LessonSummary`), na ordem fixa do catálogo. */
+/**
+ * Uma Lição da lista de Hoje (`LessonSummary`), na ordem fixa do catálogo. [posterBlurHash] é o
+ * BlurHash do primeiro quadro do trecho (P31): a imagem borrada da página até o vídeo mostrar esse
+ * quadro; nulo quando o trecho ainda não tem o valor.
+ */
 data class LessonSummary(
     val id: String,
     val position: Int,
@@ -31,6 +35,7 @@ data class LessonSummary(
     val cefrLevel: String,
     val focusReduction: FocusReduction,
     val status: LessonStatus,
+    val posterBlurHash: String? = null,
 )
 
 interface LessonsRepository {
@@ -75,6 +80,7 @@ fun LessonSummaryDto.toLessonSummary(): LessonSummary =
         cefrLevel = cefrLevel,
         focusReduction = FocusReduction(focusReduction.id, focusReduction.form, focusReduction.fullForm),
         status = lessonStatusOf(status),
+        posterBlurHash = posterBlurHash,
     )
 
 /** Estado desconhecido (campo novo do contrato) vira "disponível": a lição continua na lista. */

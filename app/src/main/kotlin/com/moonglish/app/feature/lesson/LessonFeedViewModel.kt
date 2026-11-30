@@ -140,6 +140,12 @@ class LessonFeedViewModel(
     /** O player do Media3 de cada página que tem um (a da tela e as vizinhas), para a superfície de vídeo. */
     val pagePlayers: StateFlow<Map<Int, Player>> get() = player.pagePlayers
 
+    /**
+     * Páginas cujo vídeo já mostra o primeiro quadro do trecho; nas outras, a imagem borrada do
+     * `poster_blurhash` cobre o vídeo (P31c).
+     */
+    val firstFramePages: StateFlow<Set<Int>> get() = player.firstFramePages
+
     private var lessonIds: List<String> = emptyList()
     private var currentIndex = -1
     private var todayVisible = true

@@ -33,7 +33,11 @@ data class ReductionSummaryDto(
     @SerialName("full_form") val fullForm: String,
 )
 
-/** `LessonSummary`. `cefr_level` e `status` ficam como texto para valores novos não quebrarem a lista. */
+/**
+ * `LessonSummary`. `cefr_level` e `status` ficam como texto para valores novos não quebrarem a lista.
+ * `poster_blurhash` é o BlurHash do primeiro quadro do trecho (P31), opcional e nulo enquanto o
+ * trecho não tem o valor; o formato é conferido só ao decodificar.
+ */
 @Serializable
 data class LessonSummaryDto(
     val id: String,
@@ -42,6 +46,7 @@ data class LessonSummaryDto(
     @SerialName("work_title") val workTitle: String,
     @SerialName("cefr_level") val cefrLevel: String,
     @SerialName("focus_reduction") val focusReduction: ReductionSummaryDto,
+    @SerialName("poster_blurhash") val posterBlurHash: String? = null,
     val status: String,
 )
 

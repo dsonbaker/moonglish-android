@@ -121,6 +121,7 @@ fun MoonglishApp(
     // Lida só dentro da legenda e da barra de tempo (leitura adiada), não aqui.
     val lessonPosition = lessonViewModel.position.collectAsStateWithLifecycle()
     val pagePlayers by lessonViewModel.pagePlayers.collectAsStateWithLifecycle()
+    val firstFramePages by lessonViewModel.firstFramePages.collectAsStateWithLifecycle()
     var todayReselectRequests by remember { mutableIntStateOf(0) }
     var todayFocusRequests by remember { mutableIntStateOf(0) }
     var consentSheetWasVisible by remember { mutableStateOf(false) }
@@ -161,6 +162,7 @@ fun MoonglishApp(
                     lessonState = lessonState,
                     lessonActions = lessonViewModel,
                     pagePlayers = pagePlayers,
+                    firstFramePages = firstFramePages,
                     focusRequests = todayFocusRequests,
                     positionMs = { lessonPosition.value },
                 )

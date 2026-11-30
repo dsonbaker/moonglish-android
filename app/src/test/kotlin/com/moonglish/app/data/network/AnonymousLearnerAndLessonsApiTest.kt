@@ -122,6 +122,31 @@ class AnonymousLearnerAndLessonsApiTest {
         }
 
     @Test
+    fun lessonListReadsThePosterBlurhashOrNull() =
+        runTest {
+            server.enqueue(json(201, SESSION_201))
+            server.enqueue(
+                json(
+                    200,
+                    """{"lessons":[
+                    {"id":"a","position":1,"title":"t","work_title":"w","cefr_level":"A2",
+                     "focus_reduction":{"id":"r","form":"gonna","full_form":"going to"},"status":"next",
+                     "poster_blurhash":"$POSTER_BLURHASH"},
+                    {"id":"b","position":2,"title":"t","work_title":"w","cefr_level":"A2",
+                     "focus_reduction":{"id":"r","form":"gonna","full_form":"going to"},"status":"available",
+                     "poster_blurhash":null},
+                    {"id":"c","position":3,"title":"t","work_title":"w","cefr_level":"B1",
+                     "focus_reduction":{"id":"r","form":"lemme","full_form":"let me"},"status":"available"}]}""",
+                ),
+            )
+
+            val list = (lessons.lessons() as ApiResult.Success).value
+
+            // P31: o BlurHash do primeiro quadro chega na lista; nulo ou ausente (cliente antigo) vira null.
+            assertEquals(listOf(POSTER_BLURHASH, null, null), list.map { it.posterBlurHash })
+        }
+
+    @Test
     fun responseOutsideTheContractIsInvalidResponse() =
         runTest {
             server.enqueue(json(201, SESSION_201))
@@ -153,6 +178,9 @@ class AnonymousLearnerAndLessonsApiTest {
              "work_title":"Curta de exemplo 3","cefr_level":"A2",
              "focus_reduction":{"id":"0197c9e0-3a00-7000-8000-000000000003","form":"gonna","full_form":"going to"},
              "status":"next"}]}"""
+
+        /** Exemplo `lista-com-proxima` do contrato (BlurHash 4x7, 60 caracteres). */
+        const val POSTER_BLURHASH = "vzH^9RoLIpoL}rj@ayj@wcj@xtj@n\$fQj[fQs.fQR*fQoKfQj[fQs.jtjsjt"
 
         const val INTERNAL_ERROR =
             """{"type":"about:blank","title":"Internal Server Error","status":500,"code":"internal_error",

@@ -267,6 +267,9 @@ class FakeClipPlayer : ClipPlayer {
     override val events: Flow<ClipPlayerEvent> = flow
     override val pagePlayers: StateFlow<Map<Int, Player>> = MutableStateFlow(emptyMap())
 
+    /** Páginas que já mostram o primeiro quadro do trecho (P31c); o teste muda à mão. */
+    override val firstFramePages = MutableStateFlow<Set<Int>>(emptySet())
+
     val commands = mutableListOf<String>()
     val loads = mutableListOf<Triple<String, String, Long>>()
     var preloads: List<PreloadRequest> = emptyList()

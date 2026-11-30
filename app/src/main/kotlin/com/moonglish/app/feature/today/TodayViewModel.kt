@@ -19,12 +19,16 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
-/** Uma página de lição do feed: só o que a página parada mostra (quadro, obra, nível). */
+/**
+ * Uma página de lição do feed: só o que a página parada mostra (quadro, obra, nível). [posterBlurHash]
+ * é o BlurHash do primeiro quadro do trecho (P31), nulo sem valor.
+ */
 data class TodayLesson(
     val id: String,
     val workTitle: String,
     val cefrLevel: String,
     val completed: Boolean,
+    val posterBlurHash: String? = null,
 )
 
 /** Estados de S-05 Hoje (estados.md, seção 8). */
@@ -119,6 +123,7 @@ fun feedStateOf(lessons: List<LessonSummary>): TodayUiState {
                 workTitle = it.workTitle,
                 cefrLevel = it.cefrLevel,
                 completed = it.status == LessonStatus.COMPLETED,
+                posterBlurHash = it.posterBlurHash,
             )
         }
     val next = lessons.indexOfFirst { it.status == LessonStatus.NEXT }

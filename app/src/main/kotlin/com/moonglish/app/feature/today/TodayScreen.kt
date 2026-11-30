@@ -69,6 +69,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishRadius
@@ -114,6 +115,8 @@ private const val END_ITEM_KEY = "today_end_item"
  *
  * [lessonState], [lessonActions] e [pagePlayers] ligam a lição da página encaixada (S-09, ticket 04);
  * [pagePlayers] traz o player de cada página que tem um (a da tela e as vizinhas preparadas, P30b).
+ * [firstFramePages] diz em quais páginas o vídeo já mostra o primeiro quadro do trecho; nas outras,
+ * a imagem borrada do `poster_blurhash` cobre o vídeo (P31c).
  * [focusRequests] sobe quando a S-40 fecha: o foco do leitor de tela vai para a obra da página ou
  * para o título do estado de Hoje (estados.md 18.8), antes de o trecho começar (Q1).
  */
@@ -126,6 +129,7 @@ fun TodayScreen(
     lessonState: LessonFeedState = LessonFeedState(),
     lessonActions: LessonActions = LessonActions,
     pagePlayers: Map<Int, Player> = emptyMap(),
+    firstFramePages: Set<Int> = emptySet(),
     focusRequests: Int = 0,
     positionMs: () -> Long = { lessonState.active?.positionMs ?: 0L },
 ) {
@@ -184,6 +188,7 @@ fun TodayScreen(
                         lessonState = lessonState,
                         lessonActions = lessonActions,
                         pagePlayers = pagePlayers,
+                        firstFramePages = firstFramePages,
                         focusRequests = focusRequests,
                         positionMs = positionMs,
                     )
@@ -199,6 +204,7 @@ private fun TodayFeed(
     lessonState: LessonFeedState,
     lessonActions: LessonActions,
     pagePlayers: Map<Int, Player>,
+    firstFramePages: Set<Int>,
     focusRequests: Int,
     positionMs: () -> Long,
     modifier: Modifier = Modifier,
@@ -256,6 +262,12 @@ private fun TodayFeed(
 
     val feedLabel = stringResource(R.string.today_feed_a11y)
     val settled = settledPage.intValue
+
+    // Imagens borradas da página encaixada e das 3 de cada lado (P31c), decodificadas fora da
+    // thread principal.
+    val posters = rememberLessonPosters()
+    LaunchedEffect(posters, settled, feed.lessons) { posters.keepAround(settled, feed.lessons) }
+    val posterImages by posters.images.collectAsStateWithLifecycle()
     val announcement =
         if (settled < feed.lessons.size) {
             stringResource(R.string.today_page_a11y, settled + 1, feed.lessons.size)
@@ -290,6 +302,8 @@ private fun TodayFeed(
                     isActive = active,
                     session = lessonState.active?.takeIf { active && it.lessonId == lesson.id },
                     player = pagePlayers[page],
+                    poster = posterImages[lesson.id],
+                    firstFrameShown = page in firstFramePages,
                     actions = lessonActions,
                     infoFocusRequester = infoFocus.takeIf { page == settled },
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },

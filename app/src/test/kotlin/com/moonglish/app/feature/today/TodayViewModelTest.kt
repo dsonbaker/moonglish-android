@@ -160,9 +160,10 @@ class TodayViewModelTest {
         val feed = feedStateOf(contractLessons()) as TodayUiState.Feed
 
         assertEquals(2, feed.initialPage)
-        // A página só leva obra, nível e se está concluída: nada da redução foco antes da resposta.
+        // A página só leva obra, nível, se está concluída e o BlurHash do primeiro quadro do trecho
+        // (P31): nada da redução foco antes da resposta.
         assertEquals(
-            setOf("id", "workTitle", "cefrLevel", "completed"),
+            setOf("id", "workTitle", "cefrLevel", "completed", "posterBlurHash"),
             TodayLesson::class.java.declaredFields
                 .filterNot { Modifier.isStatic(it.modifiers) }
                 .map { it.name }
