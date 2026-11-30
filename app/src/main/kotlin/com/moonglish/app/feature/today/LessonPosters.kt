@@ -105,11 +105,18 @@ fun decodePoster(hash: String): ImageBitmap? {
     return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
-/** As imagens borradas do feed, presas à tela de Hoje: saem junto com ela. */
+/**
+ * As imagens borradas do feed, presas à tela de Hoje: saem junto com ela.
+ *
+ * O escopo é o da tela, fixado na thread principal: as listas de [LessonPosters] e a imagem que a
+ * tela coleta mudam só nela. Sem isso, onde o despachante da composição não fixa a thread (o dos
+ * testes de Compose), a volta da decodificação seguia na thread de fundo e a tela às vezes não
+ * recompunha com a imagem nova.
+ */
 @Composable
 fun rememberLessonPosters(): LessonPosters {
     val scope = rememberCoroutineScope()
-    return remember(scope) { LessonPosters(scope) }
+    return remember(scope) { LessonPosters(CoroutineScope(scope.coroutineContext + Dispatchers.Main.immediate)) }
 }
 
 private const val VIDEO_WIDTH_RATIO = 9f

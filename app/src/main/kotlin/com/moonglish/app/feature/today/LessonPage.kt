@@ -1,8 +1,8 @@
 package com.moonglish.app.feature.today
 
 import android.provider.Settings
+import android.view.TextureView
 import androidx.annotation.DrawableRes
-import androidx.annotation.OptIn
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -57,12 +57,16 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -100,9 +104,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.media3.common.Player
-import androidx.media3.common.util.UnstableApi
-import androidx.media3.ui.compose.ContentFrame
-import androidx.media3.ui.compose.SURFACE_TYPE_TEXTURE_VIEW
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.designsystem.generated.MoonglishMotion
@@ -121,6 +122,9 @@ import com.moonglish.app.feature.lesson.LessonStageState
 import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
 import com.moonglish.app.feature.lesson.pageClipStatus
+import com.moonglish.app.media.ClipFrame
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 
 /** Tags estáveis da página da lição tocando. Com `testTagsAsResourceId`, viram resource-id. */
 object LessonTestTags {
@@ -145,6 +149,8 @@ object LessonTestTags {
     const val ERROR_NEXT = "lesson_error_next"
     const val EXERCISE = "lesson_exercise"
     const val POSTER = "lesson_poster"
+    const val POSTER_BACKDROP = "lesson_poster_backdrop"
+    const val CLIP_FRAME = "lesson_clip_frame"
 
     fun stageSegment(stage: SubtitleStage): String = "lesson_stage_${stage.number}"
 }
@@ -218,10 +224,28 @@ fun LessonPage(
     ) {
         val exerciseSession = content.session?.takeIf { it.inExercise }
         val topHeight = maxHeight * if (largeFont) TOP_FRACTION_LARGE_FONT else TOP_FRACTION
+        val videoView = remember { mutableStateOf<TextureView?>(null) }
+        val stillFrame = rememberExerciseStillFrame(exerciseSession != null, videoView, firstFrameShown)
+        // Atrás do vídeo, a área de mídia inteira: a página toda assistindo (coberta pelo vídeo) e a
+        // parte de cima no exercício (P32). Sempre no mesmo lugar da árvore, para já estar lá no
+        // primeiro quadro em que o vídeo encolhe, com a imagem do poster até o quadro parado chegar.
+        MediaBackdrop(
+            image = stillFrame ?: poster,
+            modifier =
+                if (exerciseSession != null) {
+                    Modifier
+                        .align(Alignment.TopCenter)
+                        .fillMaxWidth()
+                        .height(topHeight)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+        )
         // O vídeo fica sempre no mesmo lugar da árvore: ao abrir o exercício ele só encolhe, sem
         // recriar a superfície, e o quadro pausado continua na tela.
         ClipVideo(
             player = content.player,
+            onTextureView = { videoView.value = it },
             poster = poster,
             covered = !firstFrameShown,
             contentScale = if (exerciseSession != null) ContentScale.Fit else ContentScale.Crop,
@@ -389,29 +413,79 @@ private fun ExerciseLayout(
  * uma `SurfaceView` (que não respeita o recorte do Compose) furava a página do lado e cobria os
  * controles dela.
  */
-@OptIn(UnstableApi::class)
 @Composable
 private fun ClipVideo(
     player: Player?,
+    onTextureView: (TextureView?) -> Unit,
     poster: ImageBitmap?,
     covered: Boolean,
     contentScale: ContentScale,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.clipToBounds()) {
+    Box(modifier.clipToBounds().testTag(LessonTestTags.CLIP_FRAME)) {
         if (player == null) {
             ClipStill(poster, contentScale, Modifier.fillMaxSize())
         } else {
-            ContentFrame(
+            ClipFrame(
                 player = player,
-                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
-                surfaceType = SURFACE_TYPE_TEXTURE_VIEW,
                 contentScale = contentScale,
+                onTextureView = onTextureView,
+                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
                 shutter = { ClipStill(poster, contentScale, Modifier.fillMaxSize()) },
             )
         }
         ClipPoster(poster?.takeIf { covered }, contentScale)
     }
+}
+
+/**
+ * O quadro em que o vídeo parou, lido da `TextureView` da página uma vez a cada abertura do
+ * exercício (P32), assim que ela mostra um quadro do trecho. Fora do exercício, ou até a leitura
+ * chegar, `null`: o fundo usa a imagem do `poster_blurhash`.
+ */
+@Composable
+private fun rememberExerciseStillFrame(
+    exerciseOpen: Boolean,
+    videoView: State<TextureView?>,
+    firstFrameShown: Boolean,
+): ImageBitmap? {
+    val stills = LocalExerciseStillFrames.current
+    val frameShown = rememberUpdatedState(firstFrameShown)
+    val still = remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(exerciseOpen, stills) {
+        still.value = null
+        if (!exerciseOpen) return@LaunchedEffect
+        // Sem quadro do trecho na superfície, a leitura pegaria o quadro antigo de outra página.
+        val view = snapshotFlow { videoView.value?.takeIf { frameShown.value } }.filterNotNull().first()
+        still.value = stills.capture(view)
+    }
+    return still.value
+}
+
+/**
+ * Fundo da área de mídia (P32): o quadro parado borrado no exercício ou, sem ele, a mesma imagem
+ * borrada do primeiro quadro que cobre o vídeo (P31c), já decodificada; com corte para preencher a
+ * área toda. No exercício, o vídeo encolhe para caber inteiro na parte de cima e as laterais mostram
+ * esta imagem, não um vazio. Os controles por cima têm o próprio fundo `media-scrim`. Sem imagem,
+ * nada: fica o fundo de mídia da página. Não anima (aparece e muda de tamanho junto com o vídeo) e é
+ * decorativa: nada para o leitor de tela.
+ */
+@Composable
+private fun MediaBackdrop(
+    image: ImageBitmap?,
+    modifier: Modifier = Modifier,
+) {
+    if (image == null) return
+    Image(
+        bitmap = image,
+        contentDescription = null,
+        contentScale = ContentScale.Crop,
+        modifier =
+            modifier
+                .clipToBounds()
+                .testTag(LessonTestTags.POSTER_BACKDROP)
+                .clearAndSetSemantics {},
+    )
 }
 
 /** O que fica no lugar do vídeo sem quadro: a imagem borrada, ou o quadro de espera sem ela. */
