@@ -6,18 +6,24 @@ import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
@@ -30,6 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -42,6 +49,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FilledIconToggleButton
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -72,15 +80,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -148,6 +159,9 @@ object LessonTestTags {
     const val RETRY = "lesson_retry"
     const val ERROR_NEXT = "lesson_error_next"
     const val EXERCISE = "lesson_exercise"
+    const val EXERCISE_HEADING = "lesson_exercise_heading"
+    const val COLLAPSE_EXERCISE = "lesson_collapse_exercise"
+    const val BACK_TO_EXERCISE = "lesson_back_to_exercise"
     const val POSTER = "lesson_poster"
     const val POSTER_BACKDROP = "lesson_poster_backdrop"
     const val CLIP_FRAME = "lesson_clip_frame"
@@ -163,7 +177,9 @@ object LessonTestTags {
  * Só a página encaixada ([isActive]) toca: vídeo 9:16 em tela cheia, rótulo da etapa, coluna de
  * controles, legenda desenhada pelo app, "Pular para o exercício", seletor de etapa e barra de
  * tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no ticket 04, um
- * marcador). Falha do trecho mostra o erro sem nenhum controle de resposta (H9).
+ * marcador). O exercício pode ser recolhido pela seta no topo do painel (P33b): a página volta ao
+ * arranjo de assistir e "Voltar ao exercício" fica no lugar de "Pular" (P33d). Falha do trecho
+ * mostra o erro sem nenhum controle de resposta (H9).
  *
  * [player] é o player da própria página: o da tela, ou o de uma vizinha já preparada e parada no
  * primeiro quadro, que aparece enquanto o aluno desliza e toca assim que ela encaixa (P30b).
@@ -222,17 +238,24 @@ fun LessonPage(
                 .background(MoonglishTheme.extendedColors.mediaBackground)
                 .semantics { isTraversalGroup = true },
     ) {
-        val exerciseSession = content.session?.takeIf { it.inExercise }
+        val session = content.session
+        // Painel do exercício subindo e descendo (P33b, P33d); de novo a cada vez que a página fica
+        // pronta, para não animar um painel que já estava aberto.
+        val panelState = remember(session != null) { MutableTransitionState(session?.inExercise == true) }
+        panelState.targetState = session?.inExercise == true
+        // O arranjo do exercício vale enquanto o painel está na tela, inclusive descendo ao recolher:
+        // o vídeo volta à tela cheia (e o fundo borrado some) quando o painel termina de descer.
+        val exerciseArrangement = session != null && (panelState.currentState || panelState.targetState)
         val topHeight = maxHeight * if (largeFont) TOP_FRACTION_LARGE_FONT else TOP_FRACTION
         val videoView = remember { mutableStateOf<TextureView?>(null) }
-        val stillFrame = rememberExerciseStillFrame(exerciseSession != null, videoView, firstFrameShown)
+        val stillFrame = rememberExerciseStillFrame(exerciseArrangement, videoView, firstFrameShown)
         // Atrás do vídeo, a área de mídia inteira: a página toda assistindo (coberta pelo vídeo) e a
         // parte de cima no exercício (P32). Sempre no mesmo lugar da árvore, para já estar lá no
         // primeiro quadro em que o vídeo encolhe, com a imagem do poster até o quadro parado chegar.
         MediaBackdrop(
             image = stillFrame ?: poster,
             modifier =
-                if (exerciseSession != null) {
+                if (exerciseArrangement) {
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
@@ -248,9 +271,9 @@ fun LessonPage(
             onTextureView = { videoView.value = it },
             poster = poster,
             covered = !firstFrameShown,
-            contentScale = if (exerciseSession != null) ContentScale.Fit else ContentScale.Crop,
+            contentScale = if (exerciseArrangement) ContentScale.Fit else ContentScale.Crop,
             modifier =
-                if (exerciseSession != null) {
+                if (exerciseArrangement) {
                     Modifier
                         .align(Alignment.TopCenter)
                         .fillMaxWidth()
@@ -261,8 +284,8 @@ fun LessonPage(
                     Modifier.fillMaxSize()
                 },
         )
-        if (exerciseSession != null) {
-            ExerciseLayout(content, exerciseSession, topHeight)
+        if (exerciseArrangement && session != null) {
+            ExerciseLayout(content, session, topHeight, panelState)
         } else {
             WatchLayout(content)
         }
@@ -332,7 +355,10 @@ private fun WatchLayout(content: LessonPageContent) {
                 if (session != null) ControlRail(session, content.actions)
             }
             if (session != null) {
-                if (session.canSkip) SkipButton(content.actions::onSkipToExercise)
+                when {
+                    session.canSkip -> SkipButton(content.actions::onSkipToExercise)
+                    session.canReturnToExercise -> BackToExerciseButton(content.actions::onReturnToExercise)
+                }
                 StageSwitcher(session, content.actions, compact = false)
                 Timeline(session)
             }
@@ -361,45 +387,107 @@ private fun WatchLayout(content: LessonPageContent) {
  * Exercício na metade de baixo (seção 10): o vídeo encolhe para a parte de cima, inteiro e pausado,
  * com os controles dos dois lados; obra e origem continuam visíveis. O painel segue o tema do
  * sistema. No ticket 04 o painel é só um marcador: o exercício chega no ticket 05.
+ *
+ * A legenda é uma camada sobre a parte de baixo do vídeo (P33a), então a frase entrar ou sair não
+ * move a obra nem o painel. O painel sobe ao abrir e desce ao recolher em 350 ms; com "Remover
+ * animações", esmaece em 200 ms, sem deslocamento (seção 5). [panelState] é o do painel na tela.
  */
 @Composable
 private fun ExerciseLayout(
     content: LessonPageContent,
     session: LessonStageState,
     topHeight: Dp,
+    panelState: MutableTransitionState<Boolean>,
 ) {
+    val reducedMotion = rememberReducedMotion()
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier =
-                Modifier
-                    .height(topHeight)
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        Box(
+            Modifier
+                .height(topHeight)
+                .fillMaxWidth(),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                PlayButton(session, content.actions, showLabel = false)
-                RepeatButton(content.actions, showLabel = false)
-                StageSwitcher(session, content.actions, compact = true)
+            Row(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                    PlayButton(session, content.actions, showLabel = false)
+                    RepeatButton(content.actions, showLabel = false)
+                    StageSwitcher(session, content.actions, compact = true)
+                }
+                // O vídeo está desenhado por baixo (na raiz da página); aqui só o toque nele.
+                VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.weight(1f).fillMaxHeight())
+                Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                    SlowButton(session, content.actions, showLabel = false)
+                    CaptionButton(session, content.actions, showLabel = false)
+                }
             }
-            // O vídeo está desenhado por baixo (na raiz da página); aqui só o toque nele.
-            VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.weight(1f).fillMaxHeight())
-            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                SlowButton(session, content.actions, showLabel = false)
-                CaptionButton(session, content.actions, showLabel = false)
-            }
+            content.clip?.let { ExerciseCaption(session, it, content.positionMs) }
         }
         Column(
             modifier = Modifier.padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
         ) {
-            content.clip?.let { Caption(session, it, content.positionMs) }
             LessonInfo(content)
             content.clip?.let { SourceLine(it) }
         }
-        ExercisePlaceholder(content.exerciseGesture, Modifier.weight(1f))
+        AnimatedVisibility(
+            visibleState = panelState,
+            enter =
+                if (reducedMotion) {
+                    fadeIn(tween(MoonglishMotion.SHORT_MILLIS))
+                } else {
+                    slideInVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
+                },
+            exit =
+                if (reducedMotion) {
+                    fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
+                } else {
+                    slideOutVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
+                },
+            modifier = Modifier.weight(1f).clipToBounds(),
+        ) {
+            ExercisePanel(
+                onCollapse = content.actions::onCollapseExercise,
+                gesture = content.exerciseGesture,
+                focusContentOnOpen = session.exerciseReopened,
+                opened = { panelState.isIdle && panelState.currentState },
+            ) { headingFocus -> ExercisePlaceholder(headingFocus) }
+        }
+    }
+}
+
+/**
+ * Legenda no exercício (P33a): presa à borda de baixo da área do vídeo, entre as duas colunas de
+ * controles (o mesmo recuo do vídeo), crescendo para cima quando a frase quebra linha. É camada por
+ * cima: não ocupa linha no layout e nunca empurra a obra nem o painel. Com fonte grande, pode cobrir
+ * mais do vídeo, sem cortar a frase.
+ */
+@Composable
+private fun ExerciseCaption(
+    session: LessonStageState,
+    clip: Clip,
+    positionMs: () -> Long,
+) {
+    Box(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = MoonglishSize.touchMin + MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
+        contentAlignment = Alignment.BottomCenter,
+    ) {
+        Caption(
+            session = session,
+            clip = clip,
+            positionMs = positionMs,
+            modifier = Modifier.wrapContentHeight(align = Alignment.Bottom, unbounded = true),
+        )
     }
 }
 
@@ -634,6 +722,7 @@ private fun Caption(
     session: LessonStageState,
     clip: Clip,
     positionMs: () -> Long,
+    modifier: Modifier = Modifier,
 ) {
     // Só recompõe quando a frase muda, não a cada leitura da posição.
     val cue by remember(session, clip) { derivedStateOf { session.captionCue(clip, positionMs()) } }
@@ -645,7 +734,7 @@ private fun Caption(
         style = MoonglishTypography.body,
         color = media.onMedia,
         modifier =
-            Modifier
+            modifier
                 .clip(MoonglishShapes.small)
                 .background(media.mediaScrim)
                 .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
@@ -837,6 +926,35 @@ private fun SkipButton(onSkip: () -> Unit) {
                 .testTag(LessonTestTags.SKIP),
     ) {
         Text(text = stringResource(R.string.lesson_skip), style = MoonglishTypography.label)
+    }
+}
+
+/**
+ * "Voltar ao exercício" (P33d), no lugar e no estilo de "Pular para o exercício". Aparece quando o
+ * painel termina de descer e recebe o foco do leitor de tela, sem anúncio extra: o rótulo já diz
+ * que o exercício saiu da tela (seção 10, acessibilidade).
+ */
+@Composable
+private fun BackToExerciseButton(onReturn: () -> Unit) {
+    val focus = remember { FocusRequester() }
+    val interactionSource = remember { MutableInteractionSource() }
+    val inputModeManager = LocalInputModeManager.current
+    LaunchedEffect(focus) { focus.requestFocusAfterFrame() }
+    FilledTonalButton(
+        onClick = onReturn,
+        interactionSource = interactionSource,
+        modifier =
+            Modifier
+                .heightIn(min = MoonglishSize.touchMin)
+                .focusRequester(focus)
+                // O botão só aceita foco fora do modo de toque; este alvo recebe o foco pedido acima
+                // no modo de toque (o do leitor de tela), sem uma parada a mais para o teclado.
+                .focusProperties { canFocus = inputModeManager.inputMode == InputMode.Touch }
+                .focusable(interactionSource = interactionSource)
+                .semantics { traversalIndex = TRAVERSAL_SKIP }
+                .testTag(LessonTestTags.BACK_TO_EXERCISE),
+    ) {
+        Text(text = stringResource(R.string.lesson_back_to_exercise), style = MoonglishTypography.label)
     }
 }
 
@@ -1187,44 +1305,118 @@ private fun ErrorNotice(
 }
 
 /**
- * Marcador do exercício (ticket 04). O painel segue o tema do sistema (seção 7). A rolagem dele passa
- * pelo [gesture] do feed (P29): o arrasto que começa rolando o painel fica nele até soltar.
+ * Painel do exercício na metade de baixo (seção 10), que o exercício do ticket 05 herda: segue o tema
+ * do sistema (seção 7), com a seta "Recolher exercício" fixa no topo, fora da rolagem (P33b), e o
+ * conteúdo rolando por baixo dela. A rolagem passa pelo [gesture] do feed (P29): o arrasto que começa
+ * rolando o painel fica nele até soltar. A seta não é alça: o arrasto que começa nela é do feed.
+ *
+ * Leitor de tela: o painel inteiro vem logo depois da obra e antes dos controles do player, com a
+ * seta no fim, para o enunciado continuar sendo o primeiro item depois da obra. Com
+ * [focusContentOnOpen] (o exercício voltando, P33d), o foco vai para o cabeçalho do conteúdo
+ * assim que [opened] diz que o painel terminou de subir: [content] marca o cabeçalho com
+ * [exercisePanelHeading] e o `FocusRequester` que recebe.
  */
 @Composable
-private fun ExercisePlaceholder(
+private fun ExercisePanel(
+    onCollapse: () -> Unit,
     gesture: ExercisePanelGesture?,
+    focusContentOnOpen: Boolean,
+    opened: () -> Boolean,
     modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.(headingFocus: FocusRequester) -> Unit,
 ) {
     val scroll = rememberScrollState()
     val gestureConnection = rememberExercisePanelConnection(gesture, scroll)
+    val headingFocus = remember { FocusRequester() }
+    val latestOpened by rememberUpdatedState(opened)
+    LaunchedEffect(focusContentOnOpen) {
+        if (!focusContentOnOpen) return@LaunchedEffect
+        snapshotFlow { latestOpened() }.first { it }
+        headingFocus.requestFocusAfterFrame()
+    }
     MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(
-            modifier = modifier.fillMaxWidth().testTag(LessonTestTags.EXERCISE),
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .semantics { traversalIndex = TRAVERSAL_EXERCISE_PANEL }
+                    .testTag(LessonTestTags.EXERCISE),
             color = MaterialTheme.colorScheme.surface,
             shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
         ) {
-            Column(
-                modifier =
-                    Modifier
-                        .exercisePanelGesture(gestureConnection)
-                        .verticalScroll(scroll)
-                        .padding(MoonglishSpacing.lg),
-                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Text(
-                    text = stringResource(R.string.exercise_placeholder_title),
-                    style = MoonglishTypography.sectionTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = stringResource(R.string.exercise_placeholder_body),
-                    style = MoonglishTypography.body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                CollapseExerciseButton(onCollapse)
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .exercisePanelGesture(gestureConnection)
+                            .verticalScroll(scroll)
+                            .padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.lg),
+                    verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                ) {
+                    content(headingFocus)
+                }
             }
         }
     }
+}
+
+/**
+ * Seta "Recolher exercício" (P33b, seção 6): `IconButton` de 48 x 48 sem fundo, cor
+ * `on-surface-variant`, rótulo para o leitor de tela e dica ao tocar e segurar, como nos controles
+ * da coluna; sem texto visível. No fim da leitura do painel.
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun CollapseExerciseButton(onCollapse: () -> Unit) {
+    val label = stringResource(R.string.exercise_collapse_a11y)
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+        tooltip = { PlainTooltip { Text(text = label, style = MoonglishTypography.label) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(
+            onClick = onCollapse,
+            modifier =
+                Modifier
+                    .size(MoonglishSize.touchMin)
+                    .semantics {
+                        contentDescription = label
+                        traversalIndex = TRAVERSAL_PANEL_COLLAPSE
+                    }.testTag(LessonTestTags.COLLAPSE_EXERCISE),
+            colors = IconButtonDefaults.iconButtonColors(contentColor = MaterialTheme.colorScheme.onSurfaceVariant),
+        ) { Icon(painter = painterResource(R.drawable.ic_keyboard_arrow_down), contentDescription = null) }
+    }
+}
+
+/**
+ * Cabeçalho do conteúdo do painel (o enunciado): recebe o foco quando o exercício volta (P33d).
+ * Focável também no modo de toque, para o foco pedido pelo app chegar com o leitor de tela.
+ */
+private fun Modifier.exercisePanelHeading(focus: FocusRequester): Modifier =
+    focusRequester(focus)
+        .focusable()
+        .semantics { heading() }
+
+/** Marcador do exercício (ticket 04): o exercício de verdade chega no ticket 05. */
+@Composable
+private fun ExercisePlaceholder(headingFocus: FocusRequester) {
+    Text(
+        text = stringResource(R.string.exercise_placeholder_title),
+        style = MoonglishTypography.sectionTitle,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier =
+            Modifier
+                .exercisePanelHeading(headingFocus)
+                .testTag(LessonTestTags.EXERCISE_HEADING),
+    )
+    Text(
+        text = stringResource(R.string.exercise_placeholder_body),
+        style = MoonglishTypography.body,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
@@ -1364,9 +1556,13 @@ private const val LARGE_FONT_SCALE = 1.5f
 private const val TOP_FRACTION = 0.45f
 private const val TOP_FRACTION_LARGE_FONT = 0.4f
 
-/** Ordem de leitura da seção 10: obra e crédito, etapa, controles, seletor, "Pular". */
+/**
+ * Ordem de leitura da seção 10: obra e crédito, etapa, controles, seletor, "Pular" (ou "Voltar ao
+ * exercício"). No exercício, o painel inteiro logo depois da obra, com a seta no fim dele.
+ */
 private const val TRAVERSAL_ERROR = -1f
 private const val TRAVERSAL_INFO = 0f
+private const val TRAVERSAL_EXERCISE_PANEL = 0.5f
 private const val TRAVERSAL_STAGE_LABEL = 1f
 private const val TRAVERSAL_COUNTDOWN = 1.5f
 private const val TRAVERSAL_CONTROLS = 2f
@@ -1374,6 +1570,9 @@ private const val TRAVERSAL_SELECTOR = 3f
 private const val TRAVERSAL_SKIP = 4f
 private const val TRAVERSAL_TIMELINE = 5f
 private const val TRAVERSAL_VIDEO = 6f
+
+/** Dentro do painel: o conteúdo (índice 0) e depois a seta. */
+private const val TRAVERSAL_PANEL_COLLAPSE = 1f
 
 /** Barra de contagem com 70% da largura do aviso, como o protótipo. */
 private const val COUNTDOWN_BAR_WIDTH_FRACTION = 0.7f

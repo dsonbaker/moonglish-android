@@ -596,7 +596,7 @@ private fun rememberScreenReaderEnabled(): Boolean {
  * Pede o foco depois do próximo quadro: a S-40 acabou de sair da tela e o nó de destino pode ainda
  * não estar ligado. Sem o nó (a página mudou no meio), não há para onde levar o foco.
  */
-private suspend fun FocusRequester.requestFocusAfterFrame() {
+internal suspend fun FocusRequester.requestFocusAfterFrame() {
     withFrameNanos { }
     try {
         requestFocus()

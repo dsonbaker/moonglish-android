@@ -35,6 +35,8 @@ enum class LessonHold {
  * Ritmo (D1, protótipo aprovado): o trecho começa sozinho sem legenda; ao terminar, a contagem de
  * 2,5 s leva à etapa 2 com legenda em inglês; ao terminar de novo, a contagem de 1,5 s abre o
  * exercício com o trecho pausado. Nada avança sozinho depois disso e o trecho não toca em laço.
+ * O exercício pode ser recolhido (P33): o trecho fica pausado e, se tocar até o fim, o mesmo
+ * exercício abre de novo depois do aviso de 1,5 s, sem passar para a etapa seguinte.
  *
  * Reprodução (P26): só pela URL assinada. Passou do `expires_at` ou o player recebeu 401 ou 403, o
  * app pede outra em `POST /v1/clips/{id}/playback` e continua do mesmo ponto, sem erro visível. Se a
@@ -191,6 +193,26 @@ class LessonStageController(
         enterExercise(StageTrigger.SKIP)
     }
 
+    /**
+     * "Recolher exercício" (P33b, P33c): a página volta ao arranjo de assistir na mesma etapa, com o
+     * trecho pausado no mesmo ponto. Se ele tocava na parte de cima, pausa ali. Nada toca sozinho.
+     */
+    fun collapseExercise() {
+        val current = _state.value
+        if (!current.inExercise || exited) return
+        if (current.playing) pause()
+        _state.update { it.copy(inExercise = false, exerciseCollapsed = true) }
+    }
+
+    /**
+     * "Voltar ao exercício" (P33d): abre o mesmo exercício de novo, com o trecho pausado. Não muda a
+     * etapa em que o exercício abriu da primeira vez nem conta como avanço.
+     */
+    fun returnToExercise() {
+        if (!_state.value.canReturnToExercise || exited) return
+        enterExercise(trigger = null)
+    }
+
     /** "Seguir agora" no aviso de contagem. */
     fun countdownGoNow() {
         if (_state.value.countdown == null) return
@@ -303,7 +325,12 @@ class LessonStageController(
         if (current.stage != stage) stageChanged(current.stage, stage, trigger)
     }
 
-    private fun enterExercise(trigger: StageTrigger) {
+    /**
+     * Abre o exercício na metade de baixo, com o trecho pausado (H5). Com o exercício recolhido, é o
+     * mesmo exercício voltando (P33d), pelo botão ([trigger] nulo) ou pelo fim do trecho: a etapa da
+     * primeira abertura fica. Só o "Pular" registra evento de etapa.
+     */
+    private fun enterExercise(trigger: StageTrigger?) {
         val current = _state.value
         if (current.inExercise) return
         cancelCountdown()
@@ -311,6 +338,8 @@ class LessonStageController(
         _state.update {
             it.copy(
                 inExercise = true,
+                exerciseCollapsed = false,
+                exerciseReopened = it.exerciseReopened || it.exerciseCollapsed,
                 attempt = it.attempt.copy(answeredAfterStage = it.attempt.answeredAfterStage ?: it.stage),
             )
         }
@@ -361,14 +390,11 @@ class LessonStageController(
         ended = true
         _position.value = _state.value.durationMs
         _state.update { it.copy(playing = false, positionMs = it.durationMs) }
-        if (!current.canAnswer || current.inExercise || current.countdown != null) return
-        when (current.stage) {
-            SubtitleStage.NONE -> startCountdown(CountdownTarget.ENGLISH_STAGE, timing.toEnglishStageMillis)
-            SubtitleStage.ENGLISH ->
-                if (current.attempt.answeredAfterStage == null) {
-                    startCountdown(CountdownTarget.EXERCISE, timing.toExerciseMillis)
-                }
-            SubtitleStage.PORTUGUESE -> Unit
+        when (current.countdownAfterClipEnds()) {
+            CountdownTarget.ENGLISH_STAGE -> startCountdown(CountdownTarget.ENGLISH_STAGE, timing.toEnglishStageMillis)
+            // Também com o exercício recolhido: o mesmo exercício abre de novo (P33d).
+            CountdownTarget.EXERCISE -> startCountdown(CountdownTarget.EXERCISE, timing.toExerciseMillis)
+            null -> Unit
         }
     }
 

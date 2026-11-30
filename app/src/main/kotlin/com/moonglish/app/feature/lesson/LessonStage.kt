@@ -149,6 +149,13 @@ data class LessonStageState(
     val stage: SubtitleStage = SubtitleStage.NONE,
     /** O exercício está aberto na metade de baixo (no ticket 04, um marcador). */
     val inExercise: Boolean = false,
+    /**
+     * O exercício já abriu e o aluno o recolheu (P33c): a página volta ao arranjo de assistir, com o
+     * trecho pausado, e "Voltar ao exercício" fica no lugar de "Pular para o exercício" (P33d).
+     */
+    val exerciseCollapsed: Boolean = false,
+    /** O exercício abriu de novo depois de recolhido (P33d): o foco vai para o conteúdo do painel. */
+    val exerciseReopened: Boolean = false,
     val countdown: Countdown? = null,
     val playing: Boolean = false,
     val captionOn: Boolean = false,
@@ -172,16 +179,35 @@ data class LessonStageState(
     val canSkip: Boolean
         get() = canAnswer && !inExercise && attempt.answeredAfterStage == null && stage != SubtitleStage.PORTUGUESE
 
+    /** "Voltar ao exercício": com o exercício recolhido, em qualquer etapa (P33d). */
+    val canReturnToExercise: Boolean
+        get() = canAnswer && exerciseCollapsed && !inExercise
+
+    /** Recolhido, o aluno já chegou ao exercício e pode ter uma resposta em andamento (P33-q3). */
     val step: LessonStep
         get() =
             when {
-                inExercise -> LessonStep.EXERCISE
+                inExercise || exerciseCollapsed -> LessonStep.EXERCISE
                 countdown != null -> LessonStep.COUNTDOWN
                 stage == SubtitleStage.NONE -> LessonStep.STAGE_1
                 stage == SubtitleStage.ENGLISH -> LessonStep.STAGE_2
                 else -> LessonStep.STAGE_3
             }
 }
+
+/**
+ * Para onde o fim do trecho leva (D1 e estados.md seção 5): da etapa 1 para a etapa 2 e da etapa 2
+ * para o exercício, só antes do primeiro exercício. Com o exercício recolhido, o mesmo exercício abre
+ * de novo, em qualquer etapa, inclusive na 3 (P33d, P33-q4); não é avanço. Nos outros casos, nada.
+ */
+internal fun LessonStageState.countdownAfterClipEnds(): CountdownTarget? =
+    when {
+        !canAnswer || inExercise || countdown != null -> null
+        exerciseCollapsed -> CountdownTarget.EXERCISE
+        stage == SubtitleStage.NONE -> CountdownTarget.ENGLISH_STAGE
+        stage == SubtitleStage.ENGLISH && attempt.answeredAfterStage == null -> CountdownTarget.EXERCISE
+        else -> null
+    }
 
 /**
  * A frase da legenda no tempo atual, desenhada pelo app a partir de `transcript_cues` (sem trilha

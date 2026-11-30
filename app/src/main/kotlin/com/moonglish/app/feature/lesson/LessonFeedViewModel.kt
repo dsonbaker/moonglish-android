@@ -97,6 +97,12 @@ interface LessonActions {
 
     fun onSkipToExercise() = Unit
 
+    /** Seta "Recolher exercício" no topo do painel (P33b). */
+    fun onCollapseExercise() = Unit
+
+    /** "Voltar ao exercício", com o exercício recolhido (P33d). */
+    fun onReturnToExercise() = Unit
+
     fun onCountdownGoNow() = Unit
 
     fun onCountdownTogglePause() = Unit
@@ -228,6 +234,14 @@ class LessonFeedViewModel(
 
     override fun onSkipToExercise() {
         controller?.skipToExercise()
+    }
+
+    override fun onCollapseExercise() {
+        controller?.collapseExercise()
+    }
+
+    override fun onReturnToExercise() {
+        controller?.returnToExercise()
     }
 
     override fun onCountdownGoNow() {

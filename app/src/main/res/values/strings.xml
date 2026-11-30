@@ -60,6 +60,8 @@
     <string name="lesson_toggle_on">ligada</string>
     <string name="lesson_toggle_off">desligada</string>
     <string name="lesson_skip">Pular para o exercício</string>
+    <!-- No lugar de "Pular para o exercício" com o exercício recolhido (P33d) -->
+    <string name="lesson_back_to_exercise">Voltar ao exercício</string>
     <string name="lesson_next_stage_2">A seguir: legenda em inglês</string>
     <string name="lesson_next_exercise">A seguir: exercício</string>
     <string name="lesson_next_go">Seguir agora</string>
@@ -79,6 +81,8 @@
     <!-- Marcador do exercício na metade de baixo: o exercício de verdade chega no ticket 05 -->
     <string name="exercise_placeholder_title">Exercício</string>
     <string name="exercise_placeholder_body">O exercício desta lição aparece aqui.</string>
+    <!-- Seta no topo do painel (P33b): rótulo para o leitor de tela e dica ao tocar e segurar, sem texto visível -->
+    <string name="exercise_collapse_a11y">Recolher exercício</string>
 
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>
