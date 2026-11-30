@@ -68,10 +68,14 @@ No CI, as mesmas chaves entram por variável de ambiente: `MOONGLISH_POSTHOG_API
 
 Fluxos em `.maestro/` (configuração em `.maestro/config.yaml`). Precisam de um aparelho ou emulador pelo adb e do [Maestro](https://docs.maestro.dev) no PATH ou em `~/.maestro/bin`.
 
+Os fluxos rodam com as animações do sistema desligadas ("Remover animações"). Com elas ligadas, a barra de tempo do trecho redesenha a cada quadro, a tela nunca para, e o Maestro espera até o limite depois de cada toque (ticket 04, P34e). Desligue antes e religue depois:
+
 ```bash
+for s in animator_duration_scale transition_animation_scale window_animation_scale; do adb -s <serial> shell settings put global $s 0; done
 ANDROID_SERIAL=<serial> ./gradlew installDebug
 maestro --device <serial> test .maestro                         # todos os fluxos
 maestro --device <serial> test .maestro --test-output-dir /tmp/maestro   # capturas fora do repositório
+for s in animator_duration_scale transition_animation_scale window_animation_scale; do adb -s <serial> shell settings put global $s 1; done
 ```
 
 Sem `--test-output-dir`, as capturas do `takeScreenshot` vão para `~/.maestro/tests/`. Seletores pelo texto de `strings.xml` até as tags de teste virarem `resource-id` (`testTagsAsResourceId`).

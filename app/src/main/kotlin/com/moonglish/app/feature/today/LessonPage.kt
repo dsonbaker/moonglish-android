@@ -66,15 +66,18 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -360,7 +363,7 @@ private fun WatchLayout(content: LessonPageContent) {
                     session.canReturnToExercise -> BackToExerciseButton(content.actions::onReturnToExercise)
                 }
                 StageSwitcher(session, content.actions, compact = false)
-                Timeline(session)
+                Timeline(session, content.positionMs)
             }
         }
         session?.countdown?.let { countdown ->
@@ -1095,13 +1098,30 @@ private fun StageMenu(
 }
 
 /**
- * Barra de tempo do trecho, só leitura: "Tempo do trecho: 4 de 6 segundos". Anda a cada segundo
- * (e na troca de frase), pela posição do estado da lição: redesenhar a página a cada leitura da
- * posição deixa o deslizar do feed travado em aparelho lento.
+ * Barra de tempo do trecho, só leitura: "Tempo do trecho: 4 de 6 segundos" (a descrição muda a
+ * cada segundo). O preenchimento acompanha o vídeo de forma contínua (04p): lê a posição contínua
+ * ([positionMs]) e completa entre as leituras quadro a quadro ([rememberTimelineFraction]). A
+ * fração é lida só no desenho (`graphicsLayer`), então a página não recompõe a cada quadro, o que
+ * deixava o deslizar do feed travado em aparelho lento.
+ *
+ * Com "Remover animações", o preenchimento anda a cada segundo, pela posição do estado da lição,
+ * como antes da 04p (P34e): a barra não se mexe a cada quadro e a tela fica parada entre um segundo
+ * e outro. Os fluxos Maestro rodam assim.
  */
 @Composable
-private fun Timeline(session: LessonStageState) {
+private fun Timeline(
+    session: LessonStageState,
+    positionMs: () -> Long,
+) {
     val duration = session.durationMs.coerceAtLeast(1)
+    val fraction: () -> Float
+    if (rememberReducedMotion()) {
+        val perSecond = (session.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+        fraction = { perSecond }
+    } else {
+        val continuous = rememberTimelineFraction(session, positionMs)
+        fraction = { continuous.floatValue }
+    }
     val totalSeconds = ((duration + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).toInt()
     val description =
         pluralStringResource(
@@ -1126,11 +1146,65 @@ private fun Timeline(session: LessonStageState) {
             Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    scaleX = (session.positionMs.toFloat() / duration).coerceIn(0f, 1f)
+                    scaleX = fraction()
                     transformOrigin = TransformOrigin(0f, TIMELINE_ORIGIN_Y)
                 }.background(MaterialTheme.colorScheme.primary),
         )
     }
+}
+
+/**
+ * Fração do trecho já tocada, para a barra de tempo. Pausado, é a posição lida ([positionMs]).
+ * Tocando, a cada quadro: a última posição lida (a cada 50 ms) mais o tempo desde que ela chegou,
+ * na velocidade do trecho (0,75x com [LessonStageState.slow]), sem passar da duração nem ir mais de
+ * [TIMELINE_MAX_EXTRAPOLATION_MS] além da leitura (se o vídeo travar para carregar, a barra espera).
+ * Não volta para trás por diferença pequena entre a estimativa e a leitura; volta quando a leitura
+ * recua de verdade (repetir).
+ */
+@Composable
+private fun rememberTimelineFraction(
+    session: LessonStageState,
+    positionMs: () -> Long,
+): MutableFloatState {
+    val duration = session.durationMs.coerceAtLeast(1)
+    val latestPosition by rememberUpdatedState(positionMs)
+
+    fun fractionOf(position: Long): Float = (position.toFloat() / duration).coerceIn(0f, 1f)
+    val fraction = remember { mutableFloatStateOf(fractionOf(positionMs())) }
+    LaunchedEffect(session.playing, session.slow, duration) {
+        if (!session.playing) {
+            snapshotFlow { latestPosition() }.collect { fraction.floatValue = fractionOf(it) }
+            return@LaunchedEffect
+        }
+        val speed = if (session.slow) TIMELINE_SLOW_SPEED else 1f
+        var shown = latestPosition()
+        fraction.floatValue = fractionOf(shown)
+        while (true) {
+            // Anda quadro a quadro enquanto a leitura muda; se ela parar (vídeo carregando, ou nos
+            // testes), para de pedir quadros e espera a próxima leitura.
+            var sample = latestPosition()
+            var sampleNanos = withFrameNanos { it }
+            var waiting = false
+            while (!waiting) {
+                withFrameNanos { now ->
+                    val read = latestPosition()
+                    if (read != sample) {
+                        sample = read
+                        sampleNanos = now
+                    }
+                    val elapsedMs = ((now - sampleNanos) / NANOS_PER_MILLI * speed).toLong()
+                    val ahead = elapsedMs.coerceAtMost(TIMELINE_MAX_EXTRAPOLATION_MS)
+                    val estimate = (sample + ahead).coerceAtMost(duration)
+                    shown = if (estimate < shown - TIMELINE_REWIND_THRESHOLD_MS) estimate else maxOf(shown, estimate)
+                    fraction.floatValue = fractionOf(shown)
+                    waiting = elapsedMs >= TIMELINE_MAX_EXTRAPOLATION_MS || estimate >= duration
+                }
+            }
+            val stalledAt = sample
+            snapshotFlow { latestPosition() }.first { it != stalledAt }
+        }
+    }
+    return fraction
 }
 
 /**
@@ -1579,6 +1653,17 @@ private const val COUNTDOWN_BAR_WIDTH_FRACTION = 0.7f
 
 /** A barra de tempo cresce a partir da esquerda, no meio da altura. */
 private const val TIMELINE_ORIGIN_Y = 0.5f
+
+/** Velocidade do trecho com 0,75x ligado (a mesma do player). */
+private const val TIMELINE_SLOW_SPEED = 0.75f
+
+/** Quanto a barra pode andar além da última posição lida, se a leitura parar de mudar. */
+private const val TIMELINE_MAX_EXTRAPOLATION_MS = 250L
+
+/** Recuo da leitura que conta como volta de verdade (repetir), e não diferença da estimativa. */
+private const val TIMELINE_REWIND_THRESHOLD_MS = 300L
+
+private const val NANOS_PER_MILLI = 1_000_000f
 
 private const val LOCALE_ENGLISH = "en-US"
 private const val LOCALE_PORTUGUESE = "pt-BR"
