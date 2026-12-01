@@ -18,7 +18,13 @@ data object ProgressRoute : NavKey
 @Serializable
 data object AccountRoute : NavKey
 
-/** As 4 abas da barra (S-05 a S-08), na ordem em que aparecem. Hoje abre por padrão. */
+/**
+ * As 4 abas da barra (S-05 a S-08), na ordem em que aparecem. Hoje abre por padrão.
+ *
+ * Ícones do Material Symbols Outlined: preenchido na aba selecionada, só contorno nas outras
+ * (estados.md, seção 9, P35c). [labelRes] é o nome da aba para o leitor de tela e a dica do toque
+ * longo; a barra não mostra o nome (P35a, P35b).
+ */
 enum class TopLevelDestination(
     val route: NavKey,
     @param:StringRes val labelRes: Int,
@@ -43,8 +49,8 @@ enum class TopLevelDestination(
     PROGRESS(
         route = ProgressRoute,
         labelRes = R.string.tab_progress,
-        selectedIconRes = R.drawable.ic_tab_progress,
-        unselectedIconRes = R.drawable.ic_tab_progress,
+        selectedIconRes = R.drawable.ic_tab_progress_filled,
+        unselectedIconRes = R.drawable.ic_tab_progress_outlined,
         testTag = "tab_progress",
     ),
     ACCOUNT(

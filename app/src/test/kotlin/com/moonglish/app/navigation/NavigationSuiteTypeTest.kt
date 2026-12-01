@@ -7,9 +7,9 @@ import org.junit.Test
 
 class NavigationSuiteTypeTest {
     @Test
-    fun phoneAndMediumWidthUseNavigationBar() {
-        assertEquals(NavigationSuiteType.NavigationBar, navigationSuiteTypeFor(WindowSizeClass(411, 891)))
-        assertEquals(NavigationSuiteType.NavigationBar, navigationSuiteTypeFor(WindowSizeClass(700, 900)))
+    fun phoneAndMediumWidthUseShortNavigationBar() {
+        assertEquals(NavigationSuiteType.ShortNavigationBarCompact, navigationSuiteTypeFor(WindowSizeClass(411, 891)))
+        assertEquals(NavigationSuiteType.ShortNavigationBarCompact, navigationSuiteTypeFor(WindowSizeClass(700, 900)))
     }
 
     @Test

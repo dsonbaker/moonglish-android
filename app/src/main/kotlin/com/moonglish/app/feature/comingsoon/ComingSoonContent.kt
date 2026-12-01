@@ -36,7 +36,7 @@ fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
         TopLevelDestination.PROGRESS ->
             ComingSoonContent(
                 screenTitleRes = R.string.tab_progress,
-                iconRes = R.drawable.ic_tab_progress,
+                iconRes = R.drawable.ic_tab_progress_outlined,
                 titleRes = R.string.progress_soon_title,
                 bodyRes = R.string.progress_soon_body,
                 showTodayAction = true,

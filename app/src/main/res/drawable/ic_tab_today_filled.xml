@@ -1,13 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Material Icons (home), Apache 2.0. -->
+<!-- Material Symbols Outlined (home), peso 400, grau 0, tamanho óptico 24, preenchimento 1. Apache 2.0. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
     android:autoMirrored="false"
     android:tint="?android:attr/colorControlNormal"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z" />
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- O viewBox do Material Symbols começa em y = -960; o grupo traz o desenho para a área visível. -->
+    <group android:translateY="960">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M160-120v-480l320-240 320 240v480H560v-280H400v280H160Z" />
+    </group>
 </vector>

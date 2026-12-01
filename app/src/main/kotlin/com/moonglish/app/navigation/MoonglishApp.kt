@@ -8,22 +8,43 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationRailDefaults
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.ShortNavigationBar
+import androidx.compose.material3.ShortNavigationBarDefaults
+import androidx.compose.material3.ShortNavigationBarItemDefaults
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.adaptive.currentWindowAdaptiveInfo
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuite
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteColors
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteDefaults
-import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffold
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteItem
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldDefaults
+import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffoldLayout
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -35,19 +56,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.TextUnit
-import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -58,6 +73,7 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
+import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.account.AccountPrivacySection
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
@@ -80,9 +96,11 @@ object MoonglishAppTestTags {
 /**
  * Casca do app: barra com as 4 abas e o conteúdo da aba atual.
  *
- * NavigationBar do M3 em telas compactas e médias; NavigationRail em largura expandida
- * (docs/design/licao/estados.md, seção 6). Em Hoje, a barra fica escura sobre `media-background`
- * (F2) e os ícones da barra de status ficam claros sobre o feed.
+ * Barra curta do M3 (`ShortNavigationBar`, 48 dp acima do inset de navegação, P35f) em telas
+ * compactas e médias; NavigationRail em largura expandida; as duas só com ícones
+ * (docs/design/licao/estados.md, seções 6 e 9, P35). Em
+ * Hoje, a barra fica escura sobre `media-background` (F2) e os ícones da barra de status ficam
+ * claros sobre o feed.
  *
  * A lição da página encaixada de Hoje toca pelo [lessonViewModel] (S-09): trocar de aba sai da
  * lição, ir para segundo plano só pausa, e o trecho espera a resposta à S-40 (Q1).
@@ -141,7 +159,6 @@ fun MoonglishApp(
     // Segundo plano pausa o trecho e, na volta, ele fica pausado; não é saída da lição (Q5).
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lessonViewModel.onAppBackground() }
     LifecycleEventEffect(Lifecycle.Event.ON_START) { lessonViewModel.onAppForeground() }
-    val tabLabels = TopLevelDestination.entries.map { stringResource(it.labelRes) }
 
     LaunchedEffect(consentState.saveFailed) {
         if (consentState.saveFailed) {
@@ -200,65 +217,73 @@ fun MoonglishApp(
     // o tema do sistema (F2, estados.md seção 7).
     MoonglishTheme(darkTheme = shellDark) {
         val mediaBackground = MoonglishTheme.extendedColors.mediaBackground
-        NavigationSuiteScaffold(
-            navigationSuiteItems = {
-                TopLevelDestination.entries.forEach { destination ->
-                    val selected = destination == navigationState.currentDestination
-                    item(
-                        selected = selected,
-                        onClick = {
-                            if (selected && destination == TopLevelDestination.TODAY) {
-                                todayReselectRequests++
-                            } else {
-                                navigator.selectTab(destination)
-                            }
-                        },
-                        icon = {
-                            Icon(
-                                painter =
-                                    painterResource(
-                                        if (selected) destination.selectedIconRes else destination.unselectedIconRes,
-                                    ),
-                                // O rótulo visível já nomeia a aba para o leitor de tela.
-                                contentDescription = null,
-                            )
-                        },
-                        label = { TabLabel(stringResource(destination.labelRes), tabLabels) },
-                        modifier = Modifier.testTag(destination.testTag),
-                    )
-                }
-            },
+        val navigationSuiteColors =
+            if (onToday) {
+                NavigationSuiteDefaults.colors(
+                    shortNavigationBarContainerColor = mediaBackground,
+                    navigationRailContainerColor = mediaBackground,
+                )
+            } else {
+                NavigationSuiteDefaults.colors()
+            }
+        val navigationItems: @Composable () -> Unit = {
+            TopLevelDestination.entries.forEach { destination ->
+                val selected = destination == navigationState.currentDestination
+                TabBarItem(
+                    destination = destination,
+                    selected = selected,
+                    navigationSuiteType = layoutType,
+                    onClick = {
+                        if (selected && destination == TopLevelDestination.TODAY) {
+                            todayReselectRequests++
+                        } else {
+                            navigator.selectTab(destination)
+                        }
+                    },
+                )
+            }
+        }
+        // As peças públicas do NavigationSuiteScaffold (Surface + NavigationSuiteScaffoldLayout), para
+        // a barra compacta ter 48 dp (P35f); o trilho continua o NavigationSuite padrão.
+        Surface(
             // Raiz da UI: as testTags viram resource-id para o Maestro (plano de teste, dependência M1).
             modifier = modifier.semantics { testTagsAsResourceId = true },
-            layoutType = layoutType,
-            navigationSuiteColors =
-                if (onToday) {
-                    NavigationSuiteDefaults.colors(
-                        navigationBarContainerColor = mediaBackground,
-                        navigationRailContainerColor = mediaBackground,
-                    )
-                } else {
-                    NavigationSuiteDefaults.colors()
-                },
+            color = NavigationSuiteScaffoldDefaults.containerColor,
+            contentColor = NavigationSuiteScaffoldDefaults.contentColor,
         ) {
-            Box(Modifier.fillMaxSize()) {
-                NavDisplay(
-                    entries = navigationState.toDecoratedEntries(entryProvider),
-                    onBack = navigator::goBack,
-                    // Troca de aba por esmaecimento curto (motion.duration.short), sem deslizar.
-                    transitionSpec = { tabFade() },
-                    popTransitionSpec = { tabFade() },
-                    predictivePopTransitionSpec = { tabFade() },
-                )
-                // Snackbar M3 acima da barra de abas, como as outras mensagens curtas (estados.md).
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier =
-                        Modifier
-                            .align(Alignment.BottomCenter)
-                            .windowInsetsPadding(WindowInsets.safeDrawing)
-                            .testTag(MoonglishAppTestTags.SNACKBAR_HOST),
-                )
+            NavigationSuiteScaffoldLayout(
+                navigationSuite = {
+                    if (layoutType == NavigationSuiteType.NavigationRail) {
+                        NavigationSuite(
+                            navigationSuiteType = layoutType,
+                            colors = navigationSuiteColors,
+                            content = navigationItems,
+                        )
+                    } else {
+                        CompactTabBar(colors = navigationSuiteColors, content = navigationItems)
+                    }
+                },
+                navigationSuiteType = layoutType,
+            ) {
+                Box(Modifier.fillMaxSize().consumeWindowInsets(navigationSuiteInsets(layoutType))) {
+                    NavDisplay(
+                        entries = navigationState.toDecoratedEntries(entryProvider),
+                        onBack = navigator::goBack,
+                        // Troca de aba por esmaecimento curto (motion.duration.short), sem deslizar.
+                        transitionSpec = { tabFade() },
+                        popTransitionSpec = { tabFade() },
+                        predictivePopTransitionSpec = { tabFade() },
+                    )
+                    // Snackbar M3 acima da barra de abas, como as outras mensagens curtas (estados.md).
+                    SnackbarHost(
+                        hostState = snackbarHostState,
+                        modifier =
+                            Modifier
+                                .align(Alignment.BottomCenter)
+                                .windowInsetsPadding(WindowInsets.safeDrawing)
+                                .testTag(MoonglishAppTestTags.SNACKBAR_HOST),
+                    )
+                }
             }
         }
     }
@@ -275,94 +300,110 @@ fun MoonglishApp(
 }
 
 /**
- * Menor escala do rótulo da aba em relação ao estilo da barra. Com a fonte do sistema em 200%,
- * o rótulo no menor tamanho ainda fica do tamanho que tem com a fonte em 100%.
+ * Aba da barra só com o ícone (estados.md, seção 9, P35). O nome da aba é o `contentDescription`
+ * do ícone e aparece numa dica no toque longo, sem trocar de aba (P35b). Selecionada: ícone
+ * preenchido em `primary`; não selecionada: ícone só com contorno em `on-surface-variant`; sem
+ * pílula, com o indicador transparente (P35c). As cores vêm do tema em volta: em Hoje, os papéis
+ * do tema escuro; nas outras abas, o tema do sistema.
  */
-private const val TAB_LABEL_MIN_SCALE = 0.5f
-
-/** Passo da busca pelo tamanho do rótulo, o mesmo do `TextAutoSize.StepBased` padrão. */
-private const val TAB_LABEL_STEP_SP = 0.25f
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TabBarItem(
+    destination: TopLevelDestination,
+    selected: Boolean,
+    navigationSuiteType: NavigationSuiteType,
+    onClick: () -> Unit,
+) {
+    val name = stringResource(destination.labelRes)
+    val colorScheme = MaterialTheme.colorScheme
+    TooltipBox(
+        positionProvider =
+            TooltipDefaults.rememberTooltipPositionProvider(
+                if (navigationSuiteType == NavigationSuiteType.NavigationRail) {
+                    TooltipAnchorPosition.End
+                } else {
+                    TooltipAnchorPosition.Above
+                },
+            ),
+        tooltip = { PlainTooltip { Text(text = name) } },
+        state = rememberTooltipState(),
+    ) {
+        NavigationSuiteItem(
+            selected = selected,
+            onClick = onClick,
+            icon = {
+                Icon(
+                    painter =
+                        painterResource(
+                            if (selected) destination.selectedIconRes else destination.unselectedIconRes,
+                        ),
+                    contentDescription = name,
+                )
+            },
+            label = null,
+            // Na barra, a aba ocupa a fatia inteira (um quarto da largura, altura toda) mesmo dentro
+            // da caixa da dica; no trilho, fica no tamanho do item.
+            modifier =
+                if (navigationSuiteType == NavigationSuiteType.NavigationRail) {
+                    Modifier.testTag(destination.testTag)
+                } else {
+                    Modifier.fillMaxSize().testTag(destination.testTag)
+                },
+            navigationSuiteType = navigationSuiteType,
+            colors =
+                ShortNavigationBarItemDefaults.colors(
+                    selectedIconColor = colorScheme.primary,
+                    selectedIndicatorColor = Color.Transparent,
+                    unselectedIconColor = colorScheme.onSurfaceVariant,
+                ),
+        )
+    }
+}
 
 /**
- * Rótulo da aba sempre inteiro e em uma linha (Material 3, Navigation bar). Com fonte grande,
- * quando um rótulo não cabe na largura da aba, os quatro diminuem juntos, só o necessário, em vez
- * de quebrar a palavra ou cortar com reticências. Todos usam a mesma escala: a maior em que o
- * rótulo mais largo de [allLabels] cabe (estados.md, seção 6).
+ * Altura da barra de abas compacta acima do inset de navegação do sistema (P35f): a do alvo mínimo
+ * de toque, então o ícone de 24 dp fica com 12 dp acima e abaixo e cada aba tem 48 x 48 dp ou mais.
+ */
+private val TabBarHeight = MoonglishSize.touchMin
+
+/**
+ * Barra de abas compacta (estados.md, seção 9, P35f): o mesmo `ShortNavigationBar` do M3 com os
+ * mesmos itens, mas com 48 dp em vez dos 64 dp padrão. A altura fixa vale só para a linha das abas;
+ * o inset de navegação do sistema fica embaixo, pintado na cor da barra, fora dos 48 dp.
  */
 @Composable
-private fun TabLabel(
-    text: String,
-    allLabels: List<String>,
+private fun CompactTabBar(
+    colors: NavigationSuiteColors,
+    content: @Composable () -> Unit,
 ) {
-    val barStyle = LocalTextStyle.current
-    val maxFontSize =
-        if (barStyle.fontSize.isSp) barStyle.fontSize else MaterialTheme.typography.labelMedium.fontSize
-    val textMeasurer = rememberTextMeasurer()
-    val autoSize =
-        remember(allLabels, barStyle, maxFontSize, textMeasurer) {
-            SharedTabLabelAutoSize(
-                labels = allLabels,
-                style = barStyle,
-                textMeasurer = textMeasurer,
-                minFontSize = maxFontSize * TAB_LABEL_MIN_SCALE,
-                maxFontSize = maxFontSize,
+    Surface(color = colors.shortNavigationBarContainerColor, contentColor = colors.shortNavigationBarContentColor) {
+        Column {
+            ShortNavigationBar(
+                modifier = Modifier.height(TabBarHeight),
+                containerColor = colors.shortNavigationBarContainerColor,
+                contentColor = colors.shortNavigationBarContentColor,
+                windowInsets = ShortNavigationBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
+                content = content,
             )
+            Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(ShortNavigationBarDefaults.windowInsets))
         }
-    Text(
-        text = text,
-        maxLines = 1,
-        softWrap = false,
-        autoSize = autoSize,
-    )
+    }
 }
 
 /**
- * Autoajuste comum às abas: em vez de medir só o próprio texto, como o `StepBased`, mede todos os
- * [labels] com a largura da aba e escolhe o maior tamanho, em passos de [TAB_LABEL_STEP_SP], em
- * que todos cabem em uma linha. As abas têm a mesma largura, então as quatro chegam ao mesmo
- * tamanho.
+ * Insets que a barra ou o trilho já ocupam e que o conteúdo não deve repetir, como no
+ * `NavigationSuiteScaffold`: embaixo, o inset de navegação mais a barra de 48 dp; no trilho, o
+ * inset do lado de início.
  */
-private data class SharedTabLabelAutoSize(
-    val labels: List<String>,
-    val style: TextStyle,
-    val textMeasurer: TextMeasurer,
-    val minFontSize: TextUnit,
-    val maxFontSize: TextUnit,
-) : TextAutoSize {
-    override fun TextAutoSizeLayoutScope.getFontSize(
-        constraints: Constraints,
-        text: AnnotatedString,
-    ): TextUnit {
-        if (!constraints.hasBoundedWidth || allFit(maxFontSize, constraints.maxWidth)) return maxFontSize
-        val steps = ((maxFontSize.value - minFontSize.value) / TAB_LABEL_STEP_SP).toInt()
-        // Maior passo em que todos cabem; o tamanho mínimo é o piso.
-        var low = 0
-        var high = steps
-        while (low < high) {
-            val middle = (low + high + 1) / 2
-            if (allFit(sizeAt(middle), constraints.maxWidth)) low = middle else high = middle - 1
-        }
-        return sizeAt(low)
+@Composable
+private fun navigationSuiteInsets(navigationSuiteType: NavigationSuiteType): WindowInsets =
+    if (navigationSuiteType == NavigationSuiteType.NavigationRail) {
+        NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Start)
+    } else {
+        ShortNavigationBarDefaults.windowInsets
+            .only(WindowInsetsSides.Bottom)
+            .add(WindowInsets(bottom = TabBarHeight))
     }
-
-    private fun sizeAt(step: Int): TextUnit = (minFontSize.value + step * TAB_LABEL_STEP_SP).sp
-
-    private fun TextAutoSizeLayoutScope.allFit(
-        fontSize: TextUnit,
-        maxWidth: Int,
-    ): Boolean =
-        labels.all { label ->
-            !textMeasurer
-                .measure(
-                    text = label,
-                    style = style.copy(fontSize = fontSize),
-                    maxLines = 1,
-                    softWrap = false,
-                    constraints = Constraints(maxWidth = maxWidth),
-                    density = this,
-                ).didOverflowWidth
-        }
-}
 
 /** Ícones da barra de status e de navegação escuros só sobre fundo claro. */
 @Composable
@@ -380,10 +421,13 @@ private fun LightStatusBarIcons(enabled: Boolean) {
 private fun tabFade(): ContentTransform =
     fadeIn(tween(MoonglishMotion.SHORT_MILLIS)) togetherWith fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
 
-/** Barra inferior até a largura expandida (840 dp); dali em diante, trilho lateral. */
+/**
+ * Barra curta (`ShortNavigationBar`, com 48 dp em [CompactTabBar]) até a largura expandida
+ * (840 dp); dali em diante, trilho lateral (estados.md, seção 9, P35d e P35f).
+ */
 fun navigationSuiteTypeFor(windowSizeClass: WindowSizeClass): NavigationSuiteType =
     if (windowSizeClass.isWidthAtLeastBreakpoint(WindowSizeClass.WIDTH_DP_EXPANDED_LOWER_BOUND)) {
         NavigationSuiteType.NavigationRail
     } else {
-        NavigationSuiteType.NavigationBar
+        NavigationSuiteType.ShortNavigationBarCompact
     }

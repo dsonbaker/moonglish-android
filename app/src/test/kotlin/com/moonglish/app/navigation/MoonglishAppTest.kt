@@ -13,6 +13,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -109,7 +110,8 @@ class MoonglishAppTest {
                 .onNodeWithTag(destination.testTag)
                 .assertIsDisplayed()
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
-                .assert(hasLabel(text(destination.labelRes)))
+                // Só ícone na barra (P35a): o nome da aba é a descrição do ícone para o leitor de tela.
+                .assert(hasContentDescription(text(destination.labelRes)))
         }
         composeRule.onNodeWithTag(TopLevelDestination.TODAY.testTag).assertIsSelected()
         composeRule.onNodeWithTag(TopLevelDestination.FRIENDS.testTag).assertIsNotSelected()
