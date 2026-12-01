@@ -306,6 +306,8 @@ class FakeClipPlayer : ClipPlayer {
         loads += Triple(clipId, url, startPositionMs)
         calls += "load:$clipId"
         positionMs = startPositionMs
+        // Como o Media3: carregar tira o pedaço do player.
+        loop = null
         commands += "load"
     }
 
@@ -322,6 +324,42 @@ class FakeClipPlayer : ClipPlayer {
     override fun seekTo(positionMs: Long) {
         this.positionMs = positionMs
         commands += "seek:$positionMs"
+        endIfAtClipEnd()
+    }
+
+    override fun scrubTo(positionMs: Long) {
+        this.positionMs = positionMs
+        commands += "scrub:$positionMs"
+        endIfAtClipEnd()
+    }
+
+    /**
+     * Fim do trecho, para simular o Media3 que vai a STATE_ENDED ao buscar o fim exato, mesmo pausado:
+     * com valor, buscar [clipEndMs] ou depois emite [ClipPlayerEvent.Ended]. Nulo (padrão), buscar
+     * não emite nada, como antes.
+     */
+    var clipEndMs: Long? = null
+
+    private fun endIfAtClipEnd() {
+        val end = clipEndMs ?: return
+        val clipId = loads.lastOrNull()?.first ?: return
+        if (positionMs >= end) emit(ClipPlayerEvent.Ended(clipId))
+    }
+
+    /** Pedaço escolhido no player (P36c), como `início..fim`; nulo sem pedaço. */
+    var loop: LongRange? = null
+
+    override fun setLoop(
+        startMs: Long,
+        endMs: Long,
+    ) {
+        loop = startMs..endMs
+        commands += "loop:$startMs-$endMs"
+    }
+
+    override fun clearLoop() {
+        loop = null
+        commands += "loop:off"
     }
 
     override fun setSlow(slow: Boolean) {
@@ -331,6 +369,7 @@ class FakeClipPlayer : ClipPlayer {
 
     override fun stop() {
         playing = false
+        loop = null
         commands += "stop"
     }
 

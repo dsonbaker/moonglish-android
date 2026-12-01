@@ -109,6 +109,30 @@ interface LessonActions {
 
     fun onStageMenuVisibilityChanged(open: Boolean) = Unit
 
+    /** O aluno começou a arrastar a bolinha [handle] da barra de tempo (P36b). */
+    fun onLoopDragStart(handle: LoopHandle) = Unit
+
+    /** A bolinha [handle] está sob o dedo, no ponto [positionMs] do trecho. */
+    fun onLoopDrag(
+        handle: LoopHandle,
+        positionMs: Long,
+    ) = Unit
+
+    /**
+     * Soltou a bolinha [handle]; [settleMillis] é o tempo do encaixe deslizando até a ponta. Devolve
+     * se ela encaixou na ponta, para a vibração leve (P36e).
+     */
+    fun onLoopDragEnd(
+        handle: LoopHandle,
+        settleMillis: Long,
+    ): Boolean = false
+
+    /** Um passo de 0,5 s da bolinha [handle] pelo leitor de tela ou pelo teclado (P36g). */
+    fun onLoopStep(
+        handle: LoopHandle,
+        forward: Boolean,
+    ) = Unit
+
     /** "Tentar de novo" no erro do trecho ou do detalhe. */
     fun onRetryLesson() = Unit
 
@@ -254,6 +278,29 @@ class LessonFeedViewModel(
 
     override fun onStageMenuVisibilityChanged(open: Boolean) {
         controller?.setHold(LessonHold.MENU, open)
+    }
+
+    override fun onLoopDragStart(handle: LoopHandle) {
+        controller?.startLoopDrag(handle)
+    }
+
+    override fun onLoopDrag(
+        handle: LoopHandle,
+        positionMs: Long,
+    ) {
+        controller?.dragLoopHandle(handle, positionMs)
+    }
+
+    override fun onLoopDragEnd(
+        handle: LoopHandle,
+        settleMillis: Long,
+    ): Boolean = controller?.releaseLoopHandle(handle, settleMillis) ?: false
+
+    override fun onLoopStep(
+        handle: LoopHandle,
+        forward: Boolean,
+    ) {
+        controller?.stepLoopHandle(handle, forward)
     }
 
     override fun onRetryLesson() {

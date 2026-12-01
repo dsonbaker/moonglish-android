@@ -1,0 +1,238 @@
+# Ticket 04, subtarefa y: pedaço escolhido (P36a a P36d; estados.md 2.6, seção 10, "Pedaço
+# escolhido (P36)"). O aluno arrasta as bolinhas de início e de fim da barra de tempo para escolher
+# um pedaço no meio do trecho; o trecho repete só o pedaço, sem aviso entre etapas e sem a etapa
+# avançar; trocar de etapa volta as bolinhas às pontas e a etapa nova toca o trecho inteiro.
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
+# HLS que toca de verdade (127.0.0.1:4011). Passa com trecho de 8 s e de 12 s: a duração é lida da
+# descrição da barra ("Tempo do trecho: 2 de 8 segundos") com copyTextFrom, e as esperas se medem em
+# voltas do pedaço, não em segundos.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
+# lesson_play, lesson_timeline, lesson_loop_start, lesson_loop_end, lesson_stage_2 e
+# lesson_countdown. Textos só onde o texto é o que se confere (rótulo da etapa, Tocar e Pausar,
+# tempo da barra e aviso de contagem), iguais a strings.xml.
+#
+# Como cada conferência funciona:
+# - Bolinhas nas pontas ou fora delas: o Maestro não lê a posição, mas os seletores relativos
+#   comparam a borda esquerda dos elementos (leftOf: x menor; rightOf: x maior; Maestro 2.13,
+#   maestro.Filters). A bolinha é uma caixa de 48 dp centrada no ponto dela, e o trilho
+#   (lesson_timeline) começa 24 dp depois da borda da tela. Bolinha de início na ponta: borda
+#   esquerda em 0, à esquerda do trilho (leftOf); fora da ponta, à direita da borda do trilho
+#   (rightOf), o que pede mais de 24 dp de arrasto. Bolinha de fim na ponta: borda esquerda 48 dp
+#   antes da borda direita da tela, à direita da coluna de controles (lesson_play, cerca de 68 dp
+#   antes da borda); fora da ponta, à esquerda dela, o que pede mais de cerca de 20 dp de arrasto.
+#   Também pela descrição da barra (lesson_timeline): com o pedaço escolhido, ela traz o tempo
+#   seguido de "Pedaço escolhido: de X a Y segundos"; sem pedaço (depois de trocar de etapa), só o
+#   tempo. Corrigido na 04x2 (hub qa/bugs/2026-12-01-barra-nao-anuncia-o-pedaco-escolhido.md): antes
+#   só o tempo chegava à árvore de acessibilidade do Android.
+# - Repetição sem avanço de etapa: a barra diz o segundo tocado ("Tempo do trecho: N de D
+#   segundos", seguido do pedaço quando há um: as esperas aceitam o resto do texto depois do tempo).
+#   Metade de cá é N < D/2; metade de lá, N >= D/2. O pedaço fica de cerca de 25% a
+#   75% do trecho, então cada volta passa pelas duas metades, e só uma volta ao início do pedaço
+#   leva o tempo de lá para cá. O fluxo espera 4 voltas (lá, cá, 4 vezes): pelo menos 4 vezes o
+#   pedaço, cerca de 2 vezes o trecho inteiro (16 s com 8 s; 24 s com 12 s), mais que uma volta do
+#   trecho inteiro mais o aviso de 2,5 s, que bastaria para a etapa 1 avançar sem pedaço. Depois de
+#   cada volta, a etapa continua "Etapa 1 de 3" e o aviso (lesson_countdown) não está na tela. Se o
+#   pedaço não repetir (o trecho para, ou segue até o fim), a volta não acontece e a espera falha;
+#   se a etapa avançar, o rótulo da etapa 1 não volta mais sem toque e a conferência falha.
+# - Volta às pontas na troca de etapa: as mesmas comparações de borda, ao contrário, e a etapa 2
+#   toca o trecho inteiro até o aviso "A seguir: exercício" (o pedaço não segura mais a etapa).
+#
+# Arrasto: swipe com início e fim explícitos em % da tela, na altura das bolinhas. O gesto do app
+# só vale começando a até 24 dp do centro da bolinha, na faixa de 48 dp de baixo, e mais na
+# horizontal que na vertical (LessonTimeline.kt). Medido no Genymotion (720 x 1280, 320 dpi, 360 x
+# 640 dp) em 2026-12-01: centros das bolinhas nas pontas em x 48 e 672 px (7% e 93%), y 1036 px
+# (81%); o trilho vai de 48 a 672 px. O alvo 28% e 72% da tela fica a cerca de 25% e 75% do
+# trilho (pedaço de 2 a 6 s com 8 s; de 3 a 9 s com 12 s), longe do ímã de 0,3 s e do mínimo de
+# 1 s. Em outra tela, recalcular a partir do bounds de lesson_loop_start e lesson_loop_end
+# (`maestro hierarchy`). duration de 1000 ms: com o trecho tocando o emulador leva cerca de 48 ms por
+# quadro, e o app usa o último movimento antes de soltar; mais devagar, a bolinha para mais perto
+# do alvo (medido: até 15 px do alvo, em 3 execuções).
+#
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil. Os tempos de espera são
+# tetos. Atenção: no Maestro 2.13 o timeout do extendedWaitUntil conta a partir da última interação
+# (toque ou deslizar), não do começo do passo. Por isso as esperas depois do último arrasto cobrem
+# todas as 4 voltas desde ele (cerca de 25 s com 12 s): teto de 60 s.
+appId: com.moonglish.app
+name: 04 Pedaço escolhido
+tags:
+  - ticket-04
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+
+# Pausa antes de arrastar, para conferir que soltar toca mesmo com o trecho pausado (P36b), e para
+# a etapa 1 não terminar antes do arrasto.
+- tapOn:
+    id: lesson_play
+- assertVisible:
+    id: lesson_play
+    text: "Tocar trecho"
+
+# Duração do trecho, lida da barra, e as duas metades do trecho em segundos tocados.
+- copyTextFrom:
+    id: lesson_timeline
+- evalScript: ${output.durationS = Number(maestro.copiedText.match(/de (\d+) segundos/)[1])}
+- assertTrue: ${output.durationS >= 4}
+- evalScript: ${output.half = Math.floor(output.durationS / 2)}
+- evalScript: "${output.firstHalf = 'Tempo do trecho: (' + Array.from({length: output.half}, (_, i) => i).join('|') + ') de ' + output.durationS + ' segundos.*'}"
+- evalScript: "${output.secondHalf = 'Tempo do trecho: (' + Array.from({length: output.durationS - output.half + 1}, (_, i) => i + output.half).join('|') + ') de ' + output.durationS + ' segundos.*'}"
+
+# P36a: as duas bolinhas começam nas pontas.
+- assertVisible:
+    id: lesson_loop_start
+    leftOf:
+      id: lesson_timeline
+- assertVisible:
+    id: lesson_loop_end
+    rightOf:
+      id: lesson_play
+- takeScreenshot: 04-pedaco--01-bolinhas-nas-pontas
+
+# Escolher o pedaço: início da ponta esquerda até cerca de 25% do trilho; fim da ponta direita até
+# cerca de 75% (ver o cálculo no cabeçalho).
+- swipe:
+    start: "7%, 81%"
+    end: "28%, 81%"
+    duration: 1000
+- swipe:
+    start: "93%, 81%"
+    end: "72%, 81%"
+    duration: 1000
+
+# As bolinhas saíram das pontas e o trecho toca, mesmo pausado antes do arrasto (P36b).
+- assertVisible:
+    id: lesson_loop_start
+    rightOf:
+      id: lesson_timeline
+- assertVisible:
+    id: lesson_loop_end
+    leftOf:
+      id: lesson_play
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"
+# A barra anuncia o pedaço escolhido junto com o tempo (P36g, estados.md seção 10, Acessibilidade).
+- assertVisible:
+    id: lesson_timeline
+    text: "Tempo do trecho: [0-9]+ de [0-9]+ segundos. Pedaço escolhido: de [0-9,]+ a [0-9,]+ segundos"
+- takeScreenshot: 04-pedaco--02-pedaco-escolhido
+
+# P36c: o pedaço repete (4 voltas, ver o cabeçalho), sem aviso entre etapas e sem a etapa avançar.
+# Volta 1.
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.secondHalf}
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.firstHalf}
+    timeout: 60000
+- assertVisible:
+    id: lesson_stage_label
+    text: "Etapa 1 de 3: ouça sem legenda"
+- assertNotVisible:
+    id: lesson_countdown
+# Volta 2.
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.secondHalf}
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.firstHalf}
+    timeout: 60000
+- assertVisible:
+    id: lesson_stage_label
+    text: "Etapa 1 de 3: ouça sem legenda"
+- assertNotVisible:
+    id: lesson_countdown
+# Volta 3.
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.secondHalf}
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.firstHalf}
+    timeout: 60000
+- assertVisible:
+    id: lesson_stage_label
+    text: "Etapa 1 de 3: ouça sem legenda"
+- assertNotVisible:
+    id: lesson_countdown
+# Volta 4: já passou mais que uma volta do trecho inteiro mais o aviso de 2,5 s.
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.secondHalf}
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.firstHalf}
+    timeout: 60000
+- assertVisible:
+    id: lesson_stage_label
+    text: "Etapa 1 de 3: ouça sem legenda"
+- assertNotVisible:
+    id: lesson_countdown
+- assertVisible:
+    id: lesson_play
+    text: "Pausar trecho"                      # ainda tocando o pedaço
+- assertVisible:
+    id: lesson_loop_start                      # o pedaço continua escolhido
+    rightOf:
+      id: lesson_timeline
+- assertVisible:
+    id: lesson_loop_end
+    leftOf:
+      id: lesson_play
+- takeScreenshot: 04-pedaco--03-pedaco-repetindo-etapa-1
+
+# P36d: trocar de etapa volta as bolinhas às pontas, e a etapa 2 toca o trecho inteiro até o aviso.
+- tapOn:
+    id: lesson_stage_2
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 2 de 3: ouça com legenda em inglês"
+    timeout: 30000
+- assertVisible:
+    id: lesson_loop_start
+    leftOf:
+      id: lesson_timeline
+- assertVisible:
+    id: lesson_loop_end
+    rightOf:
+      id: lesson_play
+# Sem pedaço, a barra anuncia só o tempo.
+- assertVisible:
+    id: lesson_timeline
+    text: "Tempo do trecho: [0-9]+ de [0-9]+ segundos"
+- assertNotVisible:
+    id: lesson_timeline
+    text: ".*Pedaço escolhido.*"
+- takeScreenshot: 04-pedaco--04-etapa-2-bolinhas-nas-pontas
+- extendedWaitUntil:                           # o trecho inteiro (até 12 s) e o aviso
+    visible: "A seguir: exercício"
+    timeout: 60000

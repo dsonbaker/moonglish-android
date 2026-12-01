@@ -111,6 +111,11 @@ data class AttemptHelps(
     val replayCount: Int = 0,
     /** Etapa em que o exercício abriu: "respondeu depois da etapa N" (`subtitle_stage`). */
     val answeredAfterStage: SubtitleStage? = null,
+    /**
+     * Um pedaço escolhido tocou antes de responder (`loop_range_used`, P36h), como o 0,75x. Nunca
+     * nulo: o contrato recusa `null` (422).
+     */
+    val loopRangeUsed: Boolean = false,
 )
 
 /** Tempos do ritmo aprovado no protótipo (D1 e estados.md seção 5). */
@@ -171,6 +176,14 @@ data class LessonStageState(
     /** A etapa 3 só fica disponível depois da resposta (ticket 05). */
     val stage3Available: Boolean = false,
     val attempt: AttemptHelps = AttemptHelps(),
+    /**
+     * Pedaço escolhido na etapa atual (P36); `null` com as bolinhas nas pontas (o trecho inteiro).
+     * Fica com o exercício aberto ou recolhido; volta às pontas ao trocar de etapa e na resposta que
+     * libera a etapa 3 (P36d).
+     */
+    val loopRange: LoopRange? = null,
+    /** A bolinha que o aluno está arrastando (P36b): o trecho fica pausado e ela cresce. */
+    val loopDragging: LoopHandle? = null,
 ) {
     /** Sem o trecho não dá para responder (H9): nada de exercício nem "Pular" fora do pronto. */
     val canAnswer: Boolean get() = clipStatus == ClipStatus.Ready
@@ -182,6 +195,9 @@ data class LessonStageState(
     /** "Voltar ao exercício": com o exercício recolhido, em qualquer etapa (P33d). */
     val canReturnToExercise: Boolean
         get() = canAnswer && exerciseCollapsed && !inExercise
+
+    /** Onde a bolinha [handle] está; sem pedaço, nas pontas. */
+    fun loopHandleMs(handle: LoopHandle): Long = loopRange.handleMs(handle, durationMs)
 
     /** Recolhido, o aluno já chegou ao exercício e pode ter uma resposta em andamento (P33-q3). */
     val step: LessonStep
@@ -198,11 +214,13 @@ data class LessonStageState(
 /**
  * Para onde o fim do trecho leva (D1 e estados.md seção 5): da etapa 1 para a etapa 2 e da etapa 2
  * para o exercício, só antes do primeiro exercício. Com o exercício recolhido, o mesmo exercício abre
- * de novo, em qualquer etapa, inclusive na 3 (P33d, P33-q4); não é avanço. Nos outros casos, nada.
+ * de novo, em qualquer etapa, inclusive na 3 (P33d, P33-q4); não é avanço. Com um pedaço escolhido
+ * o trecho não chega ao fim: o pedaço repete e nada avança nem reabre (P36c, P36-q2). Nos outros
+ * casos, nada.
  */
 internal fun LessonStageState.countdownAfterClipEnds(): CountdownTarget? =
     when {
-        !canAnswer || inExercise || countdown != null -> null
+        !canAnswer || inExercise || countdown != null || loopRange != null -> null
         exerciseCollapsed -> CountdownTarget.EXERCISE
         stage == SubtitleStage.NONE -> CountdownTarget.ENGLISH_STAGE
         stage == SubtitleStage.ENGLISH && attempt.answeredAfterStage == null -> CountdownTarget.EXERCISE

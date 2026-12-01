@@ -54,6 +54,8 @@
     <string name="lesson_pause_a11y">Pausar trecho</string>
     <string name="lesson_repeat">Repetir</string>
     <string name="lesson_repeat_a11y">Repetir trecho do início</string>
+    <!-- Rótulo de Repetir com um pedaço escolhido (P36e) -->
+    <string name="lesson_loop_repeat_a11y">Repetir pedaço do início</string>
     <string name="lesson_slow">0,75x</string>
     <string name="lesson_slow_a11y">Velocidade 0,75x</string>
     <string name="lesson_caption">Legenda</string>
@@ -72,6 +74,18 @@
         <item quantity="one">Tempo do trecho: %1$d de %2$d segundo</item>
         <item quantity="other">Tempo do trecho: %1$d de %2$d segundos</item>
     </plurals>
+    <!-- Pedaço escolhido (P36g): rótulo e valor das bolinhas da barra de tempo no leitor de tela, sem texto visível.
+         %1$s anda em passos de 0,5 com vírgula ("2,5"); o plural segue a parte inteira de %1$s. -->
+    <string name="lesson_loop_start_a11y">Início do pedaço</string>
+    <string name="lesson_loop_end_a11y">Fim do pedaço</string>
+    <plurals name="lesson_loop_position_a11y">
+        <item quantity="one">%1$s segundo de %2$d</item>
+        <item quantity="other">%1$s segundos de %2$d</item>
+    </plurals>
+    <!-- Complemento da descrição da barra de tempo com um pedaço escolhido -->
+    <string name="lesson_loop_range_a11y">Pedaço escolhido: de %1$s a %2$s segundos</string>
+    <!-- Descrição da barra com um pedaço escolhido: lesson_timeline_a11y seguido de lesson_loop_range_a11y, numa só frase lida pelo leitor de tela -->
+    <string name="lesson_timeline_with_loop_a11y">%1$s. %2$s</string>
     <string name="lesson_loading">Carregando o trecho</string>
     <string name="lesson_error_title">Não deu para carregar o trecho</string>
     <string name="lesson_error_body">Confira a conexão e tente de novo. Você também pode ir para a próxima lição.</string>

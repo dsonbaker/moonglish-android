@@ -11,6 +11,8 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.PlayerMessage
+import androidx.media3.exoplayer.ScrubbingModeParameters
 import androidx.media3.exoplayer.source.preload.DefaultPreloadManager
 import androidx.media3.exoplayer.source.preload.PreloadException
 import androidx.media3.exoplayer.source.preload.PreloadManagerListener
@@ -91,6 +93,9 @@ class Media3ClipPlayer(
     private var window: Map<Int, MediaItem> = emptyMap()
     private var currentClipId: String? = null
 
+    /** A mensagem que volta ao início do pedaço escolhido no player da tela (P36c), se há pedaço. */
+    private var loopMessage: PlayerMessage? = null
+
     private val eventFlow =
         MutableSharedFlow<ClipPlayerEvent>(extraBufferCapacity = EVENT_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     override val events: Flow<ClipPlayerEvent> = eventFlow.asSharedFlow()
@@ -156,6 +161,8 @@ class Media3ClipPlayer(
         val previous = itemsByClip[clipId]
         val item = itemFor(clipId, url)
         currentClipId = clipId
+        // A mensagem do pedaço é do item antigo; quem chamou põe o pedaço de novo depois de carregar.
+        clearLoop()
         val slot = current
         if (slot != null && slot.item == item && slot.usable) {
             // Já preparado nesta página (a vizinha que encaixou, ou a lição de volta da outra aba):
@@ -176,7 +183,10 @@ class Media3ClipPlayer(
     }
 
     override fun play() {
-        current?.player?.play()
+        current?.player?.let { player ->
+            endScrubbing(player)
+            player.play()
+        }
     }
 
     override fun pause() {
@@ -184,7 +194,55 @@ class Media3ClipPlayer(
     }
 
     override fun seekTo(positionMs: Long) {
-        current?.player?.seekTo(positionMs)
+        current?.player?.let { player ->
+            endScrubbing(player)
+            player.seekTo(positionMs)
+        }
+    }
+
+    /**
+     * Arrasto da bolinha (P36b) no modo de busca contínua do Media3 (`setScrubbingModeEnabled`): cada
+     * busca mostra o quadro exato, sem esvaziar o decodificador quando o ponto novo está no mesmo
+     * grupo de quadros, e uma busca nova passa na frente da que ainda não terminou. O áudio continua
+     * ligado (o trecho está pausado, então não sai som): desligar a faixa de áudio obrigaria o player a
+     * buscar o áudio de novo ao soltar, e o pedaço demoraria a tocar.
+     */
+    override fun scrubTo(positionMs: Long) {
+        val player = current?.player ?: return
+        if (!player.isScrubbingModeEnabled) {
+            player.scrubbingModeParameters = SCRUBBING
+            player.isScrubbingModeEnabled = true
+        }
+        player.seekTo(positionMs)
+    }
+
+    /**
+     * O pedaço repete no próprio player: uma mensagem na posição [endMs] volta para [startMs] na
+     * thread principal, sem esperar a próxima leitura da posição (o som não passa do fim do pedaço).
+     * A mensagem fica para a próxima volta. No fim do trecho o player para (STATE_ENDED) e o
+     * controlador da lição volta, pelo evento [ClipPlayerEvent.Ended].
+     */
+    override fun setLoop(
+        startMs: Long,
+        endMs: Long,
+    ) {
+        clearLoop()
+        val slot = current ?: return
+        val duration = durationMs
+        if (duration != null && endMs >= duration) return
+        val player = slot.player
+        loopMessage =
+            player
+                .createMessage { _, _ -> if (slot === current && loopMessage != null) player.seekTo(startMs) }
+                .setLooper(player.applicationLooper)
+                .setPosition(endMs)
+                .setDeleteAfterDelivery(false)
+                .send()
+    }
+
+    override fun clearLoop() {
+        loopMessage?.cancel()
+        loopMessage = null
     }
 
     override fun setSlow(slow: Boolean) {
@@ -199,16 +257,24 @@ class Media3ClipPlayer(
      */
     override fun stop() {
         currentClipId = null
+        clearLoop()
         current?.player?.let { player ->
             player.pause()
+            endScrubbing(player)
             player.setPlaybackSpeed(NORMAL_SPEED)
         }
+    }
+
+    private fun endScrubbing(player: ExoPlayer) {
+        if (player.isScrubbingModeEnabled) player.isScrubbingModeEnabled = false
     }
 
     override fun preload(
         requests: List<PreloadRequest>,
         currentIndex: Int,
     ) {
+        // O pedaço escolhido é da página da tela: outra página na tela, outra lição (H9).
+        if (currentIndex != this.currentIndex) clearLoop()
         this.currentIndex = currentIndex
         window = requests.associate { it.feedIndex to itemFor(it.clipId, it.url) }
         // Solta os players que não são mais da página da tela nem de uma vizinha com o mesmo trecho.
@@ -439,7 +505,10 @@ class Media3ClipPlayer(
             val clipId = currentClipId ?: return
             when (playbackState) {
                 Player.STATE_READY -> eventFlow.tryEmit(ClipPlayerEvent.Ready(clipId))
-                Player.STATE_ENDED -> eventFlow.tryEmit(ClipPlayerEvent.Ended(clipId))
+                // Só o fim alcançado tocando: a busca do fim exato com o player pausado (bolinha de fim
+                // levada à ponta, P36) também chega a STATE_ENDED, e o aviso poderia chegar ao
+                // controlador depois de o pedaço já voltar a tocar.
+                Player.STATE_ENDED -> if (slot.player.playWhenReady) eventFlow.tryEmit(ClipPlayerEvent.Ended(clipId))
                 else -> Unit
             }
         }
@@ -460,6 +529,13 @@ class Media3ClipPlayer(
         const val SLOW_SPEED = 0.75f
         const val NORMAL_SPEED = 1f
         const val EVENT_BUFFER = 16
+
+        /** Busca contínua do arrasto (P36b) com o áudio ligado; o resto como o padrão do Media3. */
+        val SCRUBBING: ScrubbingModeParameters =
+            ScrubbingModeParameters.DEFAULT
+                .buildUpon()
+                .setDisabledTrackTypes(emptySet())
+                .build()
 
         /**
          * O que o `DefaultPreloadManager` deixa carregado da página [feedIndex] com a página

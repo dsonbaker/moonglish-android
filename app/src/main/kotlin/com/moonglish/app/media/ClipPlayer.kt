@@ -13,7 +13,10 @@ sealed interface ClipPlayerEvent {
         override val clipId: String,
     ) : ClipPlayerEvent
 
-    /** Tocou até o fim. O trecho não toca em laço (seção 5). */
+    /**
+     * Tocou até o fim. O trecho não toca em laço (seção 5). Buscar o fim com o trecho pausado não
+     * conta como tocar até o fim (P36).
+     */
     data class Ended(
         override val clipId: String,
     ) : ClipPlayerEvent
@@ -103,12 +106,34 @@ interface ClipPlayer {
 
     fun pause()
 
+    /** Vai para o quadro exato de [positionMs]. Também encerra o [scrubTo]. */
     fun seekTo(positionMs: Long)
+
+    /**
+     * Quadro sob o dedo enquanto o aluno arrasta uma bolinha da barra de tempo (P36b): muitas buscas
+     * seguidas, com o trecho pausado. Vale até o próximo [seekTo] ou [play].
+     */
+    fun scrubTo(positionMs: Long)
+
+    /**
+     * Pedaço escolhido (P36c): ao chegar em [endMs] tocando, volta na hora para [startMs] e continua.
+     * Com [endMs] no fim do trecho, o player só avisa [ClipPlayerEvent.Ended], e quem chamou volta.
+     * Vale até [clearLoop], [stop] ou outro [load].
+     */
+    fun setLoop(
+        startMs: Long,
+        endMs: Long,
+    )
+
+    fun clearLoop()
 
     /** 0,75x ligado ou desligado (1x). */
     fun setSlow(slow: Boolean)
 
-    /** Para o trecho (sair da lição); a mídia continua carregada para a lição poder voltar. */
+    /**
+     * Para o trecho (sair da lição) e descarta o pedaço escolhido; a mídia continua carregada para a
+     * lição poder voltar.
+     */
     fun stop()
 
     /**

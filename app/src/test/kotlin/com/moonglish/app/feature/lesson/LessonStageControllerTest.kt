@@ -456,6 +456,320 @@ class LessonStageControllerTest {
             assertFalse(events.names.contains(LessonEvents.LESSON_EXITED))
         }
 
+    /** O aluno arrasta a bolinha [handle] até [atMs] e solta (P36b). */
+    private fun TestScope.choose(
+        handle: LoopHandle,
+        atMs: Long,
+    ) {
+        controller.startLoopDrag(handle)
+        controller.dragLoopHandle(handle, atMs)
+        controller.releaseLoopHandle(handle)
+        runCurrent()
+    }
+
+    private val lastSeek: String get() = player.commands.last { it.startsWith("seek") }
+
+    // --- Pedaço escolhido (P36) ----------------------------------------------------------------
+
+    @Test
+    fun chosenRangeLoopsAndHoldsTheStage() =
+        runTest {
+            startPlaying()
+            player.positionMs = 1_000
+            advanceTimeBy(60)
+
+            // Arrastar o fim: o trecho pausa sem som e o vídeo mostra o quadro sob o dedo (P36b).
+            controller.startLoopDrag(LoopHandle.END)
+            assertEquals(LoopHandle.END, state.loopDragging)
+            assertFalse(state.playing)
+            assertFalse(player.playing)
+            assertEquals("pause", player.commands.last())
+            controller.dragLoopHandle(LoopHandle.END, 3_000)
+            assertEquals("scrub:3000", player.commands.last())
+            assertEquals(3_000, state.positionMs)
+            assertEquals(LoopRange(0, 3_000), state.loopRange)
+            // Mínimo de 1 s: a bolinha para a 1 s da outra, sem empurrá-la (P36e).
+            controller.dragLoopHandle(LoopHandle.END, 400)
+            assertEquals(LoopRange(0, 1_000), state.loopRange)
+            assertEquals("scrub:1000", player.commands.last())
+            controller.dragLoopHandle(LoopHandle.END, 4_000)
+
+            // Soltar longe da ponta: sem encaixe; toca com som desde o início do pedaço, que fica no player.
+            assertFalse(controller.releaseLoopHandle(LoopHandle.END))
+            runCurrent()
+            assertNull(state.loopDragging)
+            assertEquals(listOf("seek:0", "loop:0-4000", "play"), player.commands.takeLast(3))
+            assertTrue(state.playing)
+            assertTrue("pedaço tocou antes de responder", state.attempt.loopRangeUsed)
+
+            // O início: para a 1 s do fim e, solto em 2 s, o pedaço vai de 2 a 4 s.
+            controller.startLoopDrag(LoopHandle.START)
+            controller.dragLoopHandle(LoopHandle.START, 3_500)
+            assertEquals(LoopRange(3_000, 4_000), state.loopRange)
+            controller.dragLoopHandle(LoopHandle.START, 2_000)
+            controller.releaseLoopHandle(LoopHandle.START)
+            runCurrent()
+            assertEquals(LoopRange(2_000, 4_000), state.loopRange)
+            assertEquals(listOf("seek:2000", "loop:2000-4000", "play"), player.commands.takeLast(3))
+
+            // O fim solto a menos de 0,3 s do fim do trecho encaixa nele (vibração leve) e toca depois
+            // de a bolinha deslizar até a ponta.
+            controller.startLoopDrag(LoopHandle.END)
+            controller.dragLoopHandle(LoopHandle.END, 5_800)
+            assertTrue("encaixou", controller.releaseLoopHandle(LoopHandle.END, settleMillis = 200))
+            assertEquals(LoopRange(2_000, 6_000), state.loopRange)
+            runCurrent()
+            assertFalse("toca depois do encaixe", state.playing)
+            advanceTimeBy(201)
+            runCurrent()
+            assertTrue(state.playing)
+            assertEquals("play", player.commands.last())
+
+            // O trecho chega ao fim do pedaço: volta na hora ao início dele, sem aviso, e a etapa
+            // não avança sozinha (P36c).
+            endClip()
+            assertNull(state.countdown)
+            assertTrue(state.playing)
+            assertEquals("seek:2000", lastSeek)
+            assertEquals("play", player.commands.last())
+            endClip()
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            assertNull(state.countdown)
+            assertEquals("voltar no pedaço não é repetir", 0, state.attempt.replayCount)
+
+            // Repetir volta ao início do pedaço (P36e).
+            player.positionMs = 4_500
+            advanceTimeBy(60)
+            controller.repeat()
+            runCurrent()
+            assertEquals("seek:2000", lastSeek)
+            assertTrue(state.playing)
+            assertEquals(1, state.attempt.replayCount)
+
+            // Pausar e Tocar: dentro do pedaço retoma do mesmo ponto; fora dele, do início do pedaço.
+            player.positionMs = 3_000
+            advanceTimeBy(60)
+            controller.togglePlay()
+            val seeks = player.commands.count { it.startsWith("seek") }
+            controller.togglePlay()
+            assertEquals(seeks, player.commands.count { it.startsWith("seek") })
+            assertEquals(3_000, player.positionMs)
+            controller.togglePlay()
+            player.positionMs = 1_000
+            controller.togglePlay()
+            assertEquals("seek:2000", lastSeek)
+
+            // O início solto perto do começo do trecho encaixa: com as duas bolinhas nas pontas vale
+            // o trecho inteiro, sem pedaço no player.
+            controller.startLoopDrag(LoopHandle.START)
+            controller.dragLoopHandle(LoopHandle.START, 200)
+            assertTrue(controller.releaseLoopHandle(LoopHandle.START))
+            runCurrent()
+            assertNull(state.loopRange)
+            assertEquals(listOf("seek:0", "loop:off", "play"), player.commands.takeLast(3))
+            assertNull(player.loop)
+
+            // Sem pedaço, o fim do trecho volta a levar à etapa 2; arrastar durante o aviso cancela
+            // o aviso e a etapa fica.
+            endClip()
+            assertEquals(CountdownTarget.ENGLISH_STAGE, state.countdown?.target)
+            controller.startLoopDrag(LoopHandle.END)
+            assertNull(state.countdown)
+            controller.dragLoopHandle(LoopHandle.END, 3_000)
+            controller.releaseLoopHandle(LoopHandle.END)
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            assertEquals(LoopRange(0, 3_000), state.loopRange)
+        }
+
+    @Test
+    fun chosenRangeResetsOnStageChangeAndKeepsWithExercise() =
+        runTest {
+            startPlaying()
+
+            // Um passo do leitor de tela pausa e mostra o quadro, sem tocar: o pedaço ainda não tocou.
+            controller.stepLoopHandle(LoopHandle.END, forward = false)
+            assertEquals(LoopRange(0, 5_500), state.loopRange)
+            assertFalse(state.playing)
+            assertEquals("seek:5500", lastSeek)
+            assertFalse(state.attempt.loopRangeUsed)
+            // Tocar depois de ajustar: desde o início do pedaço, e agora o pedaço tocou.
+            controller.togglePlay()
+            assertEquals("seek:0", lastSeek)
+            assertTrue(state.playing)
+            assertTrue(state.attempt.loopRangeUsed)
+
+            choose(LoopHandle.START, 1_000)
+            choose(LoopHandle.END, 3_000)
+            assertEquals(LoopRange(1_000, 3_000), state.loopRange)
+
+            // A mesma etapa de novo toca o pedaço; outra etapa volta às pontas e toca o trecho
+            // inteiro (P36d).
+            controller.selectStage(SubtitleStage.NONE)
+            assertEquals(LoopRange(1_000, 3_000), state.loopRange)
+            assertEquals("seek:1000", lastSeek)
+            controller.selectStage(SubtitleStage.ENGLISH)
+            runCurrent()
+            assertNull(state.loopRange)
+            assertNull(player.loop)
+            assertEquals("seek:0", lastSeek)
+            assertTrue(state.playing)
+
+            // Etapa 2, pedaço de 2 s até o fim do trecho e "Pular para o exercício": o pedaço continua.
+            choose(LoopHandle.START, 2_000)
+            assertEquals(LoopRange(2_000, 6_000), state.loopRange)
+            controller.skipToExercise()
+            runCurrent()
+            assertTrue(state.inExercise)
+            assertFalse(state.playing)
+            assertEquals(LoopRange(2_000, 6_000), state.loopRange)
+            assertEquals(2_000L..6_000L, player.loop)
+            // No exercício aberto, Tocar toca o pedaço e ele repete; nada avança.
+            controller.togglePlay()
+            endClip()
+            assertEquals("seek:2000", lastSeek)
+            assertTrue(state.playing)
+            assertTrue(state.inExercise)
+            assertNull(state.countdown)
+
+            // Recolhido: no fim do pedaço ele volta ao início e o exercício não reabre (P36-q2).
+            controller.collapseExercise()
+            assertEquals(LoopRange(2_000, 6_000), state.loopRange)
+            controller.togglePlay()
+            endClip()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertNull(state.countdown)
+            assertFalse(state.inExercise)
+            assertTrue(state.exerciseCollapsed)
+            assertTrue(state.playing)
+            assertEquals(SubtitleStage.ENGLISH, state.stage)
+
+            // A resposta que libera a etapa 3 volta as bolinhas às pontas; a tentativa leva o pedaço
+            // escolhido usado antes de responder (P36d, P36h).
+            controller.returnToExercise()
+            val helps = controller.answerExercise()
+            assertTrue(helps.loopRangeUsed)
+            assertTrue(state.stage3Available)
+            assertNull(state.loopRange)
+            assertNull(player.loop)
+
+            // Nas respostas seguintes o pedaço continua (P36-q1).
+            controller.collapseExercise()
+            choose(LoopHandle.START, 1_500)
+            controller.returnToExercise()
+            controller.answerExercise()
+            assertEquals(LoopRange(1_500, 6_000), state.loopRange)
+            assertEquals(1_500L..6_000L, player.loop)
+
+            // Sair da lição descarta o pedaço (H9): o player para sem ele e nada mais o muda.
+            controller.exit(LessonExitReason.SWIPE)
+            assertNull(player.loop)
+            assertEquals("stop", player.commands.last())
+            controller.startLoopDrag(LoopHandle.START)
+            controller.stepLoopHandle(LoopHandle.START, forward = true)
+            assertNull(state.loopDragging)
+            assertEquals("stop", player.commands.last())
+        }
+
+    @Test
+    fun movingTheEndHandleToTheClipEndDoesNotAdvanceTheStage() =
+        runTest {
+            // Como o Media3: buscar o fim exato do trecho deixa o player no fim e avisa Ended.
+            player.clipEndMs = detail.clip.durationMs
+            startPlaying()
+
+            // Arrastar o fim até a ponta direita: o quadro do fim aparece, nada avança.
+            controller.startLoopDrag(LoopHandle.END)
+            controller.dragLoopHandle(LoopHandle.END, 3_000)
+            controller.dragLoopHandle(LoopHandle.END, 6_000)
+            runCurrent()
+            assertEquals("scrub:6000", player.commands.last())
+            assertNull(state.countdown)
+            assertEquals(LoopHandle.END, state.loopDragging)
+            // Soltar na ponta: o trecho inteiro toca do início, na mesma etapa, sem aviso.
+            controller.releaseLoopHandle(LoopHandle.END)
+            runCurrent()
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertNull(state.countdown)
+            assertEquals(SubtitleStage.NONE, state.stage)
+            assertTrue(state.playing)
+            assertEquals("seek:0", lastSeek)
+
+            // Com um início escolhido, o fim arrastado até a ponta e solto: toca do início do pedaço.
+            choose(LoopHandle.START, 2_000)
+            choose(LoopHandle.END, 4_000)
+            choose(LoopHandle.END, 6_000)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(LoopRange(2_000, 6_000), state.loopRange)
+            assertNull(state.countdown)
+            assertTrue(state.playing)
+            assertEquals("seek:2000", lastSeek)
+
+            // Passos do leitor de tela até a ponta: pausa e mostra o quadro do fim, sem tocar nem avisar.
+            controller.stepLoopHandle(LoopHandle.END, forward = false)
+            controller.stepLoopHandle(LoopHandle.END, forward = true)
+            runCurrent()
+            assertEquals("seek:6000", lastSeek)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertNull(state.countdown)
+            assertFalse(state.playing)
+            assertEquals(SubtitleStage.NONE, state.stage)
+
+            // Com o exercício recolhido, o passo até a ponta não reabre o exercício (P33d só ao tocar).
+            controller.skipToExercise()
+            controller.collapseExercise()
+            controller.stepLoopHandle(LoopHandle.END, forward = false)
+            controller.stepLoopHandle(LoopHandle.END, forward = true)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertNull(state.countdown)
+            assertFalse(state.inExercise)
+            assertTrue(state.exerciseCollapsed)
+            assertFalse(state.playing)
+        }
+
+    @Test
+    fun clipEndingWhilePlayingStillStartsTheCountdown() =
+        runTest {
+            player.clipEndMs = detail.clip.durationMs
+            startPlaying()
+
+            // Sem pedaço, o fim tocando leva ao aviso entre etapas, como antes.
+            endClip()
+            assertEquals(CountdownTarget.ENGLISH_STAGE, state.countdown?.target)
+            controller.countdownGoNow()
+            runCurrent()
+            assertEquals(SubtitleStage.ENGLISH, state.stage)
+
+            // Exercício recolhido: o fim tocando reabre o mesmo exercício depois do aviso (P33d).
+            controller.skipToExercise()
+            controller.collapseExercise()
+            controller.togglePlay()
+            endClip()
+            assertEquals(CountdownTarget.EXERCISE, state.countdown?.target)
+            advanceTimeBy(1_501)
+            runCurrent()
+            assertTrue(state.inExercise)
+            assertNull(state.countdown)
+
+            // Com pedaço até o fim do trecho, o fim tocando volta ao início dele, sem aviso.
+            controller.collapseExercise()
+            choose(LoopHandle.START, 2_000)
+            assertTrue(state.playing)
+            endClip()
+            assertNull(state.countdown)
+            assertTrue(state.playing)
+            assertEquals("seek:2000", lastSeek)
+            assertFalse(state.inExercise)
+        }
+
     @Test
     fun stageMenuPausesTheClipAndTheCountdown() =
         runTest {

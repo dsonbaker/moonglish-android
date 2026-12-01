@@ -38,6 +38,10 @@ enum class LessonHold {
  * O exercício pode ser recolhido (P33): o trecho fica pausado e, se tocar até o fim, o mesmo
  * exercício abre de novo depois do aviso de 1,5 s, sem passar para a etapa seguinte.
  *
+ * Pedaço escolhido (P36): o aluno arrasta as bolinhas da barra de tempo (ou ajusta pelo leitor de
+ * tela) e só o pedaço repete, porque ele pediu; a etapa não avança sozinha e nada reabre. O pedaço vale
+ * só na etapa em que foi escolhido, continua com o exercício aberto ou recolhido e é descartado ao sair.
+ *
  * Reprodução (P26): só pela URL assinada. Passou do `expires_at` ou o player recebeu 401 ou 403, o
  * app pede outra em `POST /v1/clips/{id}/playback` e continua do mesmo ponto, sem erro visível. Se a
  * renovação falhar, ou a URL nova também for recusada, o trecho fica com erro e "Tentar de novo".
@@ -80,6 +84,15 @@ class LessonStageController(
     /** Depois de "Tentar de novo", toca assim que ficar pronto (a lição já tinha começado). */
     private var playWhenReady = false
     private var exited = false
+
+    /**
+     * O pedaço foi ajustado pelo leitor de tela, pelo acesso por interruptor ou pelo teclado (P36g):
+     * o passo pausa e mostra o quadro, e o próximo Tocar começa do início do pedaço.
+     */
+    private var loopAdjusted = false
+
+    /** O pedaço toca depois que a bolinha solta termina de deslizar até a ponta (encaixe, P36e). */
+    private var loopPlayJob: Job? = null
 
     private var countdownJob: Job? = null
     private var positionJob: Job? = null
@@ -140,28 +153,157 @@ class LessonStageController(
         }
     }
 
+    /**
+     * Tocar e pausar. Com um pedaço escolhido (P36, estados.md seção 10), retoma do ponto em que
+     * pausou se ele está dentro do pedaço; fora dele, ou depois de ajustar uma bolinha pelo leitor de
+     * tela, começa do início do pedaço.
+     */
     fun togglePlay() {
         val current = _state.value
-        if (!current.canAnswer || exited) return
+        if (!current.canAnswer || exited || current.loopDragging != null) return
         if (current.playing) {
             pause()
             return
         }
         cancelCountdown()
-        if (ended) {
-            seekToStart()
-            _state.update { it.copy(attempt = it.attempt.copy(replayCount = it.attempt.replayCount + 1)) }
+        cancelLoopPlay()
+        val loop = current.loopRange
+        when {
+            loop != null -> if (loopAdjusted || player.positionMs !in loop) seekTo(loop.startMs)
+            ended -> {
+                seekTo(0)
+                _state.update { it.copy(attempt = it.attempt.copy(replayCount = it.attempt.replayCount + 1)) }
+            }
+            loopAdjusted -> seekTo(0)
         }
+        loopAdjusted = false
         play()
     }
 
-    /** "Repetir trecho do início": volta ao início na mesma etapa e toca. */
+    /** "Repetir trecho do início" (ou "Repetir pedaço do início", P36e): volta ao início na mesma etapa e toca. */
     fun repeat() {
-        if (!_state.value.canAnswer || exited) return
+        val current = _state.value
+        if (!current.canAnswer || exited || current.loopDragging != null) return
         cancelCountdown()
-        seekToStart()
+        cancelLoopPlay()
+        loopAdjusted = false
+        seekTo(current.loopRange?.startMs ?: 0)
         _state.update { it.copy(attempt = it.attempt.copy(replayCount = it.attempt.replayCount + 1)) }
         play()
+    }
+
+    /**
+     * O aluno começou a arrastar a bolinha [handle] da barra de tempo (P36b): o trecho pausa sem som
+     * e, se havia aviso entre etapas, ele some e a etapa fica. Só com o trecho pronto e a barra na
+     * tela (fora do exercício aberto).
+     */
+    fun startLoopDrag(handle: LoopHandle) {
+        val current = _state.value
+        if (exited || !current.canAnswer || current.inExercise || current.loopDragging != null) return
+        if (current.durationMs <= LoopRange.MIN_MS) return
+        cancelLoopPlay()
+        cancelCountdown()
+        if (current.playing) pause()
+        // O pedaço antigo não repete durante o arrasto; o novo entra no player ao soltar.
+        if (current.loopRange != null) player.clearLoop()
+        _state.update { it.copy(loopDragging = handle) }
+    }
+
+    /**
+     * A bolinha [handle] sob o dedo, no ponto [positionMs] do trecho: ela para a 1 s da outra (P36e) e
+     * o vídeo mostra o quadro dela; a legenda, se ligada, mostra a frase daquele ponto.
+     */
+    fun dragLoopHandle(
+        handle: LoopHandle,
+        positionMs: Long,
+    ) {
+        val current = _state.value
+        if (exited || current.loopDragging != handle) return
+        val duration = current.durationMs
+        val range = (current.loopRange ?: LoopRange.whole(duration)).moved(handle, positionMs, duration)
+        val at = range.valueOf(handle)
+        player.scrubTo(at)
+        ended = false
+        _position.value = at
+        _state.update { it.copy(loopRange = range.orNullIfWhole(duration), positionMs = at) }
+    }
+
+    /**
+     * O aluno soltou a bolinha [handle]. A menos de 0,3 s da sua ponta, ela encaixa nela (P36e); com as
+     * duas nas pontas vale o trecho inteiro. Depois o trecho toca, com som, desde o início do pedaço,
+     * mesmo que estivesse pausado antes (P36b). Se encaixou, toca depois de [settleMillis], o tempo de
+     * a bolinha deslizar até a ponta (zero com "Remover animações"). Devolve se encaixou, para a
+     * vibração leve.
+     */
+    fun releaseLoopHandle(
+        handle: LoopHandle,
+        settleMillis: Long = 0,
+    ): Boolean {
+        val current = _state.value
+        if (exited || current.loopDragging != handle) return false
+        val duration = current.durationMs
+        val chosen = current.loopRange ?: LoopRange.whole(duration)
+        val snapped = chosen.snapped(handle, duration)
+        val range = (snapped ?: chosen).orNullIfWhole(duration)
+        val start = range?.startMs ?: 0
+        loopAdjusted = false
+        _state.update { it.copy(loopRange = range, loopDragging = null) }
+        seekTo(start)
+        applyLoop()
+        if (snapped != null && settleMillis > 0) {
+            loopPlayJob =
+                scope.launch {
+                    delay(settleMillis)
+                    playChosenRange()
+                }
+        } else {
+            playChosenRange()
+        }
+        return snapped != null
+    }
+
+    /**
+     * Um passo de 0,5 s da bolinha [handle] pelo leitor de tela, pelo acesso por interruptor ou pelo
+     * teclado (P36g, a alternativa ao arrasto): respeita o mínimo de 1 s e o encaixe. O passo pausa o
+     * trecho e mostra o quadro, sem tocar sozinho, para o som não falar por cima do valor novo.
+     */
+    fun stepLoopHandle(
+        handle: LoopHandle,
+        forward: Boolean,
+    ) {
+        val current = _state.value
+        if (exited || !current.canAnswer || current.inExercise || current.loopDragging != null) return
+        val duration = current.durationMs
+        if (duration <= LoopRange.MIN_MS) return
+        val chosen = current.loopRange ?: LoopRange.whole(duration)
+        val range = chosen.stepped(handle, forward, duration)
+        if (range == chosen) return
+        cancelLoopPlay()
+        cancelCountdown()
+        if (current.playing) pause()
+        val at = range.valueOf(handle)
+        player.seekTo(at)
+        ended = false
+        loopAdjusted = true
+        _position.value = at
+        _state.update { it.copy(loopRange = range.orNullIfWhole(duration), positionMs = at) }
+        applyLoop()
+    }
+
+    /**
+     * A resposta do exercício (o exercício, o envio e a S-10 chegam no ticket 05, que chama este
+     * ponto). A primeira resposta da lição libera a etapa 3 e o pedaço escolhido volta às pontas
+     * (P36d); nas respostas seguintes o pedaço continua (P36-q1). Devolve as ajudas que a Tentativa
+     * leva, com o pedaço escolhido usado antes de responder (P36h).
+     */
+    fun answerExercise(): AttemptHelps {
+        val current = _state.value
+        if (exited || !current.canAnswer) return current.attempt
+        if (!current.stage3Available) {
+            resetLoop()
+            _state.update { it.copy(stage3Available = true) }
+        }
+        return current.attempt
     }
 
     /** 0,75x até desligar; continua ligado ao repetir e ao trocar de etapa. */
@@ -242,6 +384,7 @@ class LessonStageController(
         if (exited) return
         exited = true
         countdownJob?.cancel()
+        loopPlayJob?.cancel()
         positionJob?.cancel()
         loadJob?.cancel()
         loadTimeoutJob?.cancel()
@@ -273,7 +416,11 @@ class LessonStageController(
         if (holds.contains(LessonHold.MENU)) return
         markStarted()
         ended = false
-        _state.update { it.copy(playing = true) }
+        _state.update {
+            // Um pedaço escolhido tocou antes de responder (P36h).
+            val attempt = if (it.loopRange != null) it.attempt.copy(loopRangeUsed = true) else it.attempt
+            it.copy(playing = true, attempt = attempt)
+        }
         if (playback.isExpiredAt(now())) {
             // URL vencida: renova e continua do mesmo ponto, sem erro visível.
             load(positionMs = player.positionMs, thenPlay = true, forceRenew = true)
@@ -291,11 +438,37 @@ class LessonStageController(
         _state.update { it.copy(playing = false, positionMs = position) }
     }
 
-    private fun seekToStart() {
+    private fun seekTo(positionMs: Long) {
         ended = false
-        player.seekTo(0)
-        _position.value = 0
-        _state.update { it.copy(positionMs = 0) }
+        player.seekTo(positionMs)
+        _position.value = positionMs
+        _state.update { it.copy(positionMs = positionMs) }
+    }
+
+    /** O pedaço escolhido no player: repete só ele (P36c), ou o trecho inteiro sem pedaço. */
+    private fun applyLoop() {
+        val loop = _state.value.loopRange
+        if (loop == null) player.clearLoop() else player.setLoop(loop.startMs, loop.endMs)
+    }
+
+    /** As bolinhas voltam às pontas (P36d): vale o trecho inteiro de novo. */
+    private fun resetLoop() {
+        loopAdjusted = false
+        cancelLoopPlay()
+        if (_state.value.loopRange == null) return
+        _state.update { it.copy(loopRange = null) }
+        player.clearLoop()
+    }
+
+    /** Toca o pedaço que acabou de ser escolhido, se nada segura o trecho (segundo plano, menu). */
+    private fun playChosenRange() {
+        if (exited || holds.isNotEmpty() || _state.value.loopDragging != null) return
+        play()
+    }
+
+    private fun cancelLoopPlay() {
+        loopPlayJob?.cancel()
+        loopPlayJob = null
     }
 
     private fun markStarted() {
@@ -318,9 +491,13 @@ class LessonStageController(
         val current = _state.value
         if (exited || !current.canAnswer) return
         if (stage == SubtitleStage.PORTUGUESE && !current.stage3Available) return
+        if (current.loopDragging != null) return
         cancelCountdown()
+        // O pedaço vale só na etapa em que foi escolhido (P36d); a mesma etapa de novo toca o pedaço.
+        if (stage != current.stage) resetLoop()
+        loopAdjusted = false
         _state.update { it.copy(stage = stage, captionOn = stage != SubtitleStage.NONE) }
-        seekToStart()
+        seekTo(_state.value.loopRange?.startMs ?: 0)
         play()
         if (current.stage != stage) stageChanged(current.stage, stage, trigger)
     }
@@ -386,6 +563,18 @@ class LessonStageController(
 
     private fun onEnded() {
         val current = _state.value
+        // Só o fim que o trecho alcança tocando conta. A busca do fim exato, ao levar a bolinha de fim
+        // até a ponta (arrasto ou passo do leitor de tela), também deixa o player no fim, com o trecho
+        // pausado: isso não começa o aviso nem reabre o exercício (P36b, P36c, P36g).
+        if (!current.playing || current.loopDragging != null) return
+        val loop = current.loopRange
+        if (loop != null) {
+            // Pedaço que vai até o fim do trecho: volta na hora ao início dele, sem aviso, e a etapa
+            // não avança; também no exercício, aberto ou recolhido, que não reabre sozinho (P36c, P36-q2).
+            seekTo(loop.startMs)
+            play()
+            return
+        }
         positionJob?.cancel()
         ended = true
         _position.value = _state.value.durationMs
@@ -449,6 +638,8 @@ class LessonStageController(
                     }
                 }
                 player.load(clip.id, playback.hlsUrl, positionMs)
+                // Carregar tira o pedaço do player; ele continua valendo (URL renovada, "Tentar de novo").
+                _state.value.loopRange?.let { player.setLoop(it.startMs, it.endMs) }
                 if (thenPlay) {
                     player.play()
                     startPositionUpdates()

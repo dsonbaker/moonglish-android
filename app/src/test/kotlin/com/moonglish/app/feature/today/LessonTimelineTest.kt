@@ -6,20 +6,63 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.moonglish.app.R
+import com.moonglish.app.designsystem.generated.MoonglishDarkColorScheme
+import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.generated.MoonglishSpacing
+import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ClipStatus
+import com.moonglish.app.feature.lesson.LessonActions
+import com.moonglish.app.feature.lesson.LessonArrival
 import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
+import com.moonglish.app.feature.lesson.LessonStageController
 import com.moonglish.app.feature.lesson.LessonStageState
+import com.moonglish.app.feature.lesson.LoopHandle
+import com.moonglish.app.feature.lesson.LoopRange
+import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.today.TodayTestTags.lessonPage
+import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.testing.FakeClipPlayer
+import com.moonglish.app.testing.FakeLessonsRepository
+import com.moonglish.app.testing.RecordingAnalyticsEvents
+import com.moonglish.app.testing.TEST_NOW
 import com.moonglish.app.testing.lessonDetail
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.test.TestScope
+import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -44,6 +87,14 @@ import kotlin.math.abs
 class LessonTimelineTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    /** Relógio virtual do controlador dos testes do pedaço escolhido. */
+    private val loopScope = TestScope()
+
+    @After
+    fun tearDown() {
+        loopScope.cancel()
+    }
 
     // --- C1 ------------------------------------------------------------------------------------
 
@@ -118,6 +169,279 @@ class LessonTimelineTest {
         composeRule.waitForIdle()
         assertNear(screen.stateMs, screen.measuredFraction())
     }
+
+    // --- P36: pedaço escolhido (04x) ----------------------------------------------------------
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    @Config(qualifiers = "+pt-rBR")
+    fun loopHandlesAreAdjustableInHalfSecondSteps() {
+        val screen = LoopHarness()
+        screen.startPlaying()
+        screen.setContent()
+        val track = bounds(LessonTestTags.TIMELINE)
+
+        // Duas bolinhas nas pontas da barra, cada uma com alvo de pelo menos 48 x 48 dp: 20 dp acima
+        // do trilho, o trilho e 24 dp abaixo (P36a).
+        val above = with(composeRule.density) { (MoonglishSize.touchMin - MoonglishSpacing.lg - MoonglishSpacing.xs).toPx() }
+        listOf(LessonTestTags.LOOP_START to track.left, LessonTestTags.LOOP_END to track.right).forEach { (tag, x) ->
+            node(tag).assertWidthIsAtLeast(MoonglishSize.touchMin).assertHeightIsAtLeast(MoonglishSize.touchMin)
+            assertEquals("$tag na ponta da barra", x, bounds(tag).center.x, 1f)
+            assertEquals("$tag: área de toque a partir de 20 dp acima do trilho", track.top - above, bounds(tag).top, 1f)
+        }
+        // Recuo de 24 dp das bordas da tela (era 16 dp).
+        val page = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(with(composeRule.density) { MoonglishSpacing.lg.toPx() }, track.left - page.left, 1f)
+
+        // No leitor de tela, cada bolinha é um controle ajustável com rótulo e valor (P36g).
+        node(LessonTestTags.LOOP_START)
+            .assert(hasContentDescription(text(R.string.lesson_loop_start_a11y)))
+            .assert(hasStateDescription("0 segundo de 6"))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(0f, 0f..6f, 11)))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))
+        node(LessonTestTags.LOOP_END)
+            .assert(hasContentDescription(text(R.string.lesson_loop_end_a11y)))
+            .assert(hasStateDescription("6 segundos de 6"))
+
+        // Tocar na barra fora das bolinhas não faz nada: não pausa, não pula e não move bolinha (P36f).
+        val commands = screen.player.commands.size
+        node(LessonTestTags.TIMELINE).performTouchInput { click(center) }
+        composeRule.waitForIdle()
+        assertTrue(screen.state.playing)
+        assertNull(screen.state.loopRange)
+        assertEquals(commands, screen.player.commands.size)
+
+        // Cada passo anda 0,5 s, pausa e mostra o quadro, sem tocar sozinho.
+        screen.step(LessonTestTags.LOOP_START, forward = true)
+        assertEquals(LoopRange(500, 6_000), screen.state.loopRange)
+        assertFalse(screen.state.playing)
+        assertEquals(listOf("pause", "seek:500", "loop:500-6000"), screen.player.commands.takeLast(3))
+        node(LessonTestTags.LOOP_START).assert(hasStateDescription("0,5 segundo de 6"))
+        repeat(3) { screen.step(LessonTestTags.LOOP_START, forward = true) }
+        node(LessonTestTags.LOOP_START).assert(hasStateDescription("2 segundos de 6"))
+        screen.step(LessonTestTags.LOOP_END, forward = false)
+        screen.step(LessonTestTags.LOOP_END, forward = false)
+        node(LessonTestTags.LOOP_END).assert(hasStateDescription("5 segundos de 6"))
+        assertEquals(LoopRange(2_000, 5_000), screen.state.loopRange)
+        node(LessonTestTags.TIMELINE).assert(hasContentDescription(text(R.string.lesson_loop_range_a11y, "2", "5"), substring = true))
+        assertFalse(
+            "nenhum passo toca",
+            screen.player.commands
+                .drop(commands)
+                .contains("play"),
+        )
+
+        // O mínimo de 1 s vale também para os passos.
+        repeat(5) { screen.step(LessonTestTags.LOOP_END, forward = false) }
+        assertEquals(LoopRange(2_000, 3_000), screen.state.loopRange)
+
+        // Teclado físico: setas para a esquerda e para a direita com o foco na bolinha, no mesmo passo.
+        node(LessonTestTags.LOOP_START).performSemanticsAction(SemanticsActions.RequestFocus)
+        node(LessonTestTags.LOOP_START).performKeyInput { pressKey(Key.DirectionLeft) }
+        composeRule.waitForIdle()
+        assertEquals(LoopRange(1_500, 3_000), screen.state.loopRange)
+        node(LessonTestTags.LOOP_START).assert(hasStateDescription("1,5 segundo de 6"))
+
+        // Depois de ajustar, Tocar toca desde o início do pedaço; Repetir é "Repetir pedaço do início".
+        node(LessonTestTags.REPEAT).assert(hasContentDescription(text(R.string.lesson_loop_repeat_a11y)))
+        node(LessonTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertTrue(screen.state.playing)
+        assertEquals(listOf("seek:1500", "play"), screen.player.commands.takeLast(2))
+
+        // De volta às pontas pelos passos: vale o trecho inteiro.
+        repeat(3) { screen.step(LessonTestTags.LOOP_START, forward = false) }
+        repeat(6) { screen.step(LessonTestTags.LOOP_END, forward = true) }
+        assertNull(screen.state.loopRange)
+        assertEquals("loop:off", screen.player.commands.last())
+        node(LessonTestTags.REPEAT).assert(hasContentDescription(text(R.string.lesson_repeat_a11y)))
+        node(LessonTestTags.LOOP_END).assert(hasStateDescription("6 segundos de 6"))
+    }
+
+    @Test
+    fun timelineAnnouncesTheChosenRangeInOneDescription() {
+        val screen = LoopHarness()
+        screen.startPlaying()
+        screen.setContent()
+        val resources = ApplicationProvider.getApplicationContext<Context>().resources
+
+        // O Android leva ao sistema só o primeiro item da descrição: tem de ser um item só.
+        fun descriptions(): List<String> = node(LessonTestTags.TIMELINE).fetchSemanticsNode().config[SemanticsProperties.ContentDescription]
+
+        // Sem pedaço: só o tempo.
+        assertEquals(listOf(resources.getQuantityString(R.plurals.lesson_timeline_a11y, 6, 0, 6)), descriptions())
+
+        // Com pedaço de 2 a 6 s (trecho pausado em 2 s): o tempo seguido do pedaço, no mesmo item.
+        repeat(4) { screen.step(LessonTestTags.LOOP_START, forward = true) }
+        assertEquals(LoopRange(2_000, 6_000), screen.state.loopRange)
+        val time = resources.getQuantityString(R.plurals.lesson_timeline_a11y, 6, 2, 6)
+        val range = text(R.string.lesson_loop_range_a11y, "2", "6")
+        assertEquals(listOf(text(R.string.lesson_timeline_with_loop_a11y, time, range)), descriptions())
+
+        // De volta às pontas: só o tempo de novo.
+        repeat(4) { screen.step(LessonTestTags.LOOP_START, forward = false) }
+        assertNull(screen.state.loopRange)
+        assertEquals(listOf(resources.getQuantityString(R.plurals.lesson_timeline_a11y, 6, 0, 6)), descriptions())
+    }
+
+    @Test
+    fun loopHandleDragKeepsTheGestureAndTapsAboveItGoToTheStageSelector() {
+        val screen = LoopHarness()
+        screen.startPlaying()
+        screen.setContent()
+        val end = bounds(LessonTestTags.LOOP_END)
+        val track = bounds(LessonTestTags.TIMELINE)
+
+        // Arrastar a bolinha do fim até o meio da barra: o trecho pausa e o vídeo segue o dedo; ao
+        // soltar, o pedaço toca do início (P36b).
+        composeRule.onRoot().performTouchInput {
+            down(end.center)
+            moveTo(end.center + Offset(-track.width / 4, 0f))
+            moveTo(Offset(track.center.x, end.center.y))
+        }
+        composeRule.waitForIdle()
+        assertEquals(LoopHandle.END, screen.state.loopDragging)
+        assertFalse(screen.state.playing)
+        assertTrue(
+            screen.player.commands
+                .last()
+                .startsWith("scrub:"),
+        )
+        composeRule.onRoot().performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertNull(screen.state.loopDragging)
+        val chosen = requireNotNull(screen.state.loopRange)
+        assertEquals(0L, chosen.startMs)
+        assertEquals(3_000f, chosen.endMs.toFloat(), 50f)
+        assertTrue(screen.state.playing)
+        val released = screen.player.commands.takeLast(3)
+        assertEquals("seek:0", released[0])
+        assertEquals("loop:0-${chosen.endMs}", released[1])
+        assertEquals("play", released[2])
+
+        // Arrasto vertical que começa na bolinha é do feed: a bolinha não sai do lugar.
+        val handle = bounds(LessonTestTags.LOOP_END)
+        composeRule.onRoot().performTouchInput {
+            down(handle.center)
+            moveBy(Offset(0f, -handle.height))
+            up()
+        }
+        composeRule.waitForIdle()
+        assertNull(screen.state.loopDragging)
+        assertEquals(chosen, screen.state.loopRange)
+
+        // Toque nos 12 dp da área da bolinha que ficam sobre o seletor de etapa: fica com o seletor
+        // (P36-q6). Na etapa 2, o toque sobre "Sem legenda" volta para a etapa 1.
+        screen.controller.selectStage(SubtitleStage.ENGLISH)
+        composeRule.waitForIdle()
+        val start = bounds(LessonTestTags.LOOP_START)
+        val selector = bounds(LessonTestTags.stageSegment(SubtitleStage.NONE))
+        // Fora do canto arredondado do segmento, que não recebe toque.
+        val overlap = Offset(selector.left + selector.height / 2, start.top + (selector.bottom - start.top) / 2)
+        assertTrue("o ponto fica no seletor e na área da bolinha", selector.contains(overlap) && start.contains(overlap))
+        composeRule.onRoot().performTouchInput { click(overlap) }
+        composeRule.waitForIdle()
+        assertEquals(SubtitleStage.NONE, screen.state.stage)
+    }
+
+    /** A página da lição ligada a um controlador de verdade, com o player falso e relógio virtual. */
+    private inner class LoopHarness {
+        private val scope = loopScope
+        val player = FakeClipPlayer()
+        private val detail = lessonDetail(LESSON_ID)
+        val controller =
+            LessonStageController(
+                lessonId = detail.id,
+                clip = detail.clip,
+                player = player,
+                renewPlayback = FakeLessonsRepository()::renewPlayback,
+                events = RecordingAnalyticsEvents(),
+                scope = scope,
+                now = { TEST_NOW },
+                isOnline = { true },
+            )
+        val state: LessonStageState get() = controller.state.value
+
+        private val actions =
+            object : LessonActions {
+                override fun onTogglePlay() = controller.togglePlay()
+
+                override fun onRepeat() = controller.repeat()
+
+                override fun onSelectStage(stage: SubtitleStage) = controller.selectStage(stage)
+
+                override fun onLoopDragStart(handle: LoopHandle) = controller.startLoopDrag(handle)
+
+                override fun onLoopDrag(
+                    handle: LoopHandle,
+                    positionMs: Long,
+                ) = controller.dragLoopHandle(handle, positionMs)
+
+                override fun onLoopDragEnd(
+                    handle: LoopHandle,
+                    settleMillis: Long,
+                ): Boolean = controller.releaseLoopHandle(handle, settleMillis)
+
+                override fun onLoopStep(
+                    handle: LoopHandle,
+                    forward: Boolean,
+                ) = controller.stepLoopHandle(handle, forward)
+            }
+
+        fun startPlaying() {
+            controller.start(LessonArrival.OPEN, screenReaderOn = false)
+            controller.setAutoPlayAllowed(true)
+            scope.testScheduler.runCurrent()
+            player.emit(ClipPlayerEvent.Ready(detail.clip.id))
+            scope.testScheduler.advanceTimeBy(301)
+            scope.testScheduler.runCurrent()
+            assertTrue(state.playing)
+        }
+
+        fun setContent() {
+            composeRule.setContent {
+                val session by controller.state.collectAsStateWithLifecycle()
+                val position by controller.position.collectAsStateWithLifecycle()
+                MoonglishTheme(darkTheme = true) {
+                    LessonPage(
+                        lesson = TodayLesson(LESSON_ID, "Curta de exemplo", "A2", completed = false),
+                        onNext = {},
+                        onPrevious = null,
+                        detail = LessonDetailState.Loaded(detail),
+                        isActive = true,
+                        session = session,
+                        actions = actions,
+                        positionMs = { position },
+                    )
+                }
+            }
+            composeRule.waitForIdle()
+        }
+
+        /** Um ajuste do leitor de tela: o valor atual mais ou menos um passo, como o TalkBack pede. */
+        fun step(
+            tag: String,
+            forward: Boolean,
+        ) {
+            val range = node(tag).fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo]
+            val target = range.current + if (forward) STEP_SECONDS else -STEP_SECONDS
+            node(tag).performSemanticsAction(SemanticsActions.SetProgress) { it(target) }
+            scope.testScheduler.runCurrent()
+            composeRule.waitForIdle()
+        }
+    }
+
+    private fun node(tag: String): SemanticsNodeInteraction = composeRule.onNodeWithTag(tag)
+
+    private fun bounds(tag: String): Rect = node(tag).fetchSemanticsNode().boundsInRoot
+
+    private fun text(
+        id: Int,
+        vararg args: Any,
+    ): String = ApplicationProvider.getApplicationContext<Context>().getString(id, *args)
+
+    private fun hasStateDescription(value: String): SemanticsMatcher =
+        SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)
 
     // --- Apoio ---------------------------------------------------------------------------------
 
@@ -195,7 +519,11 @@ class LessonTimelineTest {
             stateMs = 0
         }
 
-        /** Fração preenchida da barra: pixels da linha do meio com a cor do começo da barra. */
+        /**
+         * Fração preenchida da barra: até o último pixel da linha do meio na cor do tempo já tocado
+         * (`primary`). Desde o P36 a bolinha de início fica sobre a ponta esquerda da barra, então a
+         * cor não pode mais ser lida no primeiro pixel nem os pixels contados a partir dele.
+         */
         fun measuredFraction(): Float {
             val pixels =
                 composeRule
@@ -203,11 +531,8 @@ class LessonTimelineTest {
                     .captureToImage()
                     .toPixelMap()
             val y = pixels.height / 2
-            val fill = pixels[1, y]
-            val empty = pixels[pixels.width - 2, y]
-            if (fill == empty) return if (continuous * 2 >= DURATION_MS) 1f else 0f
-            val filled = (0 until pixels.width).count { x -> pixels[x, y] == fill }
-            return filled.toFloat() / pixels.width
+            val lastFilled = (0 until pixels.width).lastOrNull { x -> pixels[x, y] == MoonglishDarkColorScheme.primary } ?: return 0f
+            return (lastFilled + 1).toFloat() / pixels.width
         }
 
         fun measuredMs(): Long = (measuredFraction() * DURATION_MS).toLong()
@@ -237,5 +562,8 @@ class LessonTimelineTest {
 
         /** Distância aceita entre a barra e a posição lida: menos de duas leituras e um quadro. */
         const val TOLERANCE_MS = 120L
+
+        /** Passo das bolinhas no leitor de tela (P36g). */
+        const val STEP_SECONDS = 0.5f
     }
 }
