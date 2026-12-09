@@ -78,16 +78,8 @@ class LessonStagePageTest {
                 calls += "stage:${stage.number}"
             }
 
-            override fun onSkipToExercise() {
-                calls += "skip"
-            }
-
-            override fun onCountdownGoNow() {
-                calls += "go"
-            }
-
-            override fun onCountdownTogglePause() {
-                calls += "pause-countdown"
+            override fun onFollow() {
+                calls += "follow"
             }
         }
 
@@ -147,8 +139,12 @@ class LessonStagePageTest {
             .assertIsDisplayed()
             .assert(hasText("cena 1, 0:42 · Curta fictício para testes, licença CC BY 4.0"))
             .assert(hasContentDescription("Origem: cena 1, 0:42. Crédito: Curta fictício para testes, licença CC BY 4.0."))
-        composeRule.onNodeWithTag(LessonTestTags.SKIP).assert(hasText(text(R.string.lesson_skip))).performClick()
-        assertEquals(listOf("skip"), calls)
+        composeRule
+            .onNodeWithTag(
+                LessonTestTags.FOLLOW,
+            ).assert(hasContentDescription(text(R.string.lesson_follow_exercise_a11y)))
+            .performClick()
+        assertEquals(listOf("follow"), calls)
     }
 
     @Test
@@ -206,22 +202,30 @@ class LessonStagePageTest {
     }
 
     @Test
-    fun countdownShowsWhatComesNextWithGoNowAndPause() {
+    fun countdownShowsWhatComesNextInTheStageLabelAndOnTheFollowCircle() {
         showPage(
             ready(
                 playing = false,
-                countdown = Countdown(CountdownTarget.ENGLISH_STAGE, totalMillis = 2_500, remainingMillis = 1_900),
+                countdown = Countdown(CountdownTarget.ENGLISH_STAGE, totalMillis = 5_000, remainingMillis = 1_900),
             ),
         )
 
+        // O rótulo da etapa mostra o destino; a troca não é lida por ele (o anúncio da contagem já diz).
         composeRule
-            .onNodeWithText(text(R.string.lesson_next_stage_2))
+            .onNodeWithTag(LessonTestTags.STAGE_LABEL)
             .assertIsDisplayed()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        composeRule.onNodeWithText(text(R.string.lesson_next_in, 2)).assertIsDisplayed()
-        composeRule.onNodeWithTag(LessonTestTags.COUNTDOWN_GO).assert(hasText(text(R.string.lesson_next_go))).performClick()
-        composeRule.onNodeWithTag(LessonTestTags.COUNTDOWN_PAUSE).assert(hasText(text(R.string.lesson_next_pause))).performClick()
-        assertEquals(listOf("go", "pause-countdown"), calls)
+            .assert(hasText(text(R.string.lesson_next_stage_2)))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
+        composeRule
+            .onNodeWithTag(LessonTestTags.FOLLOW)
+            .assert(hasContentDescription(text(R.string.lesson_follow_stage_2_a11y)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.lesson_follow_running_a11y)))
+            .performClick()
+        composeRule
+            .onNodeWithTag(LessonTestTags.PLAY)
+            .assert(hasContentDescription(text(R.string.lesson_pause_countdown_a11y)))
+            .performClick()
+        assertEquals(listOf("follow", "play"), calls)
     }
 
     @Test
@@ -230,7 +234,7 @@ class LessonStagePageTest {
 
         composeRule.onNodeWithTag(LessonTestTags.EXERCISE).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.exercise_placeholder_title)).assertIsDisplayed()
-        composeRule.onNodeWithTag(LessonTestTags.SKIP).assertDoesNotExist()
+        composeRule.onNodeWithTag(LessonTestTags.FOLLOW).assertDoesNotExist()
         composeRule.onNodeWithTag(TodayTestTags.LESSON_INFO).assertIsDisplayed()
         composeRule.onNodeWithTag(LessonTestTags.SOURCE).assertIsDisplayed()
         composeRule

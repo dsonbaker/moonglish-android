@@ -1,22 +1,33 @@
 package com.moonglish.app.feature.today
 
+import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.TextureView
+import android.view.View
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -35,10 +46,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,37 +76,50 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.TooltipState
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableFloatState
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.pointer.PointerEvent
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -100,6 +127,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -131,6 +159,7 @@ import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
 import com.moonglish.app.feature.lesson.pageClipStatus
 import com.moonglish.app.media.ClipFrame
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 
@@ -140,19 +169,22 @@ object LessonTestTags {
     const val STAGE_LABEL = "lesson_stage_label"
     const val PLAY = "lesson_play"
     const val REPEAT = "lesson_repeat"
+    const val REPEAT_HINT = "lesson_repeat_hint"
+    const val LOOP_STATUS = "lesson_loop_status"
     const val SLOW = "lesson_slow"
     const val CAPTION_TOGGLE = "lesson_caption_toggle"
     const val CAPTION = "lesson_caption"
     const val SOURCE = "lesson_source"
-    const val SKIP = "lesson_skip"
     const val STAGE_SELECTOR = "lesson_stage_selector"
     const val STAGE_MENU = "lesson_stage_menu"
     const val TIMELINE = "lesson_timeline"
     const val LOOP_START = "lesson_loop_start"
     const val LOOP_END = "lesson_loop_end"
-    const val COUNTDOWN = "lesson_countdown"
-    const val COUNTDOWN_GO = "lesson_countdown_go"
-    const val COUNTDOWN_PAUSE = "lesson_countdown_pause"
+    const val FOLLOW = "lesson_follow"
+    const val FOLLOW_RING = "lesson_follow_ring"
+    const val FOLLOW_SECONDS = "lesson_follow_seconds"
+    const val FOLLOW_WORD = "lesson_follow_word"
+    const val FOLLOW_STATUS = "lesson_follow_status"
     const val LOADING = "lesson_loading"
     const val ERROR = "lesson_error"
     const val RETRY = "lesson_retry"
@@ -160,7 +192,6 @@ object LessonTestTags {
     const val EXERCISE = "lesson_exercise"
     const val EXERCISE_HEADING = "lesson_exercise_heading"
     const val COLLAPSE_EXERCISE = "lesson_collapse_exercise"
-    const val BACK_TO_EXERCISE = "lesson_back_to_exercise"
     const val POSTER = "lesson_poster"
     const val POSTER_BACKDROP = "lesson_poster_backdrop"
     const val CLIP_FRAME = "lesson_clip_frame"
@@ -174,11 +205,11 @@ object LessonTestTags {
  * não aparece antes da resposta, para não entregar a lacuna.
  *
  * Só a página encaixada ([isActive]) toca: vídeo 9:16 em tela cheia, rótulo da etapa, coluna de
- * controles, legenda desenhada pelo app, "Pular para o exercício", seletor de etapa e barra de
- * tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no ticket 04, um
- * marcador). O exercício pode ser recolhido pela seta no topo do painel (P33b): a página volta ao
- * arranjo de assistir e "Voltar ao exercício" fica no lugar de "Pular" (P33d). Falha do trecho
- * mostra o erro sem nenhum controle de resposta (H9).
+ * controles com o círculo Seguir abaixo de Legenda (P39), legenda desenhada pelo app, seletor de
+ * etapa e barra de tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no
+ * ticket 04, um marcador). O exercício pode ser recolhido pela seta no topo do painel (P33b): a
+ * página volta ao arranjo de assistir, e o círculo Seguir leva de volta ao exercício (P33d, P40a).
+ * Falha do trecho mostra o erro sem nenhum controle de resposta (H9).
  *
  * [player] é o player da própria página: o da tela, ou o de uma vizinha já preparada e parada no
  * primeiro quadro, que aparece enquanto o aluno desliza e toca assim que ela encaixa (P30b).
@@ -190,7 +221,8 @@ object LessonTestTags {
  *
  * Leitor de tela: a obra e o nível são lidos juntos, com as ações "Próxima lição" e "Lição
  * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: obra e
- * crédito, rótulo da etapa, controles, seletor e "Pular".
+ * crédito, rótulo da etapa, controles (com o círculo Seguir depois de Legenda; com o exercício
+ * recolhido, lido como "Voltar ao exercício", P40c), seletor e barra de tempo.
  */
 @Composable
 fun LessonPage(
@@ -329,7 +361,7 @@ private fun WatchLayout(content: LessonPageContent) {
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (content.lesson.completed) DoneBadge()
-            if (session != null) StageLabel(session.stage)
+            if (session != null) StageLabel(session.stage, session.countdown?.target)
         }
         // Recuo de 16 dp dos lados em tudo, menos na barra de tempo (24 dp, P36a), que vem com o
         // seletor de etapa na largura toda e já traz os 24 dp de baixo até a barra de abas.
@@ -343,24 +375,19 @@ private fun WatchLayout(content: LessonPageContent) {
                     .then(if (session == null) Modifier.padding(bottom = MoonglishSpacing.lg) else Modifier),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Column(
+            // As linhas dos antigos "Pular para o exercício" (P39) e "Voltar ao exercício" (P40a) saíram:
+            // o círculo Seguir, na coluna de controles, faz o papel dos dois.
+            Row(
                 modifier = Modifier.padding(horizontal = MoonglishSpacing.md),
-                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                verticalAlignment = Alignment.Bottom,
+                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
             ) {
-                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                        if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs)
-                        LessonInfo(content)
-                        content.clip?.let { SourceLine(it) }
-                    }
-                    if (session != null) ControlRail(session, content.actions)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                    if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs)
+                    LessonInfo(content)
+                    content.clip?.let { SourceLine(it) }
                 }
-                if (session != null) {
-                    when {
-                        session.canSkip -> SkipButton(content.actions::onSkipToExercise)
-                        session.canReturnToExercise -> BackToExerciseButton(content.actions::onReturnToExercise)
-                    }
-                }
+                if (session != null) ControlRail(session, content.actions)
             }
             if (session != null) {
                 StageAndTimeline(session, content.actions, content.positionMs) {
@@ -370,21 +397,8 @@ private fun WatchLayout(content: LessonPageContent) {
                 }
             }
         }
-        session?.countdown?.let { countdown ->
-            // Abaixo do rótulo da etapa, para não cobrir a obra, a origem e o crédito.
-            CountdownNotice(
-                countdown = countdown,
-                actions = content.actions,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(
-                            start = MoonglishSpacing.lg,
-                            end = MoonglishSpacing.lg,
-                            top = MoonglishSize.touchMin + MoonglishSpacing.md,
-                        ),
-            )
+        if (session != null) {
+            FollowAnnouncer(session, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars))
         }
         StatusOverlay(content, Modifier.align(Alignment.Center))
     }
@@ -750,12 +764,26 @@ private fun Caption(
     )
 }
 
-/** "Etapa 1 de 3: ouça sem legenda", anunciado como status educado ao mudar (WCAG 4.1.3). */
+/**
+ * "Etapa 1 de 3: ouça sem legenda", anunciado como status educado ao mudar (WCAG 4.1.3). Durante a
+ * contagem do círculo Seguir, mostra o destino dela, "A seguir: legenda em inglês" ou "A seguir:
+ * exercício" (P39): é o que diz para onde o círculo leva a quem não usa leitor de tela. Essa troca não
+ * é lida pelo rótulo, porque o anúncio da contagem ([FollowAnnouncer]) já diz o mesmo, com o tempo.
+ */
 @Composable
-private fun StageLabel(stage: SubtitleStage) {
+private fun StageLabel(
+    stage: SubtitleStage,
+    countdownTarget: CountdownTarget?,
+) {
     val media = MoonglishTheme.extendedColors
+    val text =
+        when (countdownTarget) {
+            CountdownTarget.ENGLISH_STAGE -> R.string.lesson_next_stage_2
+            CountdownTarget.EXERCISE -> R.string.lesson_next_exercise
+            null -> stageHintRes(stage)
+        }
     Text(
-        text = stringResource(stageHintRes(stage)),
+        text = stringResource(text),
         style = MoonglishTypography.label,
         color = media.onMedia,
         modifier =
@@ -764,13 +792,16 @@ private fun StageLabel(stage: SubtitleStage) {
                 .background(media.mediaScrim)
                 .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs)
                 .semantics {
-                    liveRegion = LiveRegionMode.Polite
+                    if (countdownTarget == null) liveRegion = LiveRegionMode.Polite
                     traversalIndex = TRAVERSAL_STAGE_LABEL
                 }.testTag(LessonTestTags.STAGE_LABEL),
     )
 }
 
-/** Coluna de controles à direita: tocar e pausar, repetir, 0,75x e legenda (seção 6). */
+/**
+ * Coluna de controles à direita: tocar e pausar, repetir, 0,75x, legenda (seção 6) e, abaixo de
+ * Legenda, o círculo Seguir quando está na página (P39, posição B, P39-q1).
+ */
 @Composable
 private fun ControlRail(
     session: LessonStageState,
@@ -786,40 +817,280 @@ private fun ControlRail(
         RepeatButton(session, actions, showLabels)
         SlowButton(session, actions, showLabels)
         CaptionButton(session, actions, showLabels)
+        if (session.followCircleShown) FollowCircle(session, actions, showLabels)
     }
 }
 
+/**
+ * Tocar e pausar. Com o anel do círculo Seguir correndo, mostra "Pausar" (o toque para a contagem,
+ * P39b) e se chama "Pausar a contagem" no leitor de tela, com o texto visível igual (WCAG 2.5.3).
+ */
 @Composable
 private fun PlayButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
 ) {
+    val counting = session.countdown != null
+    val pauseShown = session.playing || counting
+    val description =
+        when {
+            counting -> R.string.lesson_pause_countdown_a11y
+            session.playing -> R.string.lesson_pause_a11y
+            else -> R.string.lesson_play_a11y
+        }
     RailButton(
-        iconRes = if (session.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
-        label = stringResource(if (session.playing) R.string.lesson_pause else R.string.lesson_play),
-        description = stringResource(if (session.playing) R.string.lesson_pause_a11y else R.string.lesson_play_a11y),
+        iconRes = if (pauseShown) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+        label = stringResource(if (pauseShown) R.string.lesson_pause else R.string.lesson_play),
+        description = stringResource(description),
         onClick = actions::onTogglePlay,
         testTag = LessonTestTags.PLAY,
         showLabel = showLabel,
     )
 }
 
-/** Volta ao início do trecho ou, com um pedaço escolhido, ao início do pedaço (P36e). */
+/**
+ * Repetir (estados.md seção 10, P36e e "Laço (P38)"). Todo toque volta ao início do trecho na hora
+ * (com um pedaço escolhido, ao início do pedaço), sem esperar a janela do toque duplo; um segundo
+ * toque dentro da janela do sistema só liga ou desliga o laço (P38a). Por isso nada de
+ * `combinedClickable(onDoubleClick)` nem `detectTapGestures(onDoubleTap)`, que seguram o toque
+ * simples: o botão age em todo toque e guarda a hora do último ([RepeatTaps]). A janela conta como
+ * no `GestureDetector` do Android: do primeiro dedo soltar até o segundo dedo encostar, e o laço
+ * muda já ao encostar, então segurar o segundo toque (ou a dica do toque longo aparecer) não o
+ * recusa. Duas ativações seguidas pelo teclado ou pelo acesso por botão contam de uma à outra.
+ *
+ * Laço ligado (P38b, P38-q2): o botão inteiro em `primary` com o ícone `repeat` em `on-primary`,
+ * como 0,75x e Legenda ligados; a troca esmaece em `motion.duration.short` (na hora com "Remover
+ * animações"). Vibração leve ao ligar e ao desligar e anúncio educado "Laço ligado"/"Laço
+ * desligado". No leitor de tela, a ação "Ligar laço"/"Desligar laço" e o estado "Laço ligado"
+ * (P38c). Tocar e segurar mostra a dica do toque duplo. Com um pedaço escolhido, nada disso: o
+ * segundo toque é ignorado, sem ação nem dica.
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun RepeatButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
 ) {
-    RailButton(
-        iconRes = R.drawable.ic_replay,
-        label = stringResource(R.string.lesson_repeat),
-        description = stringResource(if (session.loopRange != null) R.string.lesson_loop_repeat_a11y else R.string.lesson_repeat_a11y),
-        onClick = actions::onRepeat,
-        testTag = LessonTestTags.REPEAT,
-        showLabel = showLabel,
-    )
+    val media = MoonglishTheme.extendedColors
+    val colors = MaterialTheme.colorScheme
+    val view = LocalView.current
+    val doubleTapWindow = LocalViewConfiguration.current.doubleTapTimeoutMillis
+    val taps = remember { RepeatTaps() }
+    val loopAllowed = session.loopRange == null
+    val loopOn = session.loopOn
+    val label = stringResource(R.string.lesson_repeat)
+    val description = stringResource(if (loopAllowed) R.string.lesson_repeat_a11y else R.string.lesson_loop_repeat_a11y)
+    val onStatus = stringResource(R.string.lesson_loop_on_status)
+    val offStatus = stringResource(R.string.lesson_loop_off_status)
+    val loopActionLabel = stringResource(if (loopOn) R.string.lesson_loop_turn_off_a11y else R.string.lesson_loop_turn_on_a11y)
+    val hint = if (loopAllowed) stringResource(if (loopOn) R.string.lesson_repeat_hint_loop_on else R.string.lesson_repeat_hint) else null
+    var announcement by remember { mutableStateOf<LoopAnnouncement?>(null) }
+    val toggleLoop: () -> Unit = {
+        actions.onToggleLoop()?.let { on ->
+            view.performLoopHaptic(on)
+            announcement = LoopAnnouncement(if (on) onStatus else offStatus, (announcement?.serial ?: 0) + 1)
+        }
+    }
+    // O segundo toque não volta ao início de novo; com um pedaço escolhido, não faz nada (P38a).
+    val onPress by rememberUpdatedState { downAtMillis: Long ->
+        if (taps.onPress(downAtMillis, doubleTapWindow) && loopAllowed) toggleLoop()
+    }
+    val onClick: () -> Unit = {
+        when (taps.onClick(SystemClock.uptimeMillis(), doubleTapWindow)) {
+            RepeatTap.SINGLE -> actions.onRepeat()
+            RepeatTap.SECOND -> if (loopAllowed) toggleLoop()
+            RepeatTap.SECOND_PRESSED -> Unit
+        }
+    }
+    // Escolher um pedaço com o laço ligado desliga o laço (P38-q1): o anúncio vem daqui, sem vibração.
+    var loopWasOn by remember { mutableStateOf(loopOn) }
+    LaunchedEffect(loopOn) {
+        if (loopWasOn && !loopOn && !loopAllowed) {
+            announcement = LoopAnnouncement(offStatus, (announcement?.serial ?: 0) + 1)
+        }
+        loopWasOn = loopOn
+    }
+    // O anúncio sai do leitor de tela depois de lido, para não virar mais uma parada na navegação.
+    LaunchedEffect(announcement?.serial) {
+        if (announcement != null) {
+            delay(LOOP_ANNOUNCEMENT_MILLIS)
+            announcement = null
+        }
+    }
+    val reducedMotion = rememberReducedMotion()
+    val fade: FiniteAnimationSpec<Float> = if (reducedMotion) snap() else tween(MoonglishMotion.SHORT_MILLIS)
+    val colorFade: FiniteAnimationSpec<Color> = if (reducedMotion) snap() else tween(MoonglishMotion.SHORT_MILLIS)
+    val containerColor by animateColorAsState(if (loopOn) colors.primary else media.mediaScrim, colorFade, label = "repeatContainer")
+    val contentColor by animateColorAsState(if (loopOn) colors.onPrimary else media.onMedia, colorFade, label = "repeatContent")
+    val button: @Composable () -> Unit = {
+        FilledIconButton(
+            onClick = onClick,
+            modifier =
+                Modifier
+                    .size(MoonglishSize.touchMin)
+                    // Só observa o dedo (passos inicial e final, sem consumir): o clique e a dica seguem
+                    // iguais. Os tempos são os do evento, como no GestureDetector.
+                    .pointerInput(taps) {
+                        awaitEachGesture {
+                            onPress(awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial).uptimeMillis)
+                            // No passo final, o clique do botão já passou.
+                            var event: PointerEvent
+                            do {
+                                event = awaitPointerEvent(PointerEventPass.Final)
+                            } while (event.changes.any { it.pressed })
+                            taps.onRelease(event.changes.maxOf { it.uptimeMillis })
+                        }
+                    }.semantics {
+                        contentDescription = description
+                        if (loopOn) stateDescription = onStatus
+                        if (loopAllowed) {
+                            customActions =
+                                listOf(
+                                    CustomAccessibilityAction(loopActionLabel) {
+                                        toggleLoop()
+                                        true
+                                    },
+                                )
+                        }
+                    }.testTag(LessonTestTags.REPEAT),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = containerColor, contentColor = contentColor),
+        ) {
+            Crossfade(targetState = loopOn, animationSpec = fade, label = "repeatIcon") { on ->
+                Icon(painter = painterResource(if (on) R.drawable.ic_repeat else R.drawable.ic_replay), contentDescription = null)
+            }
+        }
+    }
+    Box {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            val tooltipLines = listOfNotNull(label.takeUnless { showLabel }, hint)
+            if (tooltipLines.isEmpty()) {
+                button()
+            } else {
+                // A dica não entra no que o leitor de tela lê (P38c): quem usa leitor liga o laço pela ação.
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+                    tooltip = {
+                        PlainTooltip(modifier = Modifier.testTag(LessonTestTags.REPEAT_HINT)) {
+                            Column { tooltipLines.forEach { Text(text = it, style = MoonglishTypography.label) } }
+                        }
+                    },
+                    state = rememberTooltipState(),
+                ) { button() }
+            }
+            if (showLabel) {
+                Text(
+                    text = label,
+                    style = MoonglishTypography.label,
+                    color = media.onMedia,
+                    // O botão já tem o rótulo para o leitor de tela.
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+        }
+        // Anúncio educado do laço (WCAG 4.1.3): uma faixa fina embaixo do botão (sobre o rótulo, que não
+        // é lido), fora da área dele, que só tem texto enquanto o anúncio vale. Não muda o tamanho da
+        // coluna de controles.
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(MoonglishSize.touchMin)
+                    .height(MoonglishSpacing.xs)
+                    .semantics {
+                        liveRegion = LiveRegionMode.Polite
+                        announcement?.let { contentDescription = it.text }
+                    }.testTag(LessonTestTags.LOOP_STATUS),
+        )
+    }
+}
+
+/** Um anúncio do laço; [serial] muda a cada anúncio, para o mesmo texto ser lido de novo. */
+private data class LoopAnnouncement(
+    val text: String,
+    val serial: Int,
+)
+
+/** O que um acionamento de Repetir faz (P38a). */
+internal enum class RepeatTap {
+    /** Toque simples: volta ao início. */
+    SINGLE,
+
+    /** Segundo acionamento pelo teclado ou acesso por botão: liga ou desliga o laço. */
+    SECOND,
+
+    /** Dedo do segundo toque soltando: o laço já mudou quando ele encostou, nada a fazer. */
+    SECOND_PRESSED,
+}
+
+/**
+ * Toques em Repetir (P38a): cada toque é simples, menos o que encosta até `windowMillis` depois do
+ * toque simples anterior soltar, que fecha um toque duplo (como o `GestureDetector`: do primeiro
+ * dedo soltar ao segundo encostar, com o `doubleTapTimeout`). Um toque que não vira clique (toque
+ * longo, dedo que sai do botão) não abre a janela. Sem dedo (teclado, acesso por botão), conta de um
+ * acionamento ao outro. Depois de um toque duplo a contagem recomeça: o terceiro toque é simples e um
+ * quarto dentro da janela é outro toque duplo. Todos os tempos são `uptimeMillis`, como os do evento.
+ */
+internal class RepeatTaps {
+    private var lastTapAt: Long? = null
+    private var pressed = false
+    private var secondTap = false
+    private var tapped = false
+
+    /** O dedo encostou. `true` quando fecha um toque duplo. */
+    fun onPress(
+        atMillis: Long,
+        windowMillis: Long,
+    ): Boolean {
+        val last = lastTapAt
+        pressed = true
+        tapped = false
+        secondTap = last != null && atMillis - last <= windowMillis
+        if (secondTap) lastTapAt = null
+        return secondTap
+    }
+
+    /** O botão foi acionado: o dedo soltou num toque, ou pelo teclado ou acesso por botão. */
+    fun onClick(
+        atMillis: Long,
+        windowMillis: Long,
+    ): RepeatTap {
+        if (pressed) {
+            tapped = !secondTap
+            return if (secondTap) RepeatTap.SECOND_PRESSED else RepeatTap.SINGLE
+        }
+        val last = lastTapAt
+        return if (last != null && atMillis - last <= windowMillis) {
+            lastTapAt = null
+            RepeatTap.SECOND
+        } else {
+            lastTapAt = atMillis
+            RepeatTap.SINGLE
+        }
+    }
+
+    /** O último dedo soltou ou o gesto foi cancelado, depois do clique do botão (se houve). */
+    fun onRelease(atMillis: Long) {
+        if (tapped) lastTapAt = atMillis
+        pressed = false
+        secondTap = false
+        tapped = false
+    }
+}
+
+/**
+ * Vibração leve ao ligar e ao desligar o laço (P38b, seção 6): `TOGGLE_ON` e `TOGGLE_OFF` a partir
+ * da API 34 e `CLOCK_TICK` abaixo. Segue a configuração de vibração ao tocar do sistema.
+ */
+private fun View.performLoopHaptic(on: Boolean) {
+    val feedback =
+        when {
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE -> HapticFeedbackConstants.CLOCK_TICK
+            on -> HapticFeedbackConstants.TOGGLE_ON
+            else -> HapticFeedbackConstants.TOGGLE_OFF
+        }
+    performHapticFeedback(feedback)
 }
 
 @Composable
@@ -924,48 +1195,273 @@ private fun RailButton(
     }
 }
 
+/**
+ * Círculo Seguir (P39, estados.md seção 10; posição B com a palavra, P39-q1 e P39-q2): disco de 48 dp
+ * em `media-scrim` com a seta `arrow_forward` em `on-media`, o quinto item da coluna, abaixo de
+ * Legenda, com a palavra embaixo como os rótulos da coluna. Parado (nas etapas 1 e 2 antes do
+ * primeiro exercício), leva ao exercício na etapa atual (P39a). Com o anel correndo ou pausado
+ * ([FollowRing]), leva ao destino da contagem: "Etapa 2" ou "Exercício" (P39b). Com o exercício
+ * recolhido, fica sempre à vista, em qualquer etapa, e leva ao mesmo exercício, no lugar do antigo
+ * botão "Voltar ao exercício" (P40a, P40b). Com "Remover animações", os segundos que faltam aparecem
+ * no lugar da seta, sem anel (P39d).
+ *
+ * Leitor de tela: o nome diz o destino ("Seguir para o exercício"; com o exercício recolhido, "Voltar
+ * ao exercício", P40c) e o estado, a contagem ("Contagem em andamento" ou "Contagem pausada"); o anel
+ * e o número não falam. O nome é também o texto da dica no toque longo e contém a palavra visível
+ * (WCAG 2.5.3). Com fonte grande, a palavra some como os rótulos da coluna; o disco e a seta não
+ * mudam de tamanho. Com o exercício recolhido, o círculo aparece quando o painel termina de descer
+ * e recebe o foco do leitor de tela, sem anúncio extra: o nome já diz que o exercício saiu da tela
+ * (seção 10, acessibilidade).
+ */
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SkipButton(onSkip: () -> Unit) {
-    FilledTonalButton(
-        onClick = onSkip,
-        modifier =
-            Modifier
-                .heightIn(min = MoonglishSize.touchMin)
-                .semantics { traversalIndex = TRAVERSAL_SKIP }
-                .testTag(LessonTestTags.SKIP),
-    ) {
-        Text(text = stringResource(R.string.lesson_skip), style = MoonglishTypography.label)
+private fun FollowCircle(
+    session: LessonStageState,
+    actions: LessonActions,
+    showLabel: Boolean,
+) {
+    val media = MoonglishTheme.extendedColors
+    val countdown = session.countdown
+    val toStage2 = session.followTarget == CountdownTarget.ENGLISH_STAGE
+    val returning = session.canReturnToExercise
+    val word = stringResource(if (toStage2) R.string.lesson_follow_stage_2 else R.string.lesson_follow_exercise)
+    val name =
+        stringResource(
+            when {
+                returning -> R.string.lesson_back_to_exercise
+                toStage2 -> R.string.lesson_follow_stage_2_a11y
+                else -> R.string.lesson_follow_exercise_a11y
+            },
+        )
+    val status =
+        countdown?.let {
+            stringResource(if (it.paused) R.string.lesson_follow_paused_a11y else R.string.lesson_follow_running_a11y)
+        }
+    val reducedMotion = rememberReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val focus = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    val baseTooltipState = rememberTooltipState()
+    val tooltipState = remember(baseTooltipState) { FocusQuietTooltipState(baseTooltipState) }
+    // Com o exercício recolhido, o círculo entra na página quando o painel termina de descer e pede o
+    // foco do leitor de tela nesse momento, como o antigo botão "Voltar ao exercício" (P40c). A dica
+    // do toque longo não aparece por causa desse foco: seria um anúncio a mais por cima do nome.
+    if (returning) {
+        LaunchedEffect(focus) {
+            tooltipState.quietNextFocus = true
+            focus.requestFocusAfterFrame()
+        }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        TooltipBox(
+            positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
+            tooltip = { PlainTooltip { Text(text = name, style = MoonglishTypography.label) } },
+            state = tooltipState,
+        ) {
+            FilledIconButton(
+                onClick = actions::onFollow,
+                interactionSource = interactionSource,
+                modifier =
+                    Modifier
+                        .size(MoonglishSize.touchMin)
+                        .then(
+                            if (returning) {
+                                Modifier
+                                    .onFocusChanged { if (!it.isFocused) tooltipState.quietNextFocus = false }
+                                    .focusRequester(focus)
+                                    // O botão só aceita foco fora do modo de toque; este alvo recebe o
+                                    // foco pedido acima no modo de toque (o do leitor de tela), sem uma
+                                    // parada a mais para o teclado.
+                                    .focusProperties { canFocus = inputModeManager.inputMode == InputMode.Touch }
+                                    .focusable(interactionSource = interactionSource)
+                            } else {
+                                Modifier
+                            },
+                        ).semantics {
+                            contentDescription = name
+                            if (status != null) stateDescription = status
+                        }.testTag(LessonTestTags.FOLLOW),
+                colors = IconButtonDefaults.filledIconButtonColors(containerColor = media.mediaScrim, contentColor = media.onMedia),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    if (!reducedMotion) FollowRing(countdown)
+                    if (reducedMotion && countdown != null) {
+                        FollowSeconds(countdown.remainingSeconds)
+                    } else {
+                        Icon(painter = painterResource(R.drawable.ic_arrow_forward), contentDescription = null)
+                    }
+                }
+            }
+        }
+        if (showLabel) {
+            // A outra palavra, invisível, guarda a largura da maior das duas: a coluna não muda de
+            // largura (nem os botões de lugar) quando "Exercício" vira "Etapa 2".
+            val otherWord = stringResource(if (toStage2) R.string.lesson_follow_exercise else R.string.lesson_follow_stage_2)
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = otherWord,
+                    style = MoonglishTypography.label,
+                    modifier = Modifier.alpha(0f).clearAndSetSemantics {},
+                )
+                Text(
+                    text = word,
+                    style = MoonglishTypography.label,
+                    color = media.onMedia,
+                    // O nome do círculo já contém a palavra para o leitor de tela.
+                    modifier =
+                        Modifier
+                            .semantics { hideFromAccessibility() }
+                            .testTag(LessonTestTags.FOLLOW_WORD),
+                )
+            }
+        }
     }
 }
 
 /**
- * "Voltar ao exercício" (P33d), no lugar e no estilo de "Pular para o exercício". Aparece quando o
- * painel termina de descer e recebe o foco do leitor de tela, sem anúncio extra: o rótulo já diz
- * que o exercício saiu da tela (seção 10, acessibilidade).
+ * A dica do círculo Seguir sem a abertura pelo foco que a página pede ao recolher o exercício (P40c).
+ * O `TooltipBox` do Material 3 mostra a dica sempre que o alvo ganha o foco (com
+ * [MutatePriority.PreventUserInput], a prioridade da navegação por teclado); com [quietNextFocus],
+ * a primeira dessas aberturas é ignorada. O toque longo ([MutatePriority.UserInput]) e a ação do
+ * leitor de tela continuam abrindo a dica.
  */
-@Composable
-private fun BackToExerciseButton(onReturn: () -> Unit) {
-    val focus = remember { FocusRequester() }
-    val interactionSource = remember { MutableInteractionSource() }
-    val inputModeManager = LocalInputModeManager.current
-    LaunchedEffect(focus) { focus.requestFocusAfterFrame() }
-    FilledTonalButton(
-        onClick = onReturn,
-        interactionSource = interactionSource,
-        modifier =
-            Modifier
-                .heightIn(min = MoonglishSize.touchMin)
-                .focusRequester(focus)
-                // O botão só aceita foco fora do modo de toque; este alvo recebe o foco pedido acima
-                // no modo de toque (o do leitor de tela), sem uma parada a mais para o teclado.
-                .focusProperties { canFocus = inputModeManager.inputMode == InputMode.Touch }
-                .focusable(interactionSource = interactionSource)
-                .semantics { traversalIndex = TRAVERSAL_SKIP }
-                .testTag(LessonTestTags.BACK_TO_EXERCISE),
-    ) {
-        Text(text = stringResource(R.string.lesson_back_to_exercise), style = MoonglishTypography.label)
+@kotlin.OptIn(ExperimentalMaterial3Api::class)
+private class FocusQuietTooltipState(
+    private val base: TooltipState,
+) : TooltipState by base {
+    var quietNextFocus = false
+
+    override suspend fun show(mutatePriority: MutatePriority) {
+        if (quietNextFocus && mutatePriority == MutatePriority.PreventUserInput) {
+            quietNextFocus = false
+            return
+        }
+        base.show(mutatePriority)
     }
 }
+
+/**
+ * Anel do círculo Seguir (P39b, seção 6): `CircularProgressIndicator` determinado em `primary`, sem
+ * trilho, com traço de 4 dp e pontas arredondadas, atrás da seta. A caixa tem 44 dp porque o M3
+ * desenha o traço por dentro dela: o centro do traço fica num círculo de 40 dp, a 4 dp da borda do
+ * disco, e sobram 2 dp de disco por fora, para o anel nunca encostar no vídeo (seção 16). Aparece com
+ * a contagem e some em 200 ms quando ela acaba ou o aluno a para. Decorativo para o leitor de tela.
+ */
+@Composable
+private fun FollowRing(countdown: Countdown?) {
+    val progress = rememberFollowProgress(countdown)
+    val color = MaterialTheme.colorScheme.primary
+    AnimatedVisibility(
+        visible = countdown != null,
+        enter = fadeIn(tween(MoonglishMotion.SHORT_MILLIS)),
+        exit = fadeOut(tween(MoonglishMotion.SHORT_MILLIS)),
+    ) {
+        CircularProgressIndicator(
+            progress = { progress.floatValue },
+            modifier =
+                Modifier
+                    .size(MoonglishSize.touchMin - MoonglishSpacing.xs)
+                    .testTag(LessonTestTags.FOLLOW_RING)
+                    .clearAndSetSemantics {},
+            color = color,
+            strokeWidth = MoonglishSpacing.xs,
+            trackColor = Color.Transparent,
+            strokeCap = StrokeCap.Round,
+        )
+    }
+}
+
+/**
+ * Quanto do anel encheu, a partir da hora de início no relógio de quadro, em ritmo constante (P39b):
+ * não anda por passos nem segue a escala de animação do sistema. Pausada, fica onde estava; ao
+ * retomar, parte do que a lição contou. Parada, guarda o valor para o anel sumir com ele.
+ */
+@Composable
+private fun rememberFollowProgress(countdown: Countdown?): MutableFloatState {
+    val progress = remember { mutableFloatStateOf(0f) }
+    val latest by rememberUpdatedState(countdown)
+    val running = countdown?.running == true
+    LaunchedEffect(countdown != null, running) {
+        val current = latest ?: return@LaunchedEffect
+        progress.floatValue = current.progress
+        if (!running) return@LaunchedEffect
+        val from = current.progress
+        val total = current.totalMillis.toFloat()
+        val startedAt = withFrameMillis { it }
+        while (progress.floatValue < 1f) {
+            val now = withFrameMillis { it }
+            progress.floatValue = (from + (now - startedAt) / total).coerceAtMost(1f)
+        }
+    }
+    return progress
+}
+
+/**
+ * Com "Remover animações" (P39d): os segundos que faltam ("5 s" até "1 s"; "10 s" com leitor de tela)
+ * no lugar da seta, mudando a cada segundo sem animar. Segue a fonte até o que cabe no disco.
+ */
+@Composable
+private fun FollowSeconds(seconds: Int) {
+    val style = MoonglishTypography.label
+    BasicText(
+        text = stringResource(R.string.lesson_follow_seconds, seconds),
+        style = style.copy(color = MoonglishTheme.extendedColors.onMedia, textAlign = TextAlign.Center),
+        maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = style.fontSize / 2, maxFontSize = style.fontSize),
+        modifier = Modifier.width(MoonglishSize.touchMin - MoonglishSpacing.sm).testTag(LessonTestTags.FOLLOW_SECONDS),
+    )
+}
+
+/**
+ * Anúncios da contagem do círculo Seguir como mensagem de status educada (WCAG 4.1.3, P39d): no
+ * começo, "A seguir: exercício em 10 segundos"; quando o aluno para, "Contagem parada". Fica na
+ * página assistindo, fora do círculo, e só tem texto enquanto o anúncio vale, como o do laço. O foco
+ * não vai para o círculo.
+ */
+@Composable
+private fun FollowAnnouncer(
+    session: LessonStageState,
+    modifier: Modifier = Modifier,
+) {
+    val countdown = session.countdown
+    val toStage2 = session.followTarget == CountdownTarget.ENGLISH_STAGE
+    val next = stringResource(if (toStage2) R.string.lesson_next_stage_2 else R.string.lesson_next_exercise)
+    val startText = countdown?.let { pluralStringResource(R.plurals.lesson_follow_countdown_a11y, it.totalSeconds, next, it.totalSeconds) }
+    val stoppedText = stringResource(R.string.lesson_follow_stopped_a11y)
+    var announcement by remember { mutableStateOf<FollowAnnouncement?>(null) }
+    LaunchedEffect(countdown != null) {
+        if (startText != null) announcement = FollowAnnouncement(startText, (announcement?.serial ?: 0) + 1)
+    }
+    var stopsSeen by remember { mutableIntStateOf(session.countdownStops) }
+    val stops = session.countdownStops
+    LaunchedEffect(stops) {
+        if (stops != stopsSeen) {
+            stopsSeen = stops
+            announcement = FollowAnnouncement(stoppedText, (announcement?.serial ?: 0) + 1)
+        }
+    }
+    LaunchedEffect(announcement?.serial) {
+        if (announcement != null) {
+            delay(FOLLOW_ANNOUNCEMENT_MILLIS)
+            announcement = null
+        }
+    }
+    Box(
+        modifier =
+            modifier
+                .size(MoonglishSpacing.xs)
+                .semantics {
+                    liveRegion = LiveRegionMode.Polite
+                    announcement?.let { contentDescription = it.text }
+                }.testTag(LessonTestTags.FOLLOW_STATUS),
+    )
+}
+
+/** Um anúncio do círculo Seguir; [serial] muda a cada anúncio, para o mesmo texto ser lido de novo. */
+private data class FollowAnnouncement(
+    val text: String,
+    val serial: Int,
+)
 
 /**
  * Trocar de etapa: seletor segmentado; em fonte grande e no exercício, o menu "Etapa: Sem legenda"
@@ -1097,81 +1593,6 @@ private fun StageMenu(
                             null
                         },
                     modifier = Modifier.heightIn(min = MoonglishSize.touchMin),
-                )
-            }
-        }
-    }
-}
-
-/**
- * Aviso "A seguir" com a contagem do protótipo (D1): barra, "em 2 s", "Seguir agora" e "Pausar".
- * Com "Remover animações", a contagem fica só em texto.
- */
-@Composable
-private fun CountdownNotice(
-    countdown: Countdown,
-    actions: LessonActions,
-    modifier: Modifier = Modifier,
-) {
-    val media = MoonglishTheme.extendedColors
-    val reducedMotion = rememberReducedMotion()
-    Column(
-        modifier =
-            modifier
-                .clip(MoonglishShapes.large)
-                .background(media.mediaScrim)
-                .padding(MoonglishSpacing.md)
-                .semantics { traversalIndex = TRAVERSAL_COUNTDOWN }
-                .testTag(LessonTestTags.COUNTDOWN),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-    ) {
-        Text(
-            text =
-                stringResource(
-                    if (countdown.target == CountdownTarget.ENGLISH_STAGE) R.string.lesson_next_stage_2 else R.string.lesson_next_exercise,
-                ),
-            style = MoonglishTypography.itemTitle,
-            color = media.onMedia,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-        )
-        if (!reducedMotion) {
-            Box(
-                Modifier
-                    .fillMaxWidth(COUNTDOWN_BAR_WIDTH_FRACTION)
-                    .height(MoonglishSpacing.xs)
-                    .clip(MoonglishRadius.full)
-                    .background(media.mediaScrim)
-                    .clearAndSetSemantics {},
-            ) {
-                Box(
-                    Modifier
-                        .fillMaxWidth(countdown.remainingFraction)
-                        .fillMaxHeight()
-                        .background(media.onMedia),
-                )
-            }
-        }
-        if (!countdown.paused) {
-            Text(
-                text = stringResource(R.string.lesson_next_in, countdown.remainingSeconds),
-                style = MoonglishTypography.supporting,
-                color = media.onMedia,
-            )
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-            Button(
-                onClick = actions::onCountdownGoNow,
-                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.COUNTDOWN_GO),
-            ) { Text(text = stringResource(R.string.lesson_next_go), style = MoonglishTypography.label) }
-            FilledTonalButton(
-                onClick = actions::onCountdownTogglePause,
-                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.COUNTDOWN_PAUSE),
-            ) {
-                Text(
-                    text = stringResource(if (countdown.paused) R.string.lesson_next_resume else R.string.lesson_next_pause),
-                    style = MoonglishTypography.label,
                 )
             }
         }
@@ -1516,6 +1937,12 @@ private fun stageShortRes(stage: SubtitleStage): Int =
         SubtitleStage.PORTUGUESE -> R.string.lesson_stage_3_short
     }
 
+/** Tempo que o anúncio do laço fica no leitor de tela antes de sair (P38b). */
+private const val LOOP_ANNOUNCEMENT_MILLIS = 3_000L
+
+/** Tempo que o anúncio da contagem do círculo Seguir fica no leitor de tela antes de sair (P39d). */
+private const val FOLLOW_ANNOUNCEMENT_MILLIS = 3_000L
+
 /** Fonte grande (seção 10): rótulos da coluna viram dica e o seletor vira menu. */
 private const val LARGE_FONT_SCALE = 1.5f
 
@@ -1527,17 +1954,16 @@ private const val TOP_FRACTION = 0.45f
 private const val TOP_FRACTION_LARGE_FONT = 0.4f
 
 /**
- * Ordem de leitura da seção 10: obra e crédito, etapa, controles, seletor, "Pular" (ou "Voltar ao
- * exercício"). No exercício, o painel inteiro logo depois da obra, com a seta no fim dele.
+ * Ordem de leitura da seção 10: obra e crédito, etapa, controles (o círculo Seguir logo depois de
+ * Legenda, P39; com o exercício recolhido, lido como "Voltar ao exercício", P40c), seletor, barra de
+ * tempo. No exercício, o painel inteiro logo depois da obra, com a seta no fim dele.
  */
 private const val TRAVERSAL_ERROR = -1f
 private const val TRAVERSAL_INFO = 0f
 private const val TRAVERSAL_EXERCISE_PANEL = 0.5f
 private const val TRAVERSAL_STAGE_LABEL = 1f
-private const val TRAVERSAL_COUNTDOWN = 1.5f
 private const val TRAVERSAL_CONTROLS = 2f
 private const val TRAVERSAL_SELECTOR = 3f
-private const val TRAVERSAL_SKIP = 4f
 
 /** Barra de tempo e, logo depois dela, as bolinhas do pedaço escolhido (LessonTimeline.kt). */
 internal const val TRAVERSAL_TIMELINE = 5f
@@ -1545,9 +1971,6 @@ private const val TRAVERSAL_VIDEO = 6f
 
 /** Dentro do painel: o conteúdo (índice 0) e depois a seta. */
 private const val TRAVERSAL_PANEL_COLLAPSE = 1f
-
-/** Barra de contagem com 70% da largura do aviso, como o protótipo. */
-private const val COUNTDOWN_BAR_WIDTH_FRACTION = 0.7f
 
 private const val LOCALE_ENGLISH = "en-US"
 private const val LOCALE_PORTUGUESE = "pt-BR"

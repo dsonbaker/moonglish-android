@@ -57,6 +57,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -81,6 +82,7 @@ import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonArrival
 import com.moonglish.app.feature.lesson.LessonFeedState
+import com.moonglish.app.feature.lesson.LessonTiming
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -135,6 +137,8 @@ fun TodayScreen(
 ) {
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
+    val actionTimeout = rememberFollowActionTimeout(screenReader)
+    LaunchedEffect(actionTimeout) { lessonActions.onActionTimeoutChanged(actionTimeout) }
     val stateTitleFocus = remember { FocusRequester() }
     if (state !is TodayUiState.Feed) {
         LaunchedEffect(focusRequests) { if (focusRequests > 0) stateTitleFocus.requestFocusAfterFrame() }
@@ -236,6 +240,11 @@ private fun TodayFeed(
     val settledPage = rememberFeedSettledPage(pagerState, fingerDown)
     val lessonIds = feed.lessons.map { it.id }
     val latestActions by rememberUpdatedState(lessonActions)
+    // Arrastar o feed pausa a contagem do círculo Seguir; se a mesma lição volta ao lugar, ela retoma
+    // de onde parou (seção 5, P39). O trecho continua tocando (P29a).
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pagerState.isScrollInProgress }.collect { latestActions.onFeedDragChanged(it) }
+    }
     LaunchedEffect(pagerState, lessonIds) {
         var previous = -1
         snapshotFlow { settledPage.intValue }.collect { page ->
@@ -590,6 +599,22 @@ private fun rememberScreenReaderEnabled(): Boolean {
         onDispose { manager?.removeTouchExplorationStateChangeListener(listener) }
     }
     return enabled
+}
+
+/**
+ * "Tempo para agir" das configurações de acessibilidade para a contagem de 5 s do círculo Seguir
+ * (P39d, estados.md seção 10): `calculateRecommendedTimeoutMillis` com ícones e controles. Abaixo da
+ * API 29 não há esse ajuste, e o Compose devolve "sem limite" com o TalkBack e controles na tela; aí
+ * vale a regra dos 10 s com leitor de tela, que a lição já aplica.
+ */
+@Composable
+private fun rememberFollowActionTimeout(screenReader: Boolean): Long {
+    val manager = LocalAccessibilityManager.current
+    return remember(manager, screenReader) {
+        val base = LessonTiming.FOLLOW_COUNTDOWN_MILLIS
+        val recommended = manager?.calculateRecommendedTimeoutMillis(base, containsIcons = true, containsControls = true) ?: base
+        if (recommended >= Int.MAX_VALUE) base else recommended
+    }
 }
 
 /**

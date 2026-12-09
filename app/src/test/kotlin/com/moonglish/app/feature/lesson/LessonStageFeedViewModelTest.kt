@@ -107,7 +107,7 @@ class LessonStageFeedViewModelTest {
         runLessonTest { vm ->
             vm.setPlaybackAllowed(true)
             settleAndPlay(vm, 0)
-            vm.onSkipToExercise()
+            vm.onFollow()
             runCurrent()
             assertTrue(requireNotNull(vm.state.value.active).inExercise)
 
@@ -214,7 +214,7 @@ class LessonStageFeedViewModelTest {
             vm.setPlaybackAllowed(true)
             settleAndPlay(vm, 0)
             vm.onSelectStage(SubtitleStage.ENGLISH)
-            vm.onSkipToExercise()
+            vm.onFollow()
             vm.onPageSettled(1, ids, LessonArrival.BUTTON)
             runCurrent()
 

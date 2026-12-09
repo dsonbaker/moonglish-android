@@ -1,0 +1,85 @@
+# Ticket 04, subtarefa ad: laço no Repetir (P38). Regras no hub: ticket
+# docs/specs/licao/tickets/04-trecho-etapas-controles.md, seção "Barra, laço e seguir (P37 a P39)";
+# docs/design/licao/estados.md, seção 10, "Laço (P38)" e "Círculo Seguir (P39)", item P39c.
+#
+# Caminho feliz, uma volta: o toque duplo em Repetir liga o laço e mostra "Laço ligado"
+# (lesson_loop_status); no fim do trecho ele volta ao início ainda na etapa 1, sem a contagem do
+# círculo Seguir. O resto das regras do laço (toque simples, troca de etapa desligando o laço,
+# várias voltas) fica nos testes de unidade LessonLoopTest e LessonStageControllerTest.
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
+# HLS que toca de verdade (127.0.0.1:4011). A duração do trecho é lida da descrição da barra
+# ("Tempo do trecho: 2 de 8 segundos") com copyTextFrom, e a volta se mede pelo tempo tocado.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
+# lesson_repeat, lesson_loop_status, lesson_timeline, lesson_follow_ring e lesson_follow_seconds.
+# Textos só onde o texto é o que se confere, iguais a strings.xml: o rótulo da etapa
+# (lesson_stage_hint_1; durante a contagem vira "A seguir: ...") e o anúncio do laço
+# (lesson_loop_on_status).
+#
+# Como a volta se confere: a barra diz o segundo tocado. Metade de lá é N >= D/2; metade de cá,
+# N < D/2. Depois do toque duplo o fluxo espera a metade de lá e depois a de cá: só a volta ao
+# início traz o tempo de lá para cá sem toque. Sem o laço, o fim da etapa 1 traria a contagem
+# ("A seguir: legenda em inglês" no rótulo, com o anel ou o número) e depois a etapa 2 do início:
+# a conferência da etapa 1, sem contagem, falharia. O anúncio "Laço ligado" fica na tela só 3 s
+# depois do toque duplo (LessonPage.kt), por isso é conferido logo depois dele. O fluxo não repete
+# o toque duplo até dar certo: isso esconderia um toque duplo recusado.
+#
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil, com tetos. 30 s: abrir o
+# app limpo e carregar a lição do mock (poucos segundos no Genymotion; folga para o emulador
+# carregado). 60 s: a volta, que leva no máximo um trecho (8 s no contrato) desde o toque duplo; a
+# folga cobre um trecho mais longo e o carregamento do HLS.
+appId: com.moonglish.app
+name: 04 Laço
+tags:
+  - ticket-04
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+
+# Duração do trecho, lida da barra, e as duas metades em segundos tocados.
+- copyTextFrom:
+    id: lesson_timeline
+- evalScript: ${output.durationS = Number(maestro.copiedText.match(/de (\d+) segundos/)[1])}
+- assertTrue: ${output.durationS >= 4}
+- evalScript: ${output.half = Math.floor(output.durationS / 2)}
+- evalScript: "${output.firstHalf = 'Tempo do trecho: (' + Array.from({length: output.half}, (_, i) => i).join('|') + ') de ' + output.durationS + ' segundos.*'}"
+- evalScript: "${output.secondHalf = 'Tempo do trecho: (' + Array.from({length: output.durationS - output.half + 1}, (_, i) => i + output.half).join('|') + ') de ' + output.durationS + ' segundos.*'}"
+
+# Toque duplo em Repetir liga o laço (P38).
+- doubleTapOn:
+    id: lesson_repeat
+- assertVisible:
+    id: lesson_loop_status
+    text: "Laço ligado"
+- takeScreenshot: 04-laco--01-laco-ligado
+
+# Uma volta: o trecho chega à metade de lá e volta ao início, ainda na etapa 1, sem contagem.
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.secondHalf}
+    timeout: 60000
+- extendedWaitUntil:
+    visible:
+      id: lesson_timeline
+      text: ${output.firstHalf}
+    timeout: 60000
+- assertVisible:
+    id: lesson_stage_label
+    text: "Etapa 1 de 3: ouça sem legenda"
+- assertNotVisible:
+    id: "lesson_follow_ring|lesson_follow_seconds"
+- takeScreenshot: 04-laco--02-volta-na-etapa-1

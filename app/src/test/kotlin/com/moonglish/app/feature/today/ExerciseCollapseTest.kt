@@ -10,22 +10,28 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,7 +77,9 @@ import kotlin.math.abs
  * Legenda e recolher no exercício (P33 do ticket 04, estados.md 2.3 seção 10): a legenda é uma
  * camada sobre a parte de baixo do vídeo e não move nada (C1); a seta no topo do painel recolhe o
  * exercício para o arranjo de assistir, com o trecho pausado no mesmo ponto (C2); e, recolhido,
- * "Voltar ao exercício" e o fim do trecho reabrem o mesmo exercício sem avançar de etapa (C3).
+ * o círculo Seguir e o fim do trecho reabrem o mesmo exercício sem avançar de etapa (C3). Desde o
+ * P40 (estados.md 2.9), o círculo Seguir fica sempre à vista no recolhido, no lugar do antigo botão
+ * "Voltar ao exercício", com esse nome no leitor de tela e o foco ao recolher.
  *
  * C2 e C3 usam a página de verdade ligada a um [LessonStageController] de verdade, com o player
  * falso e um relógio virtual para a contagem; o relógio do Compose anda à parte, para ver a
@@ -190,8 +198,8 @@ class ExerciseCollapseTest {
         screen.startPlaying()
         screen.setContent()
 
-        // Etapa 1: "Pular para o exercício" e, no exercício, tocar na parte de cima.
-        node(LessonTestTags.SKIP).performClick()
+        // Etapa 1: o círculo Seguir parado (P39a) e, no exercício, tocar na parte de cima.
+        node(LessonTestTags.FOLLOW).performClick()
         composeRule.waitForIdle()
         node(LessonTestTags.EXERCISE).assertIsDisplayed()
         node(LessonTestTags.PLAY).performClick()
@@ -228,7 +236,7 @@ class ExerciseCollapseTest {
 
         // De novo com "Remover animações": o painel esmaece em vez de descer.
         setAnimationScale(0f)
-        node(LessonTestTags.BACK_TO_EXERCISE).performClick()
+        node(LessonTestTags.FOLLOW).performClick()
         composeRule.waitForIdle()
         val reopened = bounds(LessonTestTags.EXERCISE)
         assertEquals(panel, reopened)
@@ -253,14 +261,14 @@ class ExerciseCollapseTest {
         val screen = Harness()
         screen.startPlaying()
         screen.setContent()
-        node(LessonTestTags.SKIP).performClick()
+        node(LessonTestTags.FOLLOW).performClick()
         composeRule.waitForIdle()
         val stageEventsAfterSkip = screen.events.names.count { it == LessonEvents.SUBTITLE_STAGE_CHANGED }
 
-        // Etapa 1, recolhido: "Voltar ao exercício" no lugar de "Pular" reabre o mesmo exercício.
+        // Etapa 1, recolhido: o círculo Seguir, sempre à vista, reabre o mesmo exercício (P40a).
         screen.collapse()
-        node(LessonTestTags.SKIP).assertDoesNotExist()
-        node(LessonTestTags.BACK_TO_EXERCISE).assert(hasText(text(R.string.lesson_back_to_exercise))).performClick()
+        assertNoBackButton()
+        node(LessonTestTags.FOLLOW).assert(hasContentDescription(text(R.string.lesson_back_to_exercise))).performClick()
         composeRule.waitForIdle()
         node(LessonTestTags.EXERCISE).assertIsDisplayed()
         node(LessonTestTags.EXERCISE_HEADING).assertIsFocused()
@@ -268,24 +276,30 @@ class ExerciseCollapseTest {
         assertEquals(SubtitleStage.NONE, screen.state.stage)
         assertEquals(SubtitleStage.NONE, screen.state.attempt.answeredAfterStage)
 
-        // Recolhido, o trecho toca até o fim: aviso de 1,5 s "A seguir: exercício", com "Seguir
-        // agora" e "Pausar", e o mesmo exercício reabre, sem a etapa 2 começar.
+        // Recolhido, o trecho toca até o fim: o anel do círculo Seguir corre 5 s, com "A seguir:
+        // exercício" no rótulo da etapa (P39b, P40b). Pausar para a contagem e o círculo fica, parado;
+        // tocar de novo toca o trecho do início e, no fim, o anel corre outra vez e o mesmo exercício
+        // reabre, sem a etapa 2 começar.
         screen.collapse()
         node(LessonTestTags.PLAY).performClick()
         screen.endClip()
-        val commandsAtEnd = screen.player.commands.size
         assertEquals(CountdownTarget.EXERCISE, screen.state.countdown?.target)
-        assertEquals(1_500L, screen.state.countdown?.totalMillis)
-        composeRule
-            .onNode(
-                hasText(text(R.string.lesson_next_exercise)) and hasAnyAncestor(hasTestTag(LessonTestTags.COUNTDOWN)),
-            ).assertIsDisplayed()
-        node(LessonTestTags.COUNTDOWN_GO).assertIsDisplayed()
-        node(LessonTestTags.COUNTDOWN_PAUSE).performClick()
-        screen.advance(5_000)
-        assertFalse("pausado no aviso, nada abre", screen.state.inExercise)
-        node(LessonTestTags.COUNTDOWN_PAUSE).performClick()
-        screen.advance(1_501)
+        assertEquals(5_000L, screen.state.countdown?.totalMillis)
+        node(LessonTestTags.STAGE_LABEL).assert(hasText(text(R.string.lesson_next_exercise)))
+        node(LessonTestTags.FOLLOW).assertIsDisplayed()
+        assertNoBackButton()
+        node(LessonTestTags.PLAY).performClick()
+        screen.advance(10_000)
+        assertFalse("contagem parada, nada abre", screen.state.inExercise)
+        assertNull(screen.state.countdown)
+        node(LessonTestTags.FOLLOW).assertIsDisplayed().assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+        assertNoBackButton()
+        node(LessonTestTags.PLAY).performClick()
+        screen.endClip()
+        val commandsAtEnd = screen.player.commands.size
+        screen.advance(4_900)
+        assertFalse(screen.state.inExercise)
+        screen.advance(101)
         composeRule.waitForIdle()
         assertTrue(screen.state.inExercise)
         assertEquals(SubtitleStage.NONE, screen.state.stage)
@@ -302,13 +316,13 @@ class ExerciseCollapseTest {
         node(LessonTestTags.EXERCISE).assertIsDisplayed()
         node(LessonTestTags.EXERCISE_HEADING).assertIsFocused()
 
-        // Etapa 2, recolhido: o fim do trecho reabre o exercício ("Seguir agora") e a etapa fica.
+        // Etapa 2, recolhido: tocar no círculo durante a contagem reabre o exercício na hora e a etapa fica.
         screen.collapse()
         node(LessonTestTags.stageSegment(SubtitleStage.ENGLISH)).performClick()
         composeRule.waitForIdle()
-        node(LessonTestTags.BACK_TO_EXERCISE).assertIsDisplayed()
+        node(LessonTestTags.FOLLOW).assertIsDisplayed()
         screen.endClip()
-        node(LessonTestTags.COUNTDOWN_GO).performClick()
+        node(LessonTestTags.FOLLOW).performClick()
         composeRule.waitForIdle()
         assertTrue(screen.state.inExercise)
         assertEquals(SubtitleStage.ENGLISH, screen.state.stage)
@@ -316,7 +330,7 @@ class ExerciseCollapseTest {
         assertTrue("nada avança depois", screen.state.inExercise)
         assertEquals(SubtitleStage.ENGLISH, screen.state.stage)
 
-        // Voltar não conta como avanço nem como nova etapa: só o "Pular" e a troca para a etapa 2.
+        // Voltar não conta como avanço nem como nova etapa: só o círculo parado e a troca para a etapa 2.
         assertEquals(stageEventsAfterSkip + 1, screen.events.names.count { it == LessonEvents.SUBTITLE_STAGE_CHANGED })
         assertEquals(SubtitleStage.NONE, screen.state.attempt.answeredAfterStage)
 
@@ -337,15 +351,15 @@ class ExerciseCollapseTest {
         assertEquals(CountdownTarget.EXERCISE, stage3.countdownAfterClipEnds())
         assertNull(stage3.copy(exerciseCollapsed = false).countdownAfterClipEnds())
         assertNull(stage3.copy(exerciseCollapsed = false, inExercise = true).countdownAfterClipEnds())
-        // A página na etapa 3 recolhida também mostra "Voltar ao exercício", no lugar de "Pular".
+        // A página na etapa 3 recolhida também mostra o círculo Seguir, levando de volta ao exercício.
         screen.override = stage3
         composeRule.waitForIdle()
-        node(LessonTestTags.BACK_TO_EXERCISE).assertIsDisplayed()
-        node(LessonTestTags.SKIP).assertDoesNotExist()
+        node(LessonTestTags.FOLLOW).assertIsDisplayed().assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+        assertNoBackButton()
         screen.override = null
         composeRule.waitForIdle()
 
-        // Sair da lição com o exercício recolhido (e o aviso correndo): passo "exercício".
+        // Sair da lição com o exercício recolhido (e o anel correndo): passo "exercício".
         screen.collapse()
         node(LessonTestTags.PLAY).performClick()
         screen.endClip()
@@ -354,6 +368,144 @@ class ExerciseCollapseTest {
         val exited = screen.events.last(LessonEvents.LESSON_EXITED)
         assertEquals("exercise", exited[LessonEvents.PROP_STEP])
         assertEquals(SubtitleStage.ENGLISH.number, exited[LessonEvents.PROP_STAGE])
+    }
+
+    // --- P40 (subtarefa af) ----------------------------------------------------------------------
+
+    @Test
+    fun collapsedExerciseShowsTheFollowCircleInEveryStageWithoutTheBackButton() {
+        val screen = Harness()
+        screen.startPlaying()
+        screen.setContent()
+        node(LessonTestTags.FOLLOW).performClick()
+        composeRule.waitForIdle()
+        assertTrue(screen.state.inExercise)
+        val eventsAfterFirstOpen = screen.events.names.size
+
+        // Etapa 1, recolhido: o círculo fica à vista abaixo de Legenda, na mesma coluna, com a palavra
+        // "Exercício", e o botão "Voltar ao exercício" e a linha dele não existem mais (P40a).
+        screen.collapse()
+        screen.assertCollapsedWithTheFollowCircle()
+        // Ele fica à vista com o trecho tocando ou pausado, fora da contagem, sem anel.
+        node(LessonTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertTrue(screen.state.playing)
+        screen.assertCollapsedWithTheFollowCircle()
+        node(LessonTestTags.PLAY).performClick()
+        composeRule.waitForIdle()
+        assertFalse(screen.state.playing)
+        screen.assertCollapsedWithTheFollowCircle()
+
+        // Tocar no círculo abre o mesmo exercício, com o trecho pausado, a etapa da primeira abertura
+        // e sem Tentativa nem evento novos (P33d, P40a).
+        node(LessonTestTags.FOLLOW).performClick()
+        composeRule.waitForIdle()
+        node(LessonTestTags.EXERCISE).assertIsDisplayed()
+        node(LessonTestTags.EXERCISE_HEADING).assertIsFocused()
+        assertTrue(screen.state.inExercise)
+        assertTrue(screen.state.exerciseReopened)
+        assertFalse(screen.state.playing)
+        assertEquals(SubtitleStage.NONE, screen.state.stage)
+        assertEquals(SubtitleStage.NONE, screen.state.attempt.answeredAfterStage)
+        assertEquals("nenhum evento ao voltar", eventsAfterFirstOpen, screen.events.names.size)
+        node(LessonTestTags.FOLLOW).assertDoesNotExist()
+
+        // Etapa 2, depois do primeiro exercício: o mesmo círculo, levando ao mesmo exercício.
+        screen.collapse()
+        node(LessonTestTags.stageSegment(SubtitleStage.ENGLISH)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(SubtitleStage.ENGLISH, screen.state.stage)
+        screen.assertCollapsedWithTheFollowCircle()
+        val stageEventsBefore = screen.events.names.count { it == LessonEvents.SUBTITLE_STAGE_CHANGED }
+        node(LessonTestTags.FOLLOW).performClick()
+        composeRule.waitForIdle()
+        assertTrue(screen.state.inExercise)
+        assertEquals(SubtitleStage.ENGLISH, screen.state.stage)
+        assertEquals(SubtitleStage.NONE, screen.state.attempt.answeredAfterStage)
+        assertEquals(stageEventsBefore, screen.events.names.count { it == LessonEvents.SUBTITLE_STAGE_CHANGED })
+
+        // Etapa 3 (depois da resposta, ticket 05), recolhido: o círculo também fica à vista.
+        screen.override =
+            LessonStageState(
+                lessonId = DETAIL.id,
+                durationMs = 6_000,
+                clipStatus = ClipStatus.Ready,
+                stage = SubtitleStage.PORTUGUESE,
+                stage3Available = true,
+                captionOn = true,
+                started = true,
+                exerciseCollapsed = true,
+                attempt = AttemptHelps(answeredAfterStage = SubtitleStage.ENGLISH),
+            )
+        composeRule.waitForIdle()
+        screen.assertCollapsedWithTheFollowCircle()
+        screen.override = null
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun collapsingMovesFocusToTheFollowCircleNamedBackToExercise() {
+        setAnimationScale(1f)
+        val screen = Harness()
+        screen.startPlaying()
+        screen.setContent()
+
+        // Fora do recolhido, o círculo continua "Seguir para o exercício".
+        node(LessonTestTags.FOLLOW).assert(hasContentDescription(text(R.string.lesson_follow_exercise_a11y)))
+        node(LessonTestTags.FOLLOW).performClick()
+        composeRule.waitForIdle()
+
+        // Recolher: durante a transição o painel ainda está na tela e o círculo não; quando ela
+        // termina, o círculo aparece com o foco do leitor de tela, chamado "Voltar ao exercício" (P40c).
+        composeRule.mainClock.autoAdvance = false
+        node(LessonTestTags.COLLAPSE_EXERCISE).performClick()
+        composeRule.mainClock.advanceTimeBy(HALF_SLIDE_MS)
+        assertTrue("o painel ainda descendo", has(LessonTestTags.EXERCISE))
+        assertFalse("o círculo só entra no fim da transição", has(LessonTestTags.FOLLOW))
+        composeRule.mainClock.advanceTimeBy(MoonglishMotion.MEDIUM_MILLIS.toLong())
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        node(LessonTestTags.FOLLOW)
+            .assertIsDisplayed()
+            .assertIsFocused()
+            .assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+        node(LessonTestTags.FOLLOW_WORD).assert(hasText(text(R.string.lesson_follow_exercise)))
+        assertNoBackButton()
+
+        // A dica do toque longo diz o mesmo nome e não abre o exercício.
+        composeRule.mainClock.autoAdvance = false
+        node(LessonTestTags.FOLLOW).performTouchInput { longClick() }
+        composeRule.mainClock.advanceTimeBy(TOOLTIP_FADE_IN_MILLIS)
+        composeRule.onNode(hasText(text(R.string.lesson_back_to_exercise)), useUnmergedTree = true).assertIsDisplayed()
+        composeRule.mainClock.advanceTimeBy(TOOLTIP_GONE_MILLIS)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertFalse("tocar e segurar não abre o exercício", screen.state.inExercise)
+        composeRule.onAllNodes(hasText(text(R.string.lesson_back_to_exercise)), useUnmergedTree = true).assertCountEquals(0)
+
+        // Com o anel correndo no recolhido, o nome continua "Voltar ao exercício", com o estado da contagem.
+        node(LessonTestTags.PLAY).performClick()
+        screen.endClip()
+        assertEquals(CountdownTarget.EXERCISE, screen.state.countdown?.target)
+        node(LessonTestTags.FOLLOW)
+            .assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, text(R.string.lesson_follow_running_a11y)))
+
+        // Ordem de leitura sem o botão: Tocar e pausar, Repetir, 0,75x, Legenda, Seguir e o seletor de
+        // etapa, nessa ordem (seção 10, acessibilidade).
+        val expected =
+            listOf(
+                LessonTestTags.PLAY,
+                LessonTestTags.REPEAT,
+                LessonTestTags.SLOW,
+                LessonTestTags.CAPTION_TOGGLE,
+                LessonTestTags.FOLLOW,
+                LessonTestTags.STAGE_SELECTOR,
+            )
+        val order = traversalOrder()
+        assertEquals(expected, order.filter { it in expected })
+        assertNoBackButton()
     }
 
     // --- Apoio ---------------------------------------------------------------------------------
@@ -386,15 +538,9 @@ class ExerciseCollapseTest {
 
                 override fun onSelectStage(stage: SubtitleStage) = controller.selectStage(stage)
 
-                override fun onSkipToExercise() = controller.skipToExercise()
+                override fun onFollow() = controller.follow()
 
                 override fun onCollapseExercise() = controller.collapseExercise()
-
-                override fun onReturnToExercise() = controller.returnToExercise()
-
-                override fun onCountdownGoNow() = controller.countdownGoNow()
-
-                override fun onCountdownTogglePause() = controller.countdownTogglePause()
             }
 
         /** Página encaixada, trecho pronto e S-40 resolvida: a etapa 1 toca sozinha em 300 ms. */
@@ -451,8 +597,31 @@ class ExerciseCollapseTest {
         }
 
         /**
-         * Arranjo de assistir com o vídeo em tela cheia, "Voltar ao exercício" com o foco e o trecho
-         * pausado no ponto [positionMs] da etapa [stage]: desde [commandsBefore], só a pausa.
+         * Recolhido e fora da contagem (P40a): o círculo Seguir parado, sem anel, abaixo de Legenda e na
+         * mesma coluna, com "Exercício" e o nome "Voltar ao exercício"; sem o botão antigo.
+         */
+        fun assertCollapsedWithTheFollowCircle() {
+            node(LessonTestTags.EXERCISE).assertDoesNotExist()
+            val caption = bounds(LessonTestTags.CAPTION_TOGGLE)
+            val follow = bounds(LessonTestTags.FOLLOW)
+            assertTrue("abaixo de Legenda", follow.top > caption.bottom)
+            assertEquals("na mesma coluna", caption.center.x, follow.center.x, 1f)
+            node(LessonTestTags.FOLLOW)
+                .assertIsDisplayed()
+                .assert(hasClickAction())
+                .assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+                .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.StateDescription))
+                .assertWidthIsAtLeast(MoonglishSize.touchMin)
+                .assertHeightIsAtLeast(MoonglishSize.touchMin)
+            node(LessonTestTags.FOLLOW_WORD).assertIsDisplayed().assert(hasText(text(R.string.lesson_follow_exercise)))
+            composeRule.onNodeWithTag(LessonTestTags.FOLLOW_RING, useUnmergedTree = true).assertDoesNotExist()
+            assertNoBackButton()
+        }
+
+        /**
+         * Arranjo de assistir com o vídeo em tela cheia, o círculo Seguir ("Voltar ao exercício") com o
+         * foco e o trecho pausado no ponto [positionMs] da etapa [stage]: desde [commandsBefore], só a
+         * pausa.
          */
         fun assertWatchingPausedAt(
             positionMs: Long,
@@ -462,8 +631,11 @@ class ExerciseCollapseTest {
             node(LessonTestTags.EXERCISE).assertDoesNotExist()
             val page = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
             assertEquals(page, bounds(LessonTestTags.CLIP_FRAME))
-            node(LessonTestTags.SKIP).assertDoesNotExist()
-            node(LessonTestTags.BACK_TO_EXERCISE).assertIsDisplayed().assertIsFocused()
+            node(LessonTestTags.FOLLOW)
+                .assertIsDisplayed()
+                .assertIsFocused()
+                .assert(hasContentDescription(text(R.string.lesson_back_to_exercise)))
+            assertNoBackButton()
             node(LessonTestTags.STAGE_LABEL).assert(hasText(text(stageHint(stage))))
             node(LessonTestTags.PLAY).assert(hasContentDescription(text(R.string.lesson_play_a11y)))
             assertFalse(state.inExercise)
@@ -546,6 +718,35 @@ class ExerciseCollapseTest {
 
     private fun node(tag: String): SemanticsNodeInteraction = composeRule.onNodeWithTag(tag)
 
+    /**
+     * O botão "Voltar ao exercício" saiu (P40a): nenhum texto visível com esse rótulo (o nome do
+     * círculo é só `contentDescription`) e nenhuma etiqueta do botão antigo.
+     */
+    private fun assertNoBackButton() {
+        composeRule.onAllNodes(hasText(text(R.string.lesson_back_to_exercise)), useUnmergedTree = true).assertCountEquals(0)
+        composeRule.onAllNodes(hasTestTag(OLD_BACK_BUTTON_TAG), useUnmergedTree = true).assertCountEquals(0)
+    }
+
+    /** As etiquetas da página na ordem de leitura do leitor de tela (`traversalIndex`, depois a posição). */
+    private fun traversalOrder(): List<String> {
+        val root = composeRule.onRoot(useUnmergedTree = true).fetchSemanticsNode()
+        val tags = mutableListOf<String>()
+
+        fun visit(node: SemanticsNode) {
+            node.config.getOrNull(SemanticsProperties.TestTag)?.let { tags += it }
+            node.children
+                .sortedWith(
+                    compareBy<SemanticsNode>(
+                        { it.config.getOrNull(SemanticsProperties.TraversalIndex) ?: 0f },
+                        { it.boundsInRoot.top },
+                        { it.boundsInRoot.left },
+                    ),
+                ).forEach(::visit)
+        }
+        visit(root)
+        return tags
+    }
+
     private fun has(tag: String): Boolean = composeRule.onAllNodes(hasTestTag(tag)).fetchSemanticsNodes().isNotEmpty()
 
     private fun bounds(tag: String): Rect = node(tag).fetchSemanticsNode().boundsInRoot
@@ -582,6 +783,13 @@ class ExerciseCollapseTest {
 
         const val HALF_SLIDE_MS = 175L
         const val HALF_FADE_MS = 100L
+
+        /** Dica do toque longo: aparece depois da entrada e sai sozinha (as do Material 3). */
+        const val TOOLTIP_FADE_IN_MILLIS = 300L
+        const val TOOLTIP_GONE_MILLIS = 2_000L
+
+        /** A etiqueta do botão "Voltar ao exercício", que saiu com o P40a. */
+        const val OLD_BACK_BUTTON_TAG = "lesson_back_to_exercise"
 
         const val COLOR_TOLERANCE = 4
     }

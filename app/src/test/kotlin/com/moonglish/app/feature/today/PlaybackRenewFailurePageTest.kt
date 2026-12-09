@@ -88,13 +88,13 @@ class PlaybackRenewFailurePageTest {
         assertEquals(1, retries)
         assertEquals(1, nexts)
 
-        // Sem o trecho não dá para responder: nada de exercício, "Pular", seletor nem controles.
+        // Sem o trecho não dá para responder: nada de exercício, círculo Seguir, seletor nem controles.
         listOf(
-            LessonTestTags.SKIP,
+            LessonTestTags.FOLLOW,
             LessonTestTags.EXERCISE,
             LessonTestTags.STAGE_SELECTOR,
             LessonTestTags.PLAY,
-            LessonTestTags.COUNTDOWN,
+            LessonTestTags.FOLLOW_RING,
             LessonTestTags.VIDEO,
         ).forEach { composeRule.onNodeWithTag(it).assertDoesNotExist() }
         // Obra, origem e crédito continuam visíveis.
@@ -126,7 +126,7 @@ class PlaybackRenewFailurePageTest {
         composeRule.onNodeWithText(text(R.string.lesson_offline_body)).assertIsDisplayed()
         composeRule.onNodeWithTag(LessonTestTags.RETRY).performClick()
         assertEquals(1, retries)
-        composeRule.onNodeWithTag(LessonTestTags.SKIP).assertDoesNotExist()
+        composeRule.onNodeWithTag(LessonTestTags.FOLLOW).assertDoesNotExist()
     }
 
     @Test

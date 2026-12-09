@@ -1,0 +1,93 @@
+# Ticket 04, subtarefa ad: círculo Seguir (P39) e círculo com o exercício recolhido (P40). Regras
+# no hub: ticket docs/specs/licao/tickets/04-trecho-etapas-controles.md, seção "Barra, laço e seguir
+# (P37 a P39)" e bloco P40; docs/design/licao/estados.md, seção 10, "Círculo Seguir (P39)" e
+# "Exercício recolhido (P40)".
+#
+# Caminho feliz:
+# 1. Fim da etapa 1, sem toque: a contagem corre ("A seguir: legenda em inglês" no rótulo) e, com
+#    as animações do sistema desligadas como no contrato, aparece o número (lesson_follow_seconds)
+#    no lugar do anel (lesson_follow_ring) (P39d). Depois a etapa 2 começa sozinha (P39b).
+# 2. Tocar no círculo (lesson_follow) abre o exercício (lesson_exercise).
+# 3. Recolher o exercício (lesson_collapse_exercise): o exercício sai e o círculo fica à vista;
+#    tocar nele reabre o exercício (P40a).
+# O resto das regras de tempo (toque no vídeo parando a contagem, contagem com o exercício
+# recolhido) fica nos testes de unidade FollowCircleTest e LessonStageControllerTest.
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
+# HLS que toca de verdade (127.0.0.1:4011), com as animações do sistema desligadas.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
+# lesson_follow, lesson_follow_ring, lesson_follow_seconds, lesson_exercise e
+# lesson_collapse_exercise. Textos só onde o texto é o que se confere, iguais a strings.xml: o
+# rótulo da etapa (lesson_stage_hint_1, lesson_stage_hint_2 e, durante a contagem,
+# lesson_next_stage_2).
+#
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil, com tetos. 30 s: abrir o
+# app limpo, carregar a lição do mock e abrir ou recolher o exercício depois de um toque (poucos
+# segundos no Genymotion; folga para o emulador carregado). 60 s: o fim da etapa 1 e a contagem de
+# 5 s, cerca de 13 s com o trecho de 8 s do contrato; a folga cobre um trecho mais longo e o
+# carregamento do HLS.
+appId: com.moonglish.app
+name: 04 Círculo Seguir
+tags:
+  - ticket-04
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+
+# 1. Fim da etapa 1: a contagem corre, com o número no lugar do anel, e a etapa 2 começa sozinha.
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "A seguir: legenda em inglês"
+    timeout: 60000
+- assertVisible:
+    id: lesson_follow_seconds
+- assertNotVisible:
+    id: lesson_follow_ring
+- takeScreenshot: 04-circulo--01-contagem-com-numero
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 2 de 3: ouça com legenda em inglês"
+    timeout: 60000
+- takeScreenshot: 04-circulo--02-etapa-2-sozinha
+
+# 2. Tocar no círculo abre o exercício.
+- tapOn:
+    id: lesson_follow
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 30000
+- takeScreenshot: 04-circulo--03-exercicio-pelo-circulo
+
+# 3. Recolher deixa o círculo à vista; tocar nele reabre o exercício (P40a).
+- tapOn:
+    id: lesson_collapse_exercise
+- extendedWaitUntil:
+    visible:
+      id: lesson_follow
+    timeout: 30000
+- assertNotVisible:
+    id: lesson_exercise
+- takeScreenshot: 04-circulo--04-recolhido-com-circulo
+- tapOn:
+    id: lesson_follow
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 30000
+- takeScreenshot: 04-circulo--05-exercicio-reaberto

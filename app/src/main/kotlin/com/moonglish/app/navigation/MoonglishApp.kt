@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -98,9 +99,10 @@ object MoonglishAppTestTags {
  *
  * Barra curta do M3 (`ShortNavigationBar`, 48 dp acima do inset de navegação, P35f) em telas
  * compactas e médias; NavigationRail em largura expandida; as duas só com ícones
- * (docs/design/licao/estados.md, seções 6 e 9, P35). Em
- * Hoje, a barra fica escura sobre `media-background` (F2) e os ícones da barra de status ficam
- * claros sobre o feed.
+ * (docs/design/licao/estados.md, seções 6 e 9, P35). A
+ * barra fica escura sobre `media-background` em todas as abas e nos dois temas (P37a); o conteúdo
+ * de Hoje é sempre escuro e o das outras abas segue o tema do sistema, com os ícones da barra de
+ * status acompanhando o conteúdo.
  *
  * A lição da página encaixada de Hoje toca pelo [lessonViewModel] (S-09): trocar de aba sai da
  * lição, ir para segundo plano só pausa, e o trecho espera a resposta à S-40 (Q1).
@@ -210,22 +212,11 @@ fun MoonglishApp(
     val onToday = navigationState.currentDestination == TopLevelDestination.TODAY
     // Trocar de aba sai da lição sem confirmação; voltar para Hoje recomeça a lição da página.
     LaunchedEffect(onToday) { lessonViewModel.onTodayVisibilityChanged(onToday) }
-    val shellDark = onToday || isSystemInDarkTheme()
-    LightStatusBarIcons(enabled = !shellDark)
+    // Hoje é sempre escuro; o conteúdo das outras abas segue o tema do sistema (F2, estados.md seção 7).
+    val contentDark = onToday || isSystemInDarkTheme()
+    SystemBarIcons(darkStatusBarIcons = !contentDark)
 
-    // Hoje é sempre escuro, com a barra de abas sobre `media-background`; as outras abas seguem
-    // o tema do sistema (F2, estados.md seção 7).
-    MoonglishTheme(darkTheme = shellDark) {
-        val mediaBackground = MoonglishTheme.extendedColors.mediaBackground
-        val navigationSuiteColors =
-            if (onToday) {
-                NavigationSuiteDefaults.colors(
-                    shortNavigationBarContainerColor = mediaBackground,
-                    navigationRailContainerColor = mediaBackground,
-                )
-            } else {
-                NavigationSuiteDefaults.colors()
-            }
+    MoonglishTheme(darkTheme = contentDark) {
         val navigationItems: @Composable () -> Unit = {
             TopLevelDestination.entries.forEach { destination ->
                 val selected = destination == navigationState.currentDestination
@@ -252,17 +243,7 @@ fun MoonglishApp(
             contentColor = NavigationSuiteScaffoldDefaults.contentColor,
         ) {
             NavigationSuiteScaffoldLayout(
-                navigationSuite = {
-                    if (layoutType == NavigationSuiteType.NavigationRail) {
-                        NavigationSuite(
-                            navigationSuiteType = layoutType,
-                            colors = navigationSuiteColors,
-                            content = navigationItems,
-                        )
-                    } else {
-                        CompactTabBar(colors = navigationSuiteColors, content = navigationItems)
-                    }
-                },
+                navigationSuite = { ShellNavigation(layoutType = layoutType, content = navigationItems) },
                 navigationSuiteType = layoutType,
             ) {
                 Box(Modifier.fillMaxSize().consumeWindowInsets(navigationSuiteInsets(layoutType))) {
@@ -300,11 +281,43 @@ fun MoonglishApp(
 }
 
 /**
+ * Barra de abas ou trilho, sempre na cor de Hoje (P37a, estados.md seção 9, "Cores por lugar"): em
+ * todas as abas e nos dois temas, contêiner `media-background` com os papéis do tema escuro, enquanto
+ * o conteúdo segue o tema do sistema. Sem linha entre a barra e o conteúdo (P37-q2). No trilho, a
+ * faixa da barra de status acima dele fica na cor do conteúdo, para o relógio seguir o conteúdo e
+ * não ficar escuro sobre o trilho escuro (P37-q1, a conferir em largura expandida).
+ */
+@Composable
+private fun ShellNavigation(
+    layoutType: NavigationSuiteType,
+    content: @Composable () -> Unit,
+) {
+    MoonglishTheme(darkTheme = true) {
+        val mediaBackground = MoonglishTheme.extendedColors.mediaBackground
+        val colors =
+            NavigationSuiteDefaults.colors(
+                shortNavigationBarContainerColor = mediaBackground,
+                navigationRailContainerColor = mediaBackground,
+            )
+        if (layoutType == NavigationSuiteType.NavigationRail) {
+            NavigationSuite(
+                navigationSuiteType = layoutType,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)),
+                colors = colors,
+                content = content,
+            )
+        } else {
+            CompactTabBar(colors = colors, content = content)
+        }
+    }
+}
+
+/**
  * Aba da barra só com o ícone (estados.md, seção 9, P35). O nome da aba é o `contentDescription`
  * do ícone e aparece numa dica no toque longo, sem trocar de aba (P35b). Selecionada: ícone
  * preenchido em `primary`; não selecionada: ícone só com contorno em `on-surface-variant`; sem
- * pílula, com o indicador transparente (P35c). As cores vêm do tema em volta: em Hoje, os papéis
- * do tema escuro; nas outras abas, o tema do sistema.
+ * pílula, com o indicador transparente (P35c). As cores vêm do tema da barra: os papéis do tema
+ * escuro em todas as abas (P37a).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -405,15 +418,19 @@ private fun navigationSuiteInsets(navigationSuiteType: NavigationSuiteType): Win
             .add(WindowInsets(bottom = TabBarHeight))
     }
 
-/** Ícones da barra de status e de navegação escuros só sobre fundo claro. */
+/**
+ * Ícones da barra de status escuros só sobre conteúdo claro (fora de Hoje, no tema claro); os da
+ * faixa de navegação do sistema sempre claros, porque ela fica sobre a barra de abas escura em todas
+ * as abas e nos dois temas (P37a).
+ */
 @Composable
-private fun LightStatusBarIcons(enabled: Boolean) {
+private fun SystemBarIcons(darkStatusBarIcons: Boolean) {
     val window = LocalActivity.current?.window ?: return
     val view = LocalView.current
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
-            isAppearanceLightStatusBars = enabled
-            isAppearanceLightNavigationBars = enabled
+            isAppearanceLightStatusBars = darkStatusBarIcons
+            isAppearanceLightNavigationBars = false
         }
     }
 }

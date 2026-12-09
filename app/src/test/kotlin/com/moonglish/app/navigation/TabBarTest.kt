@@ -1,7 +1,10 @@
 package com.moonglish.app.navigation
 
 import android.content.Context
+import android.content.res.Configuration
 import android.view.View
+import android.view.Window
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.runtime.CompositionLocalProvider
@@ -13,6 +16,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -49,6 +53,7 @@ import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
+import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -72,6 +77,7 @@ import com.moonglish.app.testing.FakeLessonsRepository
 import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -85,7 +91,7 @@ import kotlin.math.roundToInt
  * Barra de abas só com ícones no Android (estados.md 2.5, seção 9, "Barra de abas (P35)"): sem nome
  * visível, nome no leitor de tela e na dica do toque longo, aba selecionada pelo ícone preenchido
  * em `primary` sem pílula, barra de 48 dp acima do inset de navegação (P35f) com alvos de pelo
- * menos 48 x 48 dp. Desenho real
+ * menos 48 x 48 dp; e, desde a versão 2.7, a barra sempre na cor de Hoje (P37a). Desenho real
  * (gráficos nativos) para conferir as cores nos pixels.
  */
 @RunWith(AndroidJUnit4::class)
@@ -106,6 +112,12 @@ class TabBarTest {
     /** View do Compose, para simular o inset da navegação por 3 botões. */
     private lateinit var composeView: View
 
+    /** Tema do sistema simulado (P37a: a barra fica igual nos dois). */
+    private var systemDark by mutableStateOf(false)
+
+    /** Janela da atividade, para ler a aparência dos ícones das barras do sistema. */
+    private var window: Window? = null
+
     private fun setApp() {
         val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
         val todayViewModel =
@@ -116,6 +128,13 @@ class TabBarTest {
             val density = LocalDensity.current
             navigationInsetBottomPx = WindowInsets.navigationBars.getBottom(density)
             composeView = LocalView.current
+            window = LocalActivity.current?.window
+            val baseConfiguration = LocalConfiguration.current
+            val configuration =
+                Configuration(baseConfiguration).apply {
+                    uiMode = (uiMode and Configuration.UI_MODE_NIGHT_MASK.inv()) or
+                        if (systemDark) Configuration.UI_MODE_NIGHT_YES else Configuration.UI_MODE_NIGHT_NO
+                }
             val windowInfo = LocalWindowInfo.current
             val expandedInfo =
                 object : WindowInfo by windowInfo {
@@ -125,7 +144,10 @@ class TabBarTest {
                                 IntSize(EXPANDED_SIZE.width.roundToPx(), EXPANDED_SIZE.height.roundToPx())
                             }
                 }
-            CompositionLocalProvider(LocalWindowInfo provides if (expandedWidth) expandedInfo else windowInfo) {
+            CompositionLocalProvider(
+                LocalWindowInfo provides if (expandedWidth) expandedInfo else windowInfo,
+                LocalConfiguration provides configuration,
+            ) {
                 MoonglishTheme {
                     MoonglishApp(
                         privacyPolicyUrl = "https://example.com/privacidade",
@@ -203,14 +225,10 @@ class TabBarTest {
         val todayInkSelected = ink(todayPixels, TopLevelDestination.TODAY, onToday.container)
         val progressInkUnselected = ink(todayPixels, TopLevelDestination.PROGRESS, onToday.container)
 
-        // Progresso: tema do sistema (claro no teste), barra sobre surface-container.
+        // Progresso: desde o P37a, a barra fica na cor de Hoje também fora dela (tema do sistema claro
+        // no teste); antes, ficava sobre surface-container do tema do sistema.
         select(TopLevelDestination.PROGRESS)
-        val onProgress =
-            BarColors(
-                container = MoonglishLightColorScheme.surfaceContainer,
-                selected = MoonglishLightColorScheme.primary,
-                unselected = MoonglishLightColorScheme.onSurfaceVariant,
-            )
+        val onProgress = onToday
         val progressPixels = capture()
         assertNoPillBehind(progressPixels, TopLevelDestination.PROGRESS, onProgress)
         assertIconColors(progressPixels, selected = TopLevelDestination.PROGRESS, colors = onProgress)
@@ -330,6 +348,112 @@ class TabBarTest {
         }
     }
 
+    /**
+     * P37a (estados.md 2.7, seção 9, "Cores por lugar"): em Hoje, Amigos, Progresso e Conta, no tema
+     * claro e no escuro, a barra fica em `media-background` com os papéis do tema escuro, sem linha
+     * entre ela e o conteúdo (P37-q2); a faixa de navegação do sistema abaixo dela também, com ícones
+     * claros. O conteúdo das outras abas e os ícones da barra de status seguem o tema do sistema. No
+     * trilho da largura expandida, o mesmo, e a faixa da barra de status acima do trilho fica na cor do
+     * conteúdo (P37-q1).
+     */
+    @Test
+    fun tabBarKeepsTheTodayColorOnEveryTabInBothThemes() {
+        setApp()
+        val navigationInsetPx = with(composeRule.density) { THREE_BUTTON_NAVIGATION_INSET.roundToPx() }
+        val statusInsetPx = with(composeRule.density) { STATUS_BAR_INSET.roundToPx() }
+        composeRule.runOnUiThread {
+            ViewCompat.dispatchApplyWindowInsets(
+                composeView,
+                WindowInsetsCompat
+                    .Builder()
+                    .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, navigationInsetPx))
+                    .setInsets(WindowInsetsCompat.Type.statusBars(), Insets.of(0, statusInsetPx, 0, 0))
+                    .build(),
+            )
+        }
+        composeRule.waitForIdle()
+        val barColors =
+            BarColors(
+                container = MoonglishDarkExtendedColors.mediaBackground,
+                selected = MoonglishDarkColorScheme.primary,
+                unselected = MoonglishDarkColorScheme.onSurfaceVariant,
+            )
+        val bar =
+            composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup) and
+                    hasAnyDescendant(hasTestTag(TopLevelDestination.TODAY.testTag)),
+            )
+
+        listOf(false, true).forEach { dark ->
+            systemDark = dark
+            composeRule.waitForIdle()
+            TopLevelDestination.entries.forEach { destination ->
+                select(destination)
+                val where = "${destination.name}, tema ${if (dark) "escuro" else "claro"}"
+                val pixels = capture()
+                val barRect = bar.fetchSemanticsNode().boundsInRoot
+
+                // Contêiner da barra, de ponta a ponta e já na primeira linha (sem divisória, P37-q2).
+                listOf(
+                    Offset(1f, barRect.center.y),
+                    Offset(barRect.right - 2f, barRect.center.y),
+                    Offset(barRect.center.x, barRect.top + 1f),
+                    Offset(barRect.width / 8f, barRect.top + 1f),
+                ).forEach { point ->
+                    val color = pixels[point.x.roundToInt(), point.y.roundToInt()]
+                    assertTrue("barra em $point ($where): $color", color.isClose(barColors.container))
+                }
+                assertNoPillBehind(pixels, destination, barColors)
+                assertIconColors(pixels, selected = destination, colors = barColors)
+
+                // Faixa de navegação do sistema: media-background embaixo da barra, com ícones claros.
+                val insetMiddleY = pixels.height - navigationInsetPx / 2
+                listOf(1, pixels.width / 2, pixels.width - 2).forEach { x ->
+                    val color = pixels[x, insetMiddleY]
+                    assertTrue("faixa de navegação em ($x, $insetMiddleY) ($where): $color", color.isClose(barColors.container))
+                }
+                val controller = WindowCompat.getInsetsController(requireNotNull(window), composeView)
+                assertFalse("ícones claros na faixa de navegação ($where)", controller.isAppearanceLightNavigationBars)
+
+                // Conteúdo e barra de status: Hoje sempre escuro; as outras abas no tema do sistema.
+                val contentDark = dark || destination == TopLevelDestination.TODAY
+                assertEquals("ícones da barra de status ($where)", !contentDark, controller.isAppearanceLightStatusBars)
+                if (destination != TopLevelDestination.TODAY) {
+                    val surface = if (dark) MoonglishDarkColorScheme.surface else MoonglishLightColorScheme.surface
+                    val content = pixels[1, (barRect.top / 2).roundToInt()]
+                    assertTrue("conteúdo no tema do sistema ($where): $content", content.isClose(surface))
+                }
+            }
+        }
+
+        // Largura expandida: o trilho também em media-background, nos dois temas, e a faixa da barra
+        // de status acima dele na cor do conteúdo (P37-q1).
+        expandedWidth = true
+        listOf(false, true).forEach { dark ->
+            systemDark = dark
+            composeRule.waitForIdle()
+            select(TopLevelDestination.PROGRESS)
+            val where = "trilho, tema ${if (dark) "escuro" else "claro"}"
+            val pixels = capture()
+            val rail = iconRect(TopLevelDestination.TODAY)
+            val railX = rail.center.x.roundToInt()
+            val belowIcons =
+                (
+                    iconRect(TopLevelDestination.ACCOUNT).bottom +
+                        (pixels.height - iconRect(TopLevelDestination.ACCOUNT).bottom) / 2
+                ).roundToInt()
+            assertTrue("trilho ($where)", pixels[railX, belowIcons].isClose(barColors.container))
+            assertTrue(
+                "trilho, primeira linha abaixo da barra de status ($where)",
+                pixels[railX, statusInsetPx + 1].isClose(barColors.container),
+            )
+            assertIconColors(pixels, selected = TopLevelDestination.PROGRESS, colors = barColors)
+            val surface = if (dark) MoonglishDarkColorScheme.surface else MoonglishLightColorScheme.surface
+            val statusStrip = pixels[railX, statusInsetPx / 2]
+            assertTrue("barra de status acima do trilho ($where): $statusStrip", statusStrip.isClose(surface))
+        }
+    }
+
     private fun assertTarget(tab: SemanticsNodeInteraction) {
         val bounds = tab.getBoundsInRoot()
         assertTrue("largura ${bounds.width} >= ${MoonglishSize.touchMin}", bounds.width >= MoonglishSize.touchMin)
@@ -422,6 +546,9 @@ class TabBarTest {
 
         /** Altura comum da faixa da navegação por 3 botões. */
         val THREE_BUTTON_NAVIGATION_INSET = 48.dp
+
+        /** Altura comum da barra de status. */
+        val STATUS_BAR_INSET = 24.dp
         val EXPANDED_SIZE = DpSize(1280.dp, 800.dp)
 
         /** Pontos dentro da área da antiga pílula (64 x 32 dp), fora do ícone de 24 dp. */

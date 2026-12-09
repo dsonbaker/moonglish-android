@@ -9,9 +9,9 @@
 # voltas do pedaço, não em segundos.
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
-# lesson_play, lesson_timeline, lesson_loop_start, lesson_loop_end, lesson_stage_2 e
-# lesson_countdown. Textos só onde o texto é o que se confere (rótulo da etapa, Tocar e Pausar,
-# tempo da barra e aviso de contagem), iguais a strings.xml.
+# lesson_play, lesson_timeline, lesson_loop_start, lesson_loop_end e lesson_stage_2. Textos só onde o
+# texto é o que se confere (rótulo da etapa, que mostra "A seguir: ..." durante a contagem do círculo
+# Seguir, P39; Tocar e Pausar; tempo da barra), iguais a strings.xml.
 #
 # Como cada conferência funciona:
 # - Bolinhas nas pontas ou fora delas: o Maestro não lê a posição, mas os seletores relativos
@@ -32,12 +32,12 @@
 #   75% do trecho, então cada volta passa pelas duas metades, e só uma volta ao início do pedaço
 #   leva o tempo de lá para cá. O fluxo espera 4 voltas (lá, cá, 4 vezes): pelo menos 4 vezes o
 #   pedaço, cerca de 2 vezes o trecho inteiro (16 s com 8 s; 24 s com 12 s), mais que uma volta do
-#   trecho inteiro mais o aviso de 2,5 s, que bastaria para a etapa 1 avançar sem pedaço. Depois de
-#   cada volta, a etapa continua "Etapa 1 de 3" e o aviso (lesson_countdown) não está na tela. Se o
+#   trecho inteiro mais a contagem de 5 s, que bastaria para a etapa 1 avançar sem pedaço. Depois de
+#   cada volta, a etapa continua "Etapa 1 de 3" e nenhum "A seguir: ..." está na tela. Se o
 #   pedaço não repetir (o trecho para, ou segue até o fim), a volta não acontece e a espera falha;
 #   se a etapa avançar, o rótulo da etapa 1 não volta mais sem toque e a conferência falha.
 # - Volta às pontas na troca de etapa: as mesmas comparações de borda, ao contrário, e a etapa 2
-#   toca o trecho inteiro até o aviso "A seguir: exercício" (o pedaço não segura mais a etapa).
+#   toca o trecho inteiro até a contagem "A seguir: exercício" (o pedaço não segura mais a etapa).
 #
 # Arrasto: swipe com início e fim explícitos em % da tela, na altura das bolinhas. O gesto do app
 # só vale começando a até 24 dp do centro da bolinha, na faixa de 48 dp de baixo, e mais na
@@ -146,8 +146,7 @@ tags:
 - assertVisible:
     id: lesson_stage_label
     text: "Etapa 1 de 3: ouça sem legenda"
-- assertNotVisible:
-    id: lesson_countdown
+- assertNotVisible: "A seguir: .*"           # sem contagem do círculo Seguir (P39c)
 # Volta 2.
 - extendedWaitUntil:
     visible:
@@ -162,8 +161,7 @@ tags:
 - assertVisible:
     id: lesson_stage_label
     text: "Etapa 1 de 3: ouça sem legenda"
-- assertNotVisible:
-    id: lesson_countdown
+- assertNotVisible: "A seguir: .*"           # sem contagem do círculo Seguir (P39c)
 # Volta 3.
 - extendedWaitUntil:
     visible:
@@ -178,9 +176,8 @@ tags:
 - assertVisible:
     id: lesson_stage_label
     text: "Etapa 1 de 3: ouça sem legenda"
-- assertNotVisible:
-    id: lesson_countdown
-# Volta 4: já passou mais que uma volta do trecho inteiro mais o aviso de 2,5 s.
+- assertNotVisible: "A seguir: .*"           # sem contagem do círculo Seguir (P39c)
+# Volta 4: já passou mais que uma volta do trecho inteiro mais a contagem de 5 s.
 - extendedWaitUntil:
     visible:
       id: lesson_timeline
@@ -194,8 +191,7 @@ tags:
 - assertVisible:
     id: lesson_stage_label
     text: "Etapa 1 de 3: ouça sem legenda"
-- assertNotVisible:
-    id: lesson_countdown
+- assertNotVisible: "A seguir: .*"           # sem contagem do círculo Seguir (P39c)
 - assertVisible:
     id: lesson_play
     text: "Pausar trecho"                      # ainda tocando o pedaço
@@ -209,7 +205,7 @@ tags:
       id: lesson_play
 - takeScreenshot: 04-pedaco--03-pedaco-repetindo-etapa-1
 
-# P36d: trocar de etapa volta as bolinhas às pontas, e a etapa 2 toca o trecho inteiro até o aviso.
+# P36d: trocar de etapa volta as bolinhas às pontas, e a etapa 2 toca o trecho inteiro até a contagem.
 - tapOn:
     id: lesson_stage_2
 - extendedWaitUntil:
@@ -233,6 +229,6 @@ tags:
     id: lesson_timeline
     text: ".*Pedaço escolhido.*"
 - takeScreenshot: 04-pedaco--04-etapa-2-bolinhas-nas-pontas
-- extendedWaitUntil:                           # o trecho inteiro (até 12 s) e o aviso
+- extendedWaitUntil:                           # o trecho inteiro (até 12 s) e a contagem
     visible: "A seguir: exercício"
     timeout: 60000

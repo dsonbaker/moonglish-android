@@ -15,6 +15,13 @@ object LessonEvents {
     /** Saída sem concluir, deslizando ou trocando de aba (F1); segundo plano não conta (Q5). */
     const val LESSON_EXITED = "lesson_exited"
 
+    /**
+     * O aluno ligou ou desligou o laço (P38d): toque duplo em Repetir ou a ação do leitor de tela. O
+     * laço que desliga sozinho (troca de etapa, resposta, saída, pedaço escolhido) não gera o evento
+     * (P38-q3).
+     */
+    const val LESSON_LOOP_TOGGLED = "lesson_loop_toggled"
+
     const val PROP_LESSON_ID = "lesson_id"
     const val PROP_ARRIVAL = "arrival"
     const val PROP_FROM_STAGE = "from_stage"
@@ -23,4 +30,9 @@ object LessonEvents {
     const val PROP_STEP = "step"
     const val PROP_STAGE = "stage"
     const val PROP_REASON = "reason"
+
+    /** Estado do laço depois do toque: [LOOP_ON] ou [LOOP_OFF]. */
+    const val PROP_LOOP_STATE = "state"
+    const val LOOP_ON = "on"
+    const val LOOP_OFF = "off"
 }

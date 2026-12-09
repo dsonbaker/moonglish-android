@@ -54,29 +54,42 @@ enum class LessonStep(
     STAGE_2("stage_2"),
     STAGE_3("stage_3"),
 
-    /** Aviso de contagem entre as etapas ou antes do exercício. */
+    /** Contagem do círculo Seguir entre as etapas ou antes do exercício (P39b). */
     COUNTDOWN("countdown"),
     EXERCISE("exercise"),
 }
 
-/** Para onde a contagem leva quando chega a zero (D1). */
+/** Para onde a contagem do círculo Seguir leva quando chega a zero (P39b). */
 enum class CountdownTarget {
     ENGLISH_STAGE,
     EXERCISE,
 }
 
-/** Aviso "A seguir" com a contagem (estados.md seção 5). */
+/**
+ * Contagem do círculo Seguir (P39b, estados.md seção 10): o anel corre [totalMillis] e então começa a
+ * etapa 2 ou abre o exercício. Com leitor de tela, ela só começa depois do anúncio (P39d):
+ * [announcementMillis] é o que falta dele. [paused] é o estado "Contagem pausada" (menu, segundo
+ * plano ou arrasto do feed): o anel para onde estava e retoma de onde parou. O aluno parar a
+ * contagem (toque no vídeo ou em Pausar) não é pausa: a contagem acaba.
+ */
 data class Countdown(
     val target: CountdownTarget,
     val totalMillis: Long,
     val remainingMillis: Long,
+    val announcementMillis: Long = 0,
     val paused: Boolean = false,
 ) {
-    /** Segundos que faltam, como o protótipo mostra ("em 2 s"). */
+    /** Segundos que faltam, o número no lugar da seta com "Remover animações" ("5 s" até "1 s"). */
     val remainingSeconds: Int get() = ((remainingMillis + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).toInt()
 
-    /** Fração que falta, de 1 a 0, para a barra de contagem. */
-    val remainingFraction: Float get() = if (totalMillis <= 0) 0f else remainingMillis.toFloat() / totalMillis
+    /** Segundos da contagem inteira, para o anúncio "A seguir: exercício em 10 segundos". */
+    val totalSeconds: Int get() = ((totalMillis + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND).toInt()
+
+    /** Quanto do anel já encheu, de 0 a 1. */
+    val progress: Float get() = if (totalMillis <= 0) 1f else 1f - remainingMillis.toFloat() / totalMillis
+
+    /** O anel está andando: sem pausa e depois do anúncio do leitor de tela. */
+    val running: Boolean get() = !paused && announcementMillis == 0L
 }
 
 /** Situação do trecho na página: carregando (inclui renovar a URL), pronto ou com falha. */
@@ -118,7 +131,7 @@ data class AttemptHelps(
     val loopRangeUsed: Boolean = false,
 )
 
-/** Tempos do ritmo aprovado no protótipo (D1 e estados.md seção 5). */
+/** Tempos do ritmo (D1, com a contagem do círculo Seguir do P39; estados.md seção 5). */
 data class LessonTiming(
     /** Página encaixada (ou S-40 fechada) até o trecho tocar. */
     val settleMillis: Long = 300,
@@ -127,10 +140,16 @@ data class LessonTiming(
      * quando o leitor termina de falar; esta folga cobre "Lição 3 de 10" e o nome da obra.
      */
     val screenReaderAnnouncementMillis: Long = 1_500,
-    /** Fim da etapa 1 até a etapa 2. */
-    val toEnglishStageMillis: Long = 2_500,
-    /** Fim da etapa 2 até o exercício. */
-    val toExerciseMillis: Long = 1_500,
+    /**
+     * Fim do trecho na etapa 1, na etapa 2 ou com o exercício recolhido até seguir: o anel do círculo
+     * Seguir corre este tempo (P39b). Substitui os 2,5 s e 1,5 s do aviso antigo.
+     */
+    val followCountdownMillis: Long = FOLLOW_COUNTDOWN_MILLIS,
+    /**
+     * Com leitor de tela, a contagem só começa depois do anúncio "A seguir: legenda em inglês em 10
+     * segundos" (P39d). Como no trecho, o app não sabe quando o leitor termina; esta folga cobre a frase.
+     */
+    val followAnnouncementMillis: Long = 2_500,
     /** Com leitor de tela, a contagem dobra (seção 5). */
     val screenReaderCountdownFactor: Int = 2,
     val countdownTickMillis: Long = 100,
@@ -141,7 +160,12 @@ data class LessonTiming(
     val loadTimeoutMillis: Long = 20_000,
     /** Frequência com que a posição do trecho é lida para a legenda e a barra de tempo. */
     val positionTickMillis: Long = 50,
-)
+) {
+    companion object {
+        /** Contagem do círculo Seguir sem leitor de tela (P39b); base do "Tempo para agir" (P39d). */
+        const val FOLLOW_COUNTDOWN_MILLIS = 5_000L
+    }
+}
 
 /**
  * Estado da lição em andamento na página encaixada. Sair (deslizar ou trocar de aba) descarta
@@ -156,12 +180,18 @@ data class LessonStageState(
     val inExercise: Boolean = false,
     /**
      * O exercício já abriu e o aluno o recolheu (P33c): a página volta ao arranjo de assistir, com o
-     * trecho pausado, e "Voltar ao exercício" fica no lugar de "Pular para o exercício" (P33d).
+     * trecho pausado, e o círculo Seguir fica à vista, levando de volta ao exercício (P33d, P40a).
      */
     val exerciseCollapsed: Boolean = false,
     /** O exercício abriu de novo depois de recolhido (P33d): o foco vai para o conteúdo do painel. */
     val exerciseReopened: Boolean = false,
+    /** Contagem do círculo Seguir, com o anel correndo ou pausado (P39b). */
     val countdown: Countdown? = null,
+    /**
+     * Quantas vezes o aluno parou a contagem tocando no vídeo ou em Pausar (P39b): a página anuncia
+     * "Contagem parada" a cada vez que o número muda.
+     */
+    val countdownStops: Int = 0,
     val playing: Boolean = false,
     val captionOn: Boolean = false,
     val slow: Boolean = false,
@@ -184,15 +214,38 @@ data class LessonStageState(
     val loopRange: LoopRange? = null,
     /** A bolinha que o aluno está arrastando (P36b): o trecho fica pausado e ela cresce. */
     val loopDragging: LoopHandle? = null,
+    /**
+     * Laço (`loop`, P38): o trecho inteiro repete na etapa atual porque o aluno pediu (toque duplo em
+     * Repetir ou a ação do leitor de tela). Segura a etapa como o pedaço escolhido; desliga ao trocar
+     * de etapa, responder, sair ou escolher um pedaço (P38-q1). Não entra na Tentativa (P38d).
+     */
+    val loopOn: Boolean = false,
 ) {
-    /** Sem o trecho não dá para responder (H9): nada de exercício nem "Pular" fora do pronto. */
+    /** Sem o trecho não dá para responder (H9): nada de exercício nem círculo Seguir fora do pronto. */
     val canAnswer: Boolean get() = clipStatus == ClipStatus.Ready
 
-    /** "Pular para o exercício": etapas 1 e 2, antes do primeiro exercício (seção 10). */
-    val canSkip: Boolean
+    /**
+     * O círculo Seguir parado leva ao exercício na etapa atual (P39a, no lugar do antigo "Pular para o
+     * exercício"): etapas 1 e 2, assistindo, antes do primeiro exercício.
+     */
+    val canFollowToExercise: Boolean
         get() = canAnswer && !inExercise && attempt.answeredAfterStage == null && stage != SubtitleStage.PORTUGUESE
 
-    /** "Voltar ao exercício": com o exercício recolhido, em qualquer etapa (P33d). */
+    /**
+     * O círculo Seguir está na página (P39, estados.md seção 10): parado nas etapas 1 e 2 antes do
+     * primeiro exercício, durante a contagem e, com o exercício recolhido, sempre, em qualquer etapa
+     * (P40a; também depois de o aluno parar a contagem, P40b). Nunca com o exercício aberto.
+     */
+    val followCircleShown: Boolean
+        get() = canAnswer && !inExercise && (canFollowToExercise || canReturnToExercise || countdown != null)
+
+    /** Para onde o toque no círculo Seguir leva: o destino da contagem ou, parado, o exercício. */
+    val followTarget: CountdownTarget get() = countdown?.target ?: CountdownTarget.EXERCISE
+
+    /**
+     * O círculo Seguir leva de volta ao mesmo exercício: com o exercício recolhido, em qualquer etapa
+     * (P33d, P40a). No leitor de tela, ele se chama "Voltar ao exercício" (P40c).
+     */
     val canReturnToExercise: Boolean
         get() = canAnswer && exerciseCollapsed && !inExercise
 
@@ -212,15 +265,15 @@ data class LessonStageState(
 }
 
 /**
- * Para onde o fim do trecho leva (D1 e estados.md seção 5): da etapa 1 para a etapa 2 e da etapa 2
- * para o exercício, só antes do primeiro exercício. Com o exercício recolhido, o mesmo exercício abre
+ * Para onde o fim do trecho leva, depois da contagem do círculo Seguir (P39b, estados.md seção 5): da
+ * etapa 1 para a etapa 2 e da etapa 2 para o exercício, só antes do primeiro exercício. Com o exercício recolhido, o mesmo exercício abre
  * de novo, em qualquer etapa, inclusive na 3 (P33d, P33-q4); não é avanço. Com um pedaço escolhido
- * o trecho não chega ao fim: o pedaço repete e nada avança nem reabre (P36c, P36-q2). Nos outros
- * casos, nada.
+ * o trecho não chega ao fim: o pedaço repete e nada avança nem reabre (P36c, P36-q2); com o laço
+ * ligado, o mesmo com o trecho inteiro (P38b). Nos outros casos, nada.
  */
 internal fun LessonStageState.countdownAfterClipEnds(): CountdownTarget? =
     when {
-        !canAnswer || inExercise || countdown != null || loopRange != null -> null
+        !canAnswer || inExercise || countdown != null || loopRange != null || loopOn -> null
         exerciseCollapsed -> CountdownTarget.EXERCISE
         stage == SubtitleStage.NONE -> CountdownTarget.ENGLISH_STAGE
         stage == SubtitleStage.ENGLISH && attempt.answeredAfterStage == null -> CountdownTarget.EXERCISE

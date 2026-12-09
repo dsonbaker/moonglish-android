@@ -19,28 +19,48 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 
-/** O que segura o trecho e a contagem parados (seção 5). */
-enum class LessonHold {
+/**
+ * O que segura a contagem do círculo Seguir parada, no estado "Contagem pausada" (seção 5, P39); com
+ * [holdsClip], também o trecho.
+ */
+enum class LessonHold(
+    val holdsClip: Boolean,
+) {
     /** App em segundo plano: pausa e, na volta, fica pausado. Não registra saída (Q5). */
-    BACKGROUND,
+    BACKGROUND(holdsClip = true),
 
     /** Menu de etapas aberto: pausa o trecho e a contagem até fechar. */
-    MENU,
+    MENU(holdsClip = true),
+
+    /**
+     * Arrasto do feed: o trecho continua tocando durante o arrasto (P29a); só a contagem para e
+     * retoma de onde parou se a mesma lição volta ao lugar (seção 5).
+     */
+    FEED_DRAG(holdsClip = false),
 }
 
 /**
  * A lição em andamento na página encaixada (S-09): as 3 etapas, a contagem, os controles e a
  * reprodução assinada. Uma instância por visita à página; sair descarta tudo.
  *
- * Ritmo (D1, protótipo aprovado): o trecho começa sozinho sem legenda; ao terminar, a contagem de
- * 2,5 s leva à etapa 2 com legenda em inglês; ao terminar de novo, a contagem de 1,5 s abre o
- * exercício com o trecho pausado. Nada avança sozinho depois disso e o trecho não toca em laço.
+ * Ritmo (D1, com o círculo Seguir do P39): o trecho começa sozinho sem legenda; ao terminar, o anel
+ * do círculo Seguir corre 5 s e leva à etapa 2 com legenda em inglês; ao terminar de novo, corre 5 s
+ * e abre o exercício com o trecho pausado. Tocar no círculo segue na hora; tocar no vídeo ou em
+ * Pausar para a contagem (P39b). Nada avança sozinho depois disso e o trecho não toca em laço.
  * O exercício pode ser recolhido (P33): o trecho fica pausado e, se tocar até o fim, o mesmo
- * exercício abre de novo depois do aviso de 1,5 s, sem passar para a etapa seguinte.
+ * exercício abre de novo depois da contagem de 5 s, sem passar para a etapa seguinte.
+ *
+ * Com leitor de tela, a contagem dobra e só começa depois do anúncio; nunca fica abaixo do "Tempo
+ * para agir" das configurações de acessibilidade ([setActionTimeout], P39d).
  *
  * Pedaço escolhido (P36): o aluno arrasta as bolinhas da barra de tempo (ou ajusta pelo leitor de
  * tela) e só o pedaço repete, porque ele pediu; a etapa não avança sozinha e nada reabre. O pedaço vale
  * só na etapa em que foi escolhido, continua com o exercício aberto ou recolhido e é descartado ao sair.
+ *
+ * Laço (P38): toque duplo em Repetir (ou a ação do leitor de tela) liga o laço, e o trecho inteiro
+ * repete na etapa atual, sem contagem e sem abrir o exercício, como o pedaço. Desliga com outro toque
+ * duplo, ao trocar de etapa, ao responder, ao sair ou ao escolher um pedaço (P38-q1). As voltas do
+ * laço não somam em "repetições" da Tentativa (P38d).
  *
  * Reprodução (P26): só pela URL assinada. Passou do `expires_at` ou o player recebeu 401 ou 403, o
  * app pede outra em `POST /v1/clips/{id}/playback` e continua do mesmo ponto, sem erro visível. Se a
@@ -68,6 +88,9 @@ class LessonStageController(
     private var playback: Playback = clip.playback
     private var arrival = LessonArrival.OPEN
     private var screenReader = false
+
+    /** Mínimo da contagem pelo "Tempo para agir" das configurações de acessibilidade (P39d). */
+    private var actionTimeoutMillis = 0L
     private var autoPlayAllowed = false
     private var settled = false
     private val holds = mutableSetOf<LessonHold>()
@@ -95,6 +118,14 @@ class LessonStageController(
     private var loopPlayJob: Job? = null
 
     private var countdownJob: Job? = null
+
+    /**
+     * O que falta da contagem do círculo Seguir a cada tick. O estado da página só recebe estes
+     * valores quando o segundo mostrado vira, ao pausar ou retomar, quando o anúncio do leitor de tela
+     * acaba e no fim; o anel anda pelo relógio de quadro, não por eles.
+     */
+    private var countdownRemainingMillis = 0L
+    private var countdownAnnouncementMillis = 0L
     private var positionJob: Job? = null
     private var loadJob: Job? = null
     private var loadTimeoutJob: Job? = null
@@ -146,21 +177,61 @@ class LessonStageController(
         on: Boolean,
     ) {
         if (on) {
-            if (holds.add(hold) && _state.value.playing) pause()
+            if (holds.add(hold) && hold.holdsClip && _state.value.playing) pause()
         } else if (holds.remove(hold)) {
             // O trecho fica pausado (o aluno toca para continuar); a contagem retoma sozinha.
-            maybeAutoPlay()
+            if (hold.holdsClip) maybeAutoPlay()
+        }
+        // Estado "Contagem pausada" do círculo Seguir: o anel para onde estava (P39). Pausar e retomar
+        // publicam o restante exato, para o anel partir dele sem recuar.
+        val paused = holds.isNotEmpty()
+        _state.update { current ->
+            val countdown = current.countdown
+            if (countdown == null || countdown.paused == paused) {
+                current
+            } else {
+                current.copy(
+                    countdown =
+                        countdown.copy(
+                            remainingMillis = countdownRemainingMillis,
+                            announcementMillis = countdownAnnouncementMillis,
+                            paused = paused,
+                        ),
+                )
+            }
         }
     }
 
+    /** O leitor de tela ligou ou desligou: vale para a próxima contagem (P39d). */
+    fun setScreenReader(on: Boolean) {
+        screenReader = on
+    }
+
     /**
-     * Tocar e pausar. Com um pedaço escolhido (P36, estados.md seção 10), retoma do ponto em que
-     * pausou se ele está dentro do pedaço; fora dele, ou depois de ajustar uma bolinha pelo leitor de
-     * tela, começa do início do pedaço.
+     * O "Tempo para agir" das configurações de acessibilidade, já calculado para a contagem de 5 s
+     * (`calculateRecommendedTimeoutMillis`, P39d): a contagem nunca fica abaixo dele.
+     */
+    fun setActionTimeout(millis: Long) {
+        actionTimeoutMillis = millis
+    }
+
+    private val clipHeld: Boolean get() = holds.any { it.holdsClip }
+
+    /**
+     * Tocar e pausar, também o toque no vídeo. Com o anel do círculo Seguir correndo (o botão mostra
+     * "Pausar"), para a contagem e não toca o trecho: o círculo volta a parado, levando ao exercício
+     * (P39b, P39-q3); o próximo toque toca o trecho do início, na mesma etapa. Com um pedaço escolhido
+     * (P36, estados.md seção 10), retoma do ponto em que pausou se ele está dentro do pedaço; fora
+     * dele, ou depois de ajustar uma bolinha pelo leitor de tela, começa do início do pedaço.
      */
     fun togglePlay() {
         val current = _state.value
         if (!current.canAnswer || exited || current.loopDragging != null) return
+        if (current.countdown != null) {
+            cancelCountdown()
+            _state.update { it.copy(countdownStops = it.countdownStops + 1) }
+            return
+        }
         if (current.playing) {
             pause()
             return
@@ -180,7 +251,10 @@ class LessonStageController(
         play()
     }
 
-    /** "Repetir trecho do início" (ou "Repetir pedaço do início", P36e): volta ao início na mesma etapa e toca. */
+    /**
+     * "Repetir trecho do início" (ou "Repetir pedaço do início", P36e): volta ao início na mesma etapa e
+     * toca. É o primeiro toque de Repetir, que age na hora (P38a); com o laço ligado, ele continua.
+     */
     fun repeat() {
         val current = _state.value
         if (!current.canAnswer || exited || current.loopDragging != null) return
@@ -193,8 +267,33 @@ class LessonStageController(
     }
 
     /**
+     * O segundo toque de um toque duplo em Repetir, ou a ação "Ligar laço"/"Desligar laço" do leitor de
+     * tela (P38a, P38c): liga ou desliga o laço, sem voltar ao início de novo. Com um pedaço escolhido,
+     * não muda nada (o pedaço já repete). Registra `lesson_loop_toggled` com a lição, o estado e a etapa
+     * (P38-q3). Devolve o estado novo do laço, ou `null` quando não mudou.
+     */
+    fun toggleLoop(): Boolean? {
+        val current = _state.value
+        if (exited || !current.canAnswer || current.loopRange != null || current.loopDragging != null) return null
+        val on = !current.loopOn
+        // Ligar o laço com o anel correndo para a contagem, como o toque em Repetir (P38a): a etapa
+        // fica e o exercício não abre. Desligar não mexe na contagem.
+        if (on) cancelCountdown()
+        _state.update { it.copy(loopOn = on) }
+        events.capture(
+            LessonEvents.LESSON_LOOP_TOGGLED,
+            mapOf(
+                LessonEvents.PROP_LESSON_ID to current.lessonId,
+                LessonEvents.PROP_LOOP_STATE to if (on) LessonEvents.LOOP_ON else LessonEvents.LOOP_OFF,
+                LessonEvents.PROP_STAGE to current.stage.number,
+            ),
+        )
+        return on
+    }
+
+    /**
      * O aluno começou a arrastar a bolinha [handle] da barra de tempo (P36b): o trecho pausa sem som
-     * e, se havia aviso entre etapas, ele some e a etapa fica. Só com o trecho pronto e a barra na
+     * e, se o anel do círculo Seguir corria, a contagem para e a etapa fica. Só com o trecho pronto e a barra na
      * tela (fora do exercício aberto).
      */
     fun startLoopDrag(handle: LoopHandle) {
@@ -247,7 +346,8 @@ class LessonStageController(
         val range = (snapped ?: chosen).orNullIfWhole(duration)
         val start = range?.startMs ?: 0
         loopAdjusted = false
-        _state.update { it.copy(loopRange = range, loopDragging = null) }
+        // Escolher um pedaço com o laço ligado: o pedaço vale e o laço desliga (P38-q1).
+        _state.update { it.copy(loopRange = range, loopDragging = null, loopOn = it.loopOn && range == null) }
         seekTo(start)
         applyLoop()
         if (snapped != null && settleMillis > 0) {
@@ -275,9 +375,9 @@ class LessonStageController(
         if (exited || !current.canAnswer || current.inExercise || current.loopDragging != null) return
         val duration = current.durationMs
         if (duration <= LoopRange.MIN_MS) return
-        val chosen = current.loopRange ?: LoopRange.whole(duration)
-        val range = chosen.stepped(handle, forward, duration)
-        if (range == chosen) return
+        val before = current.loopRange ?: LoopRange.whole(duration)
+        val range = before.stepped(handle, forward, duration)
+        if (range == before) return
         cancelLoopPlay()
         cancelCountdown()
         if (current.playing) pause()
@@ -286,19 +386,22 @@ class LessonStageController(
         ended = false
         loopAdjusted = true
         _position.value = at
-        _state.update { it.copy(loopRange = range.orNullIfWhole(duration), positionMs = at) }
+        val chosen = range.orNullIfWhole(duration)
+        _state.update { it.copy(loopRange = chosen, positionMs = at, loopOn = it.loopOn && chosen == null) }
         applyLoop()
     }
 
     /**
      * A resposta do exercício (o exercício, o envio e a S-10 chegam no ticket 05, que chama este
      * ponto). A primeira resposta da lição libera a etapa 3 e o pedaço escolhido volta às pontas
-     * (P36d); nas respostas seguintes o pedaço continua (P36-q1). Devolve as ajudas que a Tentativa
-     * leva, com o pedaço escolhido usado antes de responder (P36h).
+     * (P36d); nas respostas seguintes o pedaço continua (P36-q1). O laço desliga em qualquer resposta
+     * (P38b). Devolve as ajudas que a Tentativa leva, com o pedaço escolhido usado antes de responder
+     * (P36h); o laço não entra nela (P38d).
      */
     fun answerExercise(): AttemptHelps {
         val current = _state.value
         if (exited || !current.canAnswer) return current.attempt
+        if (current.loopOn) _state.update { it.copy(loopOn = false) }
         if (!current.stage3Available) {
             resetLoop()
             _state.update { it.copy(stage3Available = true) }
@@ -329,10 +432,26 @@ class LessonStageController(
     /** Seletor (ou menu) de etapa: o trecho passa a tocar na etapa escolhida, do início. */
     fun selectStage(stage: SubtitleStage) = changeStage(stage, StageTrigger.SELECTOR)
 
-    /** "Pular para o exercício": abre o exercício e guarda a etapa em que o aluno estava. */
-    fun skipToExercise() {
-        if (!_state.value.canSkip || exited) return
-        enterExercise(StageTrigger.SKIP)
+    /**
+     * Toque no círculo Seguir (P39a, P39b). Com o anel correndo ou pausado, segue na hora para o
+     * destino da contagem: começa a etapa 2 ou abre o exercício (o mesmo, com o exercício recolhido).
+     * Parado com o exercício recolhido, abre o mesmo exercício, como o antigo botão "Voltar ao
+     * exercício" ([returnToExercise], P40a). Parado antes do primeiro exercício, abre o exercício na
+     * etapa atual, como o antigo "Pular para o exercício": a Tentativa guarda a etapa em que o aluno
+     * respondeu (D-04) e o `subtitle_stage_changed` sai com o gatilho `skip`. Não troca de etapa: o
+     * laço e o pedaço continuam (P36d, P38b).
+     */
+    fun follow() {
+        if (exited) return
+        val current = _state.value
+        when {
+            current.countdown != null -> {
+                countdownJob?.cancel()
+                finishCountdown()
+            }
+            current.canReturnToExercise -> returnToExercise()
+            current.canFollowToExercise -> enterExercise(StageTrigger.SKIP)
+        }
     }
 
     /**
@@ -347,24 +466,13 @@ class LessonStageController(
     }
 
     /**
-     * "Voltar ao exercício" (P33d): abre o mesmo exercício de novo, com o trecho pausado. Não muda a
-     * etapa em que o exercício abriu da primeira vez nem conta como avanço.
+     * Volta ao exercício recolhido (P33d), pelo círculo Seguir parado (P40a): abre o mesmo exercício de
+     * novo, com o trecho pausado. Não muda a etapa em que o exercício abriu da primeira vez, não conta
+     * como avanço e não gera Tentativa nem evento.
      */
     fun returnToExercise() {
         if (!_state.value.canReturnToExercise || exited) return
         enterExercise(trigger = null)
-    }
-
-    /** "Seguir agora" no aviso de contagem. */
-    fun countdownGoNow() {
-        if (_state.value.countdown == null) return
-        countdownJob?.cancel()
-        finishCountdown()
-    }
-
-    /** "Pausar" e "Retomar" no aviso de contagem (WCAG 2.2.1 e 2.2.2). */
-    fun countdownTogglePause() {
-        _state.update { current -> current.copy(countdown = current.countdown?.let { it.copy(paused = !it.paused) }) }
     }
 
     /** "Tentar de novo" no erro do trecho. */
@@ -401,12 +509,13 @@ class LessonStageController(
             )
         }
         player.stop()
-        _state.update { it.copy(playing = false, countdown = null) }
+        // O laço sai com o resto do progresso parcial (H9), sem evento (P38-q3).
+        _state.update { it.copy(playing = false, countdown = null, loopOn = false) }
     }
 
     private fun maybeAutoPlay() {
         val current = _state.value
-        if (exited || current.started || !autoPlayAllowed || !settled || holds.isNotEmpty()) return
+        if (exited || current.started || !autoPlayAllowed || !settled || clipHeld) return
         if (current.clipStatus != ClipStatus.Ready) return
         play()
     }
@@ -462,7 +571,7 @@ class LessonStageController(
 
     /** Toca o pedaço que acabou de ser escolhido, se nada segura o trecho (segundo plano, menu). */
     private fun playChosenRange() {
-        if (exited || holds.isNotEmpty() || _state.value.loopDragging != null) return
+        if (exited || clipHeld || _state.value.loopDragging != null) return
         play()
     }
 
@@ -493,10 +602,13 @@ class LessonStageController(
         if (stage == SubtitleStage.PORTUGUESE && !current.stage3Available) return
         if (current.loopDragging != null) return
         cancelCountdown()
-        // O pedaço vale só na etapa em que foi escolhido (P36d); a mesma etapa de novo toca o pedaço.
+        // O pedaço e o laço valem só na etapa em que foram escolhidos (P36d, P38b); a mesma etapa de
+        // novo toca o pedaço e mantém o laço.
         if (stage != current.stage) resetLoop()
         loopAdjusted = false
-        _state.update { it.copy(stage = stage, captionOn = stage != SubtitleStage.NONE) }
+        _state.update {
+            it.copy(stage = stage, captionOn = stage != SubtitleStage.NONE, loopOn = it.loopOn && stage == current.stage)
+        }
         seekTo(_state.value.loopRange?.startMs ?: 0)
         play()
         if (current.stage != stage) stageChanged(current.stage, stage, trigger)
@@ -504,8 +616,8 @@ class LessonStageController(
 
     /**
      * Abre o exercício na metade de baixo, com o trecho pausado (H5). Com o exercício recolhido, é o
-     * mesmo exercício voltando (P33d), pelo botão ([trigger] nulo) ou pelo fim do trecho: a etapa da
-     * primeira abertura fica. Só o "Pular" registra evento de etapa.
+     * mesmo exercício voltando (P33d), pelo círculo Seguir parado ([trigger] nulo, P40a) ou pelo fim do trecho: a etapa da
+     * primeira abertura fica. Só o círculo Seguir parado ([StageTrigger.SKIP]) registra evento de etapa.
      */
     private fun enterExercise(trigger: StageTrigger?) {
         val current = _state.value
@@ -520,7 +632,7 @@ class LessonStageController(
                 attempt = it.attempt.copy(answeredAfterStage = it.attempt.answeredAfterStage ?: it.stage),
             )
         }
-        // "Pular" fica registrado com a etapa em que o aluno respondeu (plano de teste LI-H4-05).
+        // O círculo parado fica registrado com a etapa em que o aluno respondeu (plano de teste LI-H4-05).
         if (trigger == StageTrigger.SKIP) stageChanged(current.stage, current.stage, trigger)
     }
 
@@ -565,13 +677,21 @@ class LessonStageController(
         val current = _state.value
         // Só o fim que o trecho alcança tocando conta. A busca do fim exato, ao levar a bolinha de fim
         // até a ponta (arrasto ou passo do leitor de tela), também deixa o player no fim, com o trecho
-        // pausado: isso não começa o aviso nem reabre o exercício (P36b, P36c, P36g).
+        // pausado: isso não começa a contagem nem reabre o exercício (P36b, P36c, P36g).
         if (!current.playing || current.loopDragging != null) return
         val loop = current.loopRange
         if (loop != null) {
-            // Pedaço que vai até o fim do trecho: volta na hora ao início dele, sem aviso, e a etapa
-            // não avança; também no exercício, aberto ou recolhido, que não reabre sozinho (P36c, P36-q2).
+            // Pedaço que vai até o fim do trecho: volta na hora ao início dele, sem contagem, e a etapa
+            // não avança; também no exercício, aberto ou recolhido, que não reabre sozinho (P36c,
+            // P36-q2): o anel do círculo Seguir não corre (P39c).
             seekTo(loop.startMs)
+            play()
+            return
+        }
+        if (current.loopOn) {
+            // Laço (P38b): volta na hora ao início do trecho, sem contagem; a etapa não avança, o
+            // exercício não abre sozinho e o anel não corre (P39c). A volta não soma em "repetições" (P38d).
+            seekTo(0)
             play()
             return
         }
@@ -579,12 +699,8 @@ class LessonStageController(
         ended = true
         _position.value = _state.value.durationMs
         _state.update { it.copy(playing = false, positionMs = it.durationMs) }
-        when (current.countdownAfterClipEnds()) {
-            CountdownTarget.ENGLISH_STAGE -> startCountdown(CountdownTarget.ENGLISH_STAGE, timing.toEnglishStageMillis)
-            // Também com o exercício recolhido: o mesmo exercício abre de novo (P33d).
-            CountdownTarget.EXERCISE -> startCountdown(CountdownTarget.EXERCISE, timing.toExerciseMillis)
-            null -> Unit
-        }
+        // Também com o exercício recolhido: o mesmo exercício abre de novo (P33d).
+        current.countdownAfterClipEnds()?.let(::startCountdown)
     }
 
     private fun onFailed(httpStatus: Int?) {
@@ -647,23 +763,42 @@ class LessonStageController(
             }
     }
 
-    private fun startCountdown(
-        target: CountdownTarget,
-        baseMillis: Long,
-    ) {
-        val total = baseMillis * if (screenReader) timing.screenReaderCountdownFactor else 1
-        _state.update { it.copy(countdown = Countdown(target, total, total)) }
+    /**
+     * O anel do círculo Seguir começa a correr (P39b). Com leitor de tela, dobra e só anda depois do
+     * anúncio; nunca fica abaixo do "Tempo para agir" (P39d). Em segundo plano, com o menu aberto ou
+     * durante um arrasto do feed, fica pausada onde estava.
+     */
+    private fun startCountdown(target: CountdownTarget) {
+        val base = timing.followCountdownMillis
+        val total = maxOf(if (screenReader) base * timing.screenReaderCountdownFactor else base, actionTimeoutMillis)
+        val announcement = if (screenReader) timing.followAnnouncementMillis else 0L
+        countdownRemainingMillis = total
+        countdownAnnouncementMillis = announcement
+        _state.update {
+            it.copy(countdown = Countdown(target, total, total, announcementMillis = announcement, paused = holds.isNotEmpty()))
+        }
         countdownJob?.cancel()
         countdownJob =
             scope.launch {
+                val tick = timing.countdownTickMillis
                 while (isActive) {
-                    delay(timing.countdownTickMillis)
-                    val countdown = _state.value.countdown ?: return@launch
-                    // Pausada no aviso, em segundo plano ou com o menu aberto, a contagem não anda.
-                    if (countdown.paused || holds.isNotEmpty()) continue
-                    val remaining = (countdown.remainingMillis - timing.countdownTickMillis).coerceAtLeast(0)
-                    _state.update { it.copy(countdown = countdown.copy(remainingMillis = remaining)) }
-                    if (remaining == 0L) break
+                    delay(tick)
+                    val shown = _state.value.countdown ?: return@launch
+                    if (holds.isNotEmpty()) continue
+                    val announcing = countdownAnnouncementMillis > 0
+                    if (announcing) {
+                        countdownAnnouncementMillis = (countdownAnnouncementMillis - tick).coerceAtLeast(0)
+                    } else {
+                        countdownRemainingMillis = (countdownRemainingMillis - tick).coerceAtLeast(0)
+                    }
+                    if (countdownRemainingMillis == 0L) break
+                    val next =
+                        shown.copy(remainingMillis = countdownRemainingMillis, announcementMillis = countdownAnnouncementMillis)
+                    val announcementEnded = announcing && next.announcementMillis == 0L
+                    // Os ticks no meio do segundo não publicam: a página não recompõe 10 vezes por segundo.
+                    if (announcementEnded || next.remainingSeconds != shown.remainingSeconds) {
+                        _state.update { it.copy(countdown = next) }
+                    }
                 }
                 finishCountdown()
             }

@@ -7,6 +7,7 @@ import com.moonglish.app.testing.FakeLessonsRepository
 import com.moonglish.app.testing.RecordingAnalyticsEvents
 import com.moonglish.app.testing.TEST_NOW
 import com.moonglish.app.testing.lessonDetail
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -18,8 +19,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Máquina de etapas da S-09 (D1, estados.md seções 5 e 10), com relógio virtual: começa sozinha
- * sem legenda, 2,5 s, etapa 2 com legenda em inglês, 1,5 s, exercício; e os controles.
+ * Máquina de etapas da S-09 (D1 com o círculo Seguir do P39, estados.md seções 5 e 10), com relógio
+ * virtual: começa sozinha sem legenda, anel de 5 s, etapa 2 com legenda em inglês, anel de 5 s,
+ * exercício; e os controles.
  */
 class LessonStageControllerTest {
     private val player = FakeClipPlayer()
@@ -61,10 +63,10 @@ class LessonStageControllerTest {
         runCurrent()
     }
 
-    /** Etapa 1 até o fim e a contagem de 2,5 s inteira: a etapa 2 toca. */
+    /** Etapa 1 até o fim e a contagem de 5 s inteira: a etapa 2 toca. */
     private fun TestScope.reachStage2() {
         endClip()
-        advanceTimeBy(2_501)
+        advanceTimeBy(5_001)
         runCurrent()
     }
 
@@ -118,18 +120,19 @@ class LessonStageControllerTest {
         }
 
     @Test
-    fun endOfStage1Waits2500msWithCountdownThenPlaysAgainWithEnglishCaption() =
+    fun endOfStage1RunsTheFollowRingFor5sThenPlaysAgainWithEnglishCaption() =
         runTest {
             startPlaying()
             endClip()
 
             val countdown = requireNotNull(state.countdown)
             assertEquals(CountdownTarget.ENGLISH_STAGE, countdown.target)
-            assertEquals(2_500, countdown.totalMillis)
-            assertEquals(3, countdown.remainingSeconds)
+            assertEquals(5_000, countdown.totalMillis)
+            assertEquals(5, countdown.remainingSeconds)
+            assertTrue(countdown.running)
             assertEquals(LessonStep.COUNTDOWN, state.step)
 
-            advanceTimeBy(2_400)
+            advanceTimeBy(4_900)
             runCurrent()
             assertEquals(SubtitleStage.NONE, state.stage)
             assertEquals(1, requireNotNull(state.countdown).remainingSeconds)
@@ -174,7 +177,7 @@ class LessonStageControllerTest {
         }
 
     @Test
-    fun endOfStage2Waits1500msThenOpensTheExerciseWithTheClipPaused() =
+    fun endOfStage2RunsTheFollowRingFor5sThenOpensTheExerciseWithTheClipPaused() =
         runTest {
             startPlaying()
             reachStage2()
@@ -182,8 +185,8 @@ class LessonStageControllerTest {
 
             val countdown = requireNotNull(state.countdown)
             assertEquals(CountdownTarget.EXERCISE, countdown.target)
-            assertEquals(1_500, countdown.totalMillis)
-            advanceTimeBy(1_400)
+            assertEquals(5_000, countdown.totalMillis)
+            advanceTimeBy(4_900)
             runCurrent()
             assertFalse(state.inExercise)
 
@@ -193,7 +196,7 @@ class LessonStageControllerTest {
             assertFalse(state.playing)
             assertEquals(LessonStep.EXERCISE, state.step)
             assertEquals(SubtitleStage.ENGLISH, state.attempt.answeredAfterStage)
-            assertFalse(state.canSkip)
+            assertFalse(state.canFollowToExercise)
 
             // Depois do exercício nada avança sozinho e o trecho não toca em laço.
             controller.togglePlay()
@@ -207,26 +210,146 @@ class LessonStageControllerTest {
         }
 
     @Test
-    fun countdownPausesResumesAndGoesNow() =
+    fun countdownPausesWithTheMenuStopsOnPlayAndFollowsNow() =
         runTest {
             startPlaying()
             endClip()
 
-            controller.countdownTogglePause()
+            // Menu aberto: "Contagem pausada", o anel fica onde estava e retoma de onde parou.
+            controller.setHold(LessonHold.MENU, true)
             advanceTimeBy(10_000)
             runCurrent()
-            assertEquals(2_500, requireNotNull(state.countdown).remainingMillis)
+            assertEquals(5_000, requireNotNull(state.countdown).remainingMillis)
             assertTrue(requireNotNull(state.countdown).paused)
 
-            controller.countdownTogglePause()
+            controller.setHold(LessonHold.MENU, false)
+            assertFalse(requireNotNull(state.countdown).paused)
             advanceTimeBy(1_000)
             runCurrent()
-            assertEquals(1_500, requireNotNull(state.countdown).remainingMillis)
+            assertEquals(4_000, requireNotNull(state.countdown).remainingMillis)
 
-            controller.countdownGoNow()
+            // Pausar (o mesmo que tocar no vídeo) para a contagem, sem tocar o trecho; o círculo volta
+            // a levar ao exercício (P39b, P39-q3).
+            controller.togglePlay()
+            runCurrent()
+            assertNull(state.countdown)
+            assertFalse(state.playing)
+            assertEquals(1, state.countdownStops)
+            assertTrue(state.canFollowToExercise)
+            assertEquals(CountdownTarget.EXERCISE, state.followTarget)
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            assertFalse(state.inExercise)
+
+            // Tocar de novo toca o trecho do início; no fim, o anel corre de novo e o círculo segue na hora.
+            controller.togglePlay()
+            assertTrue(state.playing)
+            assertEquals("seek:0", player.commands.last { it.startsWith("seek") })
+            endClip()
+            assertEquals(5_000, requireNotNull(state.countdown).totalMillis)
+            controller.follow()
             runCurrent()
             assertNull(state.countdown)
             assertEquals(SubtitleStage.ENGLISH, state.stage)
+        }
+
+    @Test
+    fun followCountdownPublishesStateOnlyWhenTheShownSecondChanges() =
+        runTest {
+            startPlaying(screenReader = true)
+            // Cada estado novo da página, como o LessonFeedViewModel o recebe.
+            val states = mutableListOf<LessonStageState>()
+            backgroundScope.launch { controller.state.collect { states += it } }
+            runCurrent()
+
+            // Com leitor de tela: 10 s depois de um anúncio de 2,5 s.
+            endClip()
+            assertEquals(Countdown(CountdownTarget.ENGLISH_STAGE, 10_000, 10_000, announcementMillis = 2_500), state.countdown)
+            states.clear()
+            val published = mutableListOf<Countdown?>()
+            backgroundScope.launch { controller.state.collect { published += it.countdown } }
+            runCurrent()
+            assertEquals(1, published.size)
+
+            // Durante o anúncio, nada; quando ele acaba, o anel passa a correr.
+            advanceTimeBy(2_499)
+            runCurrent()
+            assertEquals(1, published.size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(2, published.size)
+            assertEquals(10_000L, published.last()?.remainingMillis)
+            assertTrue(requireNotNull(published.last()).running)
+
+            // Os ticks de 100 ms no meio do segundo não publicam; o segundo que vira, sim.
+            advanceTimeBy(999)
+            runCurrent()
+            assertEquals(2, published.size)
+            advanceTimeBy(1)
+            runCurrent()
+            assertEquals(3, published.size)
+            assertEquals(9_000L, published.last()?.remainingMillis)
+            assertEquals(9, published.last()?.remainingSeconds)
+
+            // Pausar no meio do segundo publica o restante exato; parado, nada muda; retomar publica de novo.
+            advanceTimeBy(300)
+            runCurrent()
+            assertEquals(3, published.size)
+            controller.setHold(LessonHold.MENU, true)
+            runCurrent()
+            assertEquals(4, published.size)
+            assertEquals(8_700L, published.last()?.remainingMillis)
+            assertTrue(requireNotNull(published.last()).paused)
+            advanceTimeBy(5_000)
+            runCurrent()
+            assertEquals(4, published.size)
+            controller.setHold(LessonHold.MENU, false)
+            runCurrent()
+            assertEquals(5, published.size)
+            assertEquals(8_700L, published.last()?.remainingMillis)
+            assertTrue(requireNotNull(published.last()).running)
+
+            // Segue publicando só quando o segundo vira: 8, 7, ..., 1, e o fim tira a contagem.
+            advanceTimeBy(8_699)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            advanceTimeBy(1)
+            runCurrent()
+            val rest = published.drop(5)
+            assertEquals((8 downTo 1).toList(), rest.takeWhile { it != null }.map { it?.remainingSeconds })
+            assertEquals((8 downTo 1).map { it * 1_000L }, rest.takeWhile { it != null }.map { it?.remainingMillis })
+            assertNull(state.countdown)
+            assertEquals(SubtitleStage.ENGLISH, state.stage)
+
+            // A página inteira recebeu só esses estados durante a contagem: anúncio acabou, 9, pausa,
+            // retomada, 8 a 1 e o fim (o primeiro estado sem contagem).
+            val duringCountdown = states.takeWhile { it.countdown != null }
+            assertEquals(1 + 1 + 1 + 1 + 8, duringCountdown.size)
+            assertNull(states[duringCountdown.size].countdown)
+        }
+
+    @Test
+    fun turningTheLoopOnStopsTheFollowCountdown() =
+        runTest {
+            startPlaying()
+            endClip()
+            advanceTimeBy(1_000)
+            runCurrent()
+            assertEquals(4, requireNotNull(state.countdown).remainingSeconds)
+
+            // Ação "Ligar laço" do leitor de tela com o anel correndo: a contagem para, como no Repetir.
+            assertEquals(true, controller.toggleLoop())
+            runCurrent()
+            assertNull(state.countdown)
+            assertTrue(state.loopOn)
+
+            advanceTimeBy(10_000)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            assertFalse(state.inExercise)
+            assertTrue(state.loopOn)
+            assertNull(state.countdown)
         }
 
     @Test
@@ -245,7 +368,21 @@ class LessonStageControllerTest {
             runCurrent()
             assertTrue(state.playing)
             endClip()
-            assertEquals(5_000, requireNotNull(state.countdown).totalMillis)
+            // A contagem dobra para 10 s e só anda depois do anúncio (P39d).
+            val countdown = requireNotNull(state.countdown)
+            assertEquals(10_000, countdown.totalMillis)
+            assertFalse(countdown.running)
+            advanceTimeBy(2_500)
+            runCurrent()
+            assertEquals(10_000, requireNotNull(state.countdown).remainingMillis)
+            assertTrue(requireNotNull(state.countdown).running)
+            advanceTimeBy(9_950)
+            runCurrent()
+            assertEquals(SubtitleStage.NONE, state.stage)
+            advanceTimeBy(100)
+            runCurrent()
+            assertNull(state.countdown)
+            assertEquals(SubtitleStage.ENGLISH, state.stage)
         }
 
     @Test
@@ -265,7 +402,7 @@ class LessonStageControllerTest {
             assertTrue(state.playing)
             assertEquals(1, state.attempt.replayCount)
 
-            // Repetir durante a contagem cancela o aviso e toca de novo na mesma etapa.
+            // Repetir durante a contagem a para e toca de novo na mesma etapa.
             endClip()
             controller.repeat()
             runCurrent()
@@ -334,18 +471,18 @@ class LessonStageControllerTest {
         }
 
     @Test
-    fun skipToExerciseFromStage1OpensItAndKeepsThatItWasAnsweredAfterStage1() =
+    fun followCircleFromStage1OpensTheExerciseAndKeepsThatItWasAnsweredAfterStage1() =
         runTest {
             startPlaying()
-            assertTrue(state.canSkip)
+            assertTrue(state.canFollowToExercise)
 
-            controller.skipToExercise()
+            controller.follow()
             runCurrent()
 
             assertTrue(state.inExercise)
             assertFalse(state.playing)
             assertEquals(SubtitleStage.NONE, state.attempt.answeredAfterStage)
-            assertFalse(state.canSkip)
+            assertFalse(state.canFollowToExercise)
             assertEquals("skip", events.last(LessonEvents.SUBTITLE_STAGE_CHANGED)[LessonEvents.PROP_TRIGGER])
             assertEquals(1, events.last(LessonEvents.SUBTITLE_STAGE_CHANGED)[LessonEvents.PROP_FROM_STAGE])
         }
@@ -415,7 +552,7 @@ class LessonStageControllerTest {
             assertEquals("tab", events.last(LessonEvents.LESSON_EXITED)[LessonEvents.PROP_REASON])
 
             startPlaying()
-            controller.skipToExercise()
+            controller.follow()
             controller.exit(LessonExitReason.SWIPE)
             assertEquals("exercise", events.last(LessonEvents.LESSON_EXITED)[LessonEvents.PROP_STEP])
         }
@@ -441,10 +578,10 @@ class LessonStageControllerTest {
             controller.setHold(LessonHold.BACKGROUND, true)
             advanceTimeBy(10_000)
             runCurrent()
-            assertEquals("contagem parada em segundo plano", 2_500, requireNotNull(state.countdown).remainingMillis)
+            assertEquals("contagem parada em segundo plano", 5_000, requireNotNull(state.countdown).remainingMillis)
 
             controller.setHold(LessonHold.BACKGROUND, false)
-            controller.countdownGoNow()
+            controller.follow()
             runCurrent()
             assertTrue(state.playing)
             controller.setHold(LessonHold.BACKGROUND, true)
@@ -525,7 +662,7 @@ class LessonStageControllerTest {
             assertTrue(state.playing)
             assertEquals("play", player.commands.last())
 
-            // O trecho chega ao fim do pedaço: volta na hora ao início dele, sem aviso, e a etapa
+            // O trecho chega ao fim do pedaço: volta na hora ao início dele, sem contagem, e a etapa
             // não avança sozinha (P36c).
             endClip()
             assertNull(state.countdown)
@@ -571,8 +708,8 @@ class LessonStageControllerTest {
             assertEquals(listOf("seek:0", "loop:off", "play"), player.commands.takeLast(3))
             assertNull(player.loop)
 
-            // Sem pedaço, o fim do trecho volta a levar à etapa 2; arrastar durante o aviso cancela
-            // o aviso e a etapa fica.
+            // Sem pedaço, o fim do trecho volta a levar à etapa 2; arrastar com o anel correndo para
+            // a contagem e a etapa fica.
             endClip()
             assertEquals(CountdownTarget.ENGLISH_STAGE, state.countdown?.target)
             controller.startLoopDrag(LoopHandle.END)
@@ -618,10 +755,10 @@ class LessonStageControllerTest {
             assertEquals("seek:0", lastSeek)
             assertTrue(state.playing)
 
-            // Etapa 2, pedaço de 2 s até o fim do trecho e "Pular para o exercício": o pedaço continua.
+            // Etapa 2, pedaço de 2 s até o fim do trecho e o círculo Seguir parado: o pedaço continua.
             choose(LoopHandle.START, 2_000)
             assertEquals(LoopRange(2_000, 6_000), state.loopRange)
-            controller.skipToExercise()
+            controller.follow()
             runCurrent()
             assertTrue(state.inExercise)
             assertFalse(state.playing)
@@ -690,7 +827,7 @@ class LessonStageControllerTest {
             assertEquals("scrub:6000", player.commands.last())
             assertNull(state.countdown)
             assertEquals(LoopHandle.END, state.loopDragging)
-            // Soltar na ponta: o trecho inteiro toca do início, na mesma etapa, sem aviso.
+            // Soltar na ponta: o trecho inteiro toca do início, na mesma etapa, sem contagem.
             controller.releaseLoopHandle(LoopHandle.END)
             runCurrent()
             advanceTimeBy(5_000)
@@ -723,7 +860,7 @@ class LessonStageControllerTest {
             assertEquals(SubtitleStage.NONE, state.stage)
 
             // Com o exercício recolhido, o passo até a ponta não reabre o exercício (P33d só ao tocar).
-            controller.skipToExercise()
+            controller.follow()
             controller.collapseExercise()
             controller.stepLoopHandle(LoopHandle.END, forward = false)
             controller.stepLoopHandle(LoopHandle.END, forward = true)
@@ -741,25 +878,25 @@ class LessonStageControllerTest {
             player.clipEndMs = detail.clip.durationMs
             startPlaying()
 
-            // Sem pedaço, o fim tocando leva ao aviso entre etapas, como antes.
+            // Sem pedaço, o fim tocando leva à contagem entre etapas, como antes.
             endClip()
             assertEquals(CountdownTarget.ENGLISH_STAGE, state.countdown?.target)
-            controller.countdownGoNow()
+            controller.follow()
             runCurrent()
             assertEquals(SubtitleStage.ENGLISH, state.stage)
 
-            // Exercício recolhido: o fim tocando reabre o mesmo exercício depois do aviso (P33d).
-            controller.skipToExercise()
+            // Exercício recolhido: o fim tocando reabre o mesmo exercício depois da contagem (P33d).
+            controller.follow()
             controller.collapseExercise()
             controller.togglePlay()
             endClip()
             assertEquals(CountdownTarget.EXERCISE, state.countdown?.target)
-            advanceTimeBy(1_501)
+            advanceTimeBy(5_001)
             runCurrent()
             assertTrue(state.inExercise)
             assertNull(state.countdown)
 
-            // Com pedaço até o fim do trecho, o fim tocando volta ao início dele, sem aviso.
+            // Com pedaço até o fim do trecho, o fim tocando volta ao início dele, sem contagem.
             controller.collapseExercise()
             choose(LoopHandle.START, 2_000)
             assertTrue(state.playing)

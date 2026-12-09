@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Material Symbols Outlined (arrow_forward), peso 400, grau 0, tamanho óptico 24. Apache 2.0. Seta do círculo Seguir (P39). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:autoMirrored="true"
+    android:tint="?android:attr/colorControlNormal"
+    android:viewportWidth="960"
+    android:viewportHeight="960">
+    <!-- O viewBox do Material Symbols começa em y = -960; o grupo traz o desenho para a área visível. -->
+    <group android:translateY="960">
+        <path
+            android:fillColor="@android:color/white"
+            android:pathData="M647-440H160v-80h487L423-744l57-56 320 320-320 320-57-56 224-224Z" />
+    </group>
+</vector>

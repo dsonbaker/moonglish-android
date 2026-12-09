@@ -87,7 +87,15 @@ interface LessonActions {
 
     fun onTogglePlay() = Unit
 
+    /** Toque simples em Repetir (ou o primeiro de um toque duplo): volta ao início na hora (P38a). */
     fun onRepeat() = Unit
+
+    /**
+     * Segundo toque de um toque duplo em Repetir, ou a ação "Ligar laço"/"Desligar laço" do leitor de
+     * tela (P38a, P38c). Devolve o estado novo do laço, para a vibração e o anúncio, ou `null` quando
+     * nada mudou (com um pedaço escolhido, por exemplo).
+     */
+    fun onToggleLoop(): Boolean? = null
 
     fun onToggleSlow() = Unit
 
@@ -95,17 +103,14 @@ interface LessonActions {
 
     fun onSelectStage(stage: SubtitleStage) = Unit
 
-    fun onSkipToExercise() = Unit
+    /**
+     * Toque no círculo Seguir (P39): com o anel correndo, segue na hora para o destino da contagem;
+     * parado, abre o exercício na etapa atual ou, com o exercício recolhido, o mesmo exercício (P40a).
+     */
+    fun onFollow() = Unit
 
     /** Seta "Recolher exercício" no topo do painel (P33b). */
     fun onCollapseExercise() = Unit
-
-    /** "Voltar ao exercício", com o exercício recolhido (P33d). */
-    fun onReturnToExercise() = Unit
-
-    fun onCountdownGoNow() = Unit
-
-    fun onCountdownTogglePause() = Unit
 
     fun onStageMenuVisibilityChanged(open: Boolean) = Unit
 
@@ -137,6 +142,15 @@ interface LessonActions {
     fun onRetryLesson() = Unit
 
     fun onScreenReaderChanged(enabled: Boolean) = Unit
+
+    /**
+     * "Tempo para agir" das configurações de acessibilidade para a contagem do círculo Seguir, já
+     * calculado sobre os 5 s (P39d): a contagem nunca fica abaixo dele.
+     */
+    fun onActionTimeoutChanged(millis: Long) = Unit
+
+    /** O feed está sendo arrastado ou ainda se move: a contagem do círculo Seguir fica pausada (seção 5). */
+    fun onFeedDragChanged(dragging: Boolean) = Unit
 
     companion object None : LessonActions
 }
@@ -181,7 +195,9 @@ class LessonFeedViewModel(
     private var todayVisible = true
     private var playbackAllowed = false
     private var screenReader = false
+    private var actionTimeoutMillis = 0L
     private var inBackground = false
+    private var feedDragging = false
     private var pendingArrival = LessonArrival.OPEN
 
     private var controller: LessonStageController? = null
@@ -234,6 +250,18 @@ class LessonFeedViewModel(
 
     override fun onScreenReaderChanged(enabled: Boolean) {
         screenReader = enabled
+        controller?.setScreenReader(enabled)
+    }
+
+    override fun onActionTimeoutChanged(millis: Long) {
+        actionTimeoutMillis = millis
+        controller?.setActionTimeout(millis)
+    }
+
+    override fun onFeedDragChanged(dragging: Boolean) {
+        if (dragging == feedDragging) return
+        feedDragging = dragging
+        controller?.setHold(LessonHold.FEED_DRAG, dragging)
     }
 
     override fun onTogglePlay() {
@@ -243,6 +271,8 @@ class LessonFeedViewModel(
     override fun onRepeat() {
         controller?.repeat()
     }
+
+    override fun onToggleLoop(): Boolean? = controller?.toggleLoop()
 
     override fun onToggleSlow() {
         controller?.toggleSlow()
@@ -256,24 +286,12 @@ class LessonFeedViewModel(
         controller?.selectStage(stage)
     }
 
-    override fun onSkipToExercise() {
-        controller?.skipToExercise()
+    override fun onFollow() {
+        controller?.follow()
     }
 
     override fun onCollapseExercise() {
         controller?.collapseExercise()
-    }
-
-    override fun onReturnToExercise() {
-        controller?.returnToExercise()
-    }
-
-    override fun onCountdownGoNow() {
-        controller?.countdownGoNow()
-    }
-
-    override fun onCountdownTogglePause() {
-        controller?.countdownTogglePause()
     }
 
     override fun onStageMenuVisibilityChanged(open: Boolean) {
@@ -359,9 +377,11 @@ class LessonFeedViewModel(
             )
         controllerScope = scope
         controller = lesson
+        lesson.setActionTimeout(actionTimeoutMillis)
         lesson.start(pendingArrival, screenReader)
         lesson.setAutoPlayAllowed(playbackAllowed)
         if (inBackground) lesson.setHold(LessonHold.BACKGROUND, true)
+        if (feedDragging) lesson.setHold(LessonHold.FEED_DRAG, true)
         _state.update { it.copy(activeLessonId = lessonId, active = lesson.state.value) }
         scope.launch { lesson.state.collect { stage -> _state.update { it.copy(active = stage) } } }
         scope.launch { lesson.position.collect { _position.value = it } }

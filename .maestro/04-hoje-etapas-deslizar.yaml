@@ -9,11 +9,12 @@
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, today_feed,
 # today_lesson_page_N, today_page_announcement, lesson_stage_label, lesson_play, lesson_caption,
-# lesson_source, lesson_countdown, lesson_countdown_go, lesson_stage_2, lesson_exercise,
-# tab_today e tab_progress. Textos só onde o texto é o que se confere (rótulo da etapa, aviso de
-# contagem), iguais a strings.xml.
+# lesson_source, lesson_follow (círculo Seguir, P39), lesson_stage_2, lesson_exercise, tab_today e
+# tab_progress. Textos só onde o texto é o que se confere (rótulo da etapa, que mostra "A seguir: ..."
+# durante a contagem do círculo Seguir), iguais a strings.xml.
 # Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil. Os tempos de espera são
-# tetos: o trecho tem 8 s, a contagem 2,5 s e 1,5 s (D1). O ritmo em si é medido à mão (LI-H3-04).
+# tetos: o trecho tem 8 s e a contagem do círculo Seguir, 5 s (P39b). O ritmo em si é medido à mão
+# (LI-H3-04).
 # Atenção: no Maestro 2.13 o timeout do extendedWaitUntil conta a partir da última interação
 # (toque ou deslizar), não do começo do passo. Por isso os tetos depois de um toque cobrem todo o
 # caminho desde ele (etapa 1, contagem, etapa 2 e contagem: cerca de 20 s, teto de 60 s).
@@ -62,12 +63,12 @@ tags:
     id: lesson_source                          # origem e crédito
 - takeScreenshot: 04-hoje-etapas--01-etapa-1
 
-# Sem toque: aviso de 2,5 s, etapa 2 com legenda em inglês (LI-H3-03).
+# Sem toque: contagem de 5 s do círculo Seguir, etapa 2 com legenda em inglês (LI-H3-03, P39b).
 - extendedWaitUntil:
-    visible: "A seguir: legenda em inglês"
+    visible: "A seguir: legenda em inglês"     # rótulo da etapa durante a contagem
     timeout: 60000
 - assertVisible:
-    id: lesson_countdown_go                    # "Seguir agora"
+    id: lesson_follow                          # círculo Seguir
 - takeScreenshot: 04-hoje-etapas--02-aviso-legenda
 - extendedWaitUntil:
     visible:
@@ -80,7 +81,7 @@ tags:
     timeout: 60000
 - takeScreenshot: 04-hoje-etapas--03-etapa-2-legenda
 
-# Fim da etapa 2: aviso de 1,5 s e o marcador do exercício na metade de baixo, obra visível.
+# Fim da etapa 2: contagem de 5 s e o marcador do exercício na metade de baixo, obra visível.
 - extendedWaitUntil:
     visible: "A seguir: exercício"
     timeout: 60000
@@ -151,7 +152,7 @@ tags:
 - assertNotVisible: "Concluída"
 - takeScreenshot: 04-hoje-etapas--06-volta-etapa-1
 
-# Deslizar durante o aviso de contagem (LI-GS-05): sai, e a contagem não segue na página nova.
+# Deslizar durante a contagem do círculo Seguir (LI-GS-05): sai, e a contagem não segue na página nova.
 - extendedWaitUntil:
     visible: "A seguir: legenda em inglês"
     timeout: 60000
@@ -169,8 +170,7 @@ tags:
       id: lesson_stage_label
       text: "Etapa 1 de 3: ouça sem legenda"
     timeout: 30000
-- assertNotVisible:
-    id: lesson_countdown
+- assertNotVisible: "A seguir: .*"           # nenhuma contagem na página nova
 
 # Trocar de aba no meio da etapa 2 (LI-H9-02, LI-H2-15): ao voltar, mesma página, etapa 1 tocando.
 - tapOn:
@@ -218,10 +218,10 @@ tags:
     id: today_lesson_page_3
 - extendedWaitUntil:
     visible:
-      id: lesson_skip
+      id: lesson_follow                        # círculo Seguir parado: leva ao exercício (P39a)
     timeout: 30000
 - tapOn:
-    id: lesson_skip
+    id: lesson_follow
 - extendedWaitUntil:
     visible:
       id: lesson_exercise
