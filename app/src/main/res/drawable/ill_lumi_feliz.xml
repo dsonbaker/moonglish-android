@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp" android:height="48dp"
+    android:viewportWidth="200" android:viewportHeight="200">
+    <group android:name="apoio">
+        <path
+            android:name="disco_de_apoio"
+            android:fillColor="#FFDFE5FF"
+            android:pathData="M4,102 A96,96 0 1,0 196,102 A96,96 0 1,0 4,102 Z" />
+    </group>
+    <group android:name="antenas">
+        <group android:rotation="-26" android:pivotX="84" android:pivotY="66" android:name="antena_esq">
+            <path
+                android:name="antena_esq_haste"
+                android:fillColor="#FF25349E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M84,26 H84 A3,3 0 0,1 87,29 V67 A3,3 0 0,1 84,70 H84 A3,3 0 0,1 81,67 V29 A3,3 0 0,1 84,26 Z" />
+            <path
+                android:name="antena_esq_receptor"
+                android:fillColor="#FFFFC24B"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M74,24 A10,10 0 1,0 94,24 A10,10 0 1,0 74,24 Z" />
+        </group>
+        <group android:rotation="26" android:pivotX="116" android:pivotY="66" android:name="antena_dir">
+            <path
+                android:name="antena_dir_haste"
+                android:fillColor="#FF25349E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M116,26 H116 A3,3 0 0,1 119,29 V67 A3,3 0 0,1 116,70 H116 A3,3 0 0,1 113,67 V29 A3,3 0 0,1 116,26 Z" />
+            <path
+                android:name="antena_dir_receptor"
+                android:fillColor="#FFFFC24B"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M106,24 A10,10 0 1,0 126,24 A10,10 0 1,0 106,24 Z" />
+        </group>
+    </group>
+    <group android:name="bracos">
+        <group android:rotation="30" android:pivotX="65" android:pivotY="119.5">
+            <path
+                android:name="braco_esq"
+                android:fillColor="#FF2F4FF0"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M41.5,112 H62.5 A7.5,7.5 0 0,1 70,119.5 V119.5 A7.5,7.5 0 0,1 62.5,127 H41.5 A7.5,7.5 0 0,1 34,119.5 V119.5 A7.5,7.5 0 0,1 41.5,112 Z" />
+        </group>
+        <group android:rotation="-30" android:pivotX="135" android:pivotY="119.5">
+            <path
+                android:name="braco_dir"
+                android:fillColor="#FF2F4FF0"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M137.5,112 H158.5 A7.5,7.5 0 0,1 166,119.5 V119.5 A7.5,7.5 0 0,1 158.5,127 H137.5 A7.5,7.5 0 0,1 130,119.5 V119.5 A7.5,7.5 0 0,1 137.5,112 Z" />
+        </group>
+    </group>
+    <group android:name="pes">
+        <group android:rotation="0" android:pivotX="83" android:pivotY="167">
+            <path
+                android:name="pe_esq"
+                android:fillColor="#FF25349E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M77,160 H89 A7,7 0 0,1 96,167 V167 A7,7 0 0,1 89,174 H77 A7,7 0 0,1 70,167 V167 A7,7 0 0,1 77,160 Z" />
+        </group>
+        <group android:rotation="0" android:pivotX="117" android:pivotY="167">
+            <path
+                android:name="pe_dir"
+                android:fillColor="#FF25349E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M111,160 H123 A7,7 0 0,1 130,167 V167 A7,7 0 0,1 123,174 H111 A7,7 0 0,1 104,167 V167 A7,7 0 0,1 111,160 Z" />
+        </group>
+    </group>
+    <group android:name="corpo">
+        <path
+            android:name="corpo_forma"
+            android:fillColor="#FF2F4FF0"
+            android:strokeColor="#FF161A2E"
+            android:strokeWidth="2"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:pathData="M100,58 H100 A42,42 0 0,1 142,100 V126 A42,42 0 0,1 100,168 H100 A42,42 0 0,1 58,126 V100 A42,42 0 0,1 100,58 Z" />
+        <path
+            android:name="corpo_sombra"
+            android:fillColor="#FF25349E"
+            android:pathData="M128 70 Q141 88 141 110 V128 Q141 160 104 167 Q132 150 131 118 Q131 90 128 70 Z" />
+        <path
+            android:name="barriga"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M76,144 A24,16 0 1,0 124,144 A24,16 0 1,0 76,144 Z" />
+    </group>
+    <group android:name="rosto">
+        <group android:name="olhos">
+            <path
+                android:name="esclera_esq"
+                android:fillColor="#FFFFF1C2"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M72,98 A11,11 0 1,0 94,98 A11,11 0 1,0 72,98 Z" />
+            <path
+                android:name="pupila_esq"
+                android:fillColor="#FF161A2E"
+                android:pathData="M77.5,98 A5.5,7 0 1,0 88.5,98 A5.5,7 0 1,0 77.5,98 Z" />
+            <path
+                android:name="brilho_esq"
+                android:fillColor="#FFFFF1C2"
+                android:pathData="M82.7,94.8 A2.3,2.3 0 1,0 87.3,94.8 A2.3,2.3 0 1,0 82.7,94.8 Z" />
+            <path
+                android:name="esclera_dir"
+                android:fillColor="#FFFFF1C2"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M106,98 A11,11 0 1,0 128,98 A11,11 0 1,0 106,98 Z" />
+            <path
+                android:name="pupila_dir"
+                android:fillColor="#FF161A2E"
+                android:pathData="M111.5,98 A5.5,7 0 1,0 122.5,98 A5.5,7 0 1,0 111.5,98 Z" />
+            <path
+                android:name="brilho_dir"
+                android:fillColor="#FFFFF1C2"
+                android:pathData="M116.7,94.8 A2.3,2.3 0 1,0 121.3,94.8 A2.3,2.3 0 1,0 116.7,94.8 Z" />
+        </group>
+        <group android:name="palpebras">
+            <path
+                android:name="palpebra_esq"
+                android:fillColor="#FF2F4FF0"
+                android:strokeColor="#FF2F4FF0"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M72.11 102 Q83 98 93.89 102 A11.6 11.6 0 0 1 72.11 102 Z" />
+            <path
+                android:name="palpebra_esq_linha"
+                android:fillColor="#FF161A2E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M72.11 102 Q83 98 93.89 102 Q83 96.4 72.11 102 Z" />
+            <path
+                android:name="palpebra_dir"
+                android:fillColor="#FF2F4FF0"
+                android:strokeColor="#FF2F4FF0"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M106.11 102 Q117 98 127.89 102 A11.6 11.6 0 0 1 106.11 102 Z" />
+            <path
+                android:name="palpebra_dir_linha"
+                android:fillColor="#FF161A2E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M106.11 102 Q117 98 127.89 102 Q117 96.4 106.11 102 Z" />
+        </group>
+        <group android:name="sobrancelhas">
+            <path
+                android:name="sobrancelha_esq"
+                android:fillColor="#FF161A2E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M76 80 Q83 75.5 90 81 Q83 79.5 76 80 Z" />
+            <path
+                android:name="sobrancelha_dir"
+                android:fillColor="#FF161A2E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M110 81 Q117 75.5 124 80 Q117 79.5 110 81 Z" />
+        </group>
+        <group android:name="boca">
+            <path
+                android:name="boca_forma"
+                android:fillColor="#FF161A2E"
+                android:strokeColor="#FF161A2E"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M88 115 Q100 117 112 115 Q111 129 100 129 Q89 129 88 115 Z" />
+            <path
+                android:name="lingua"
+                android:fillColor="#FFFF9A8F"
+                android:pathData="M94,125.5 A6,3.2 0 1,0 106,125.5 A6,3.2 0 1,0 94,125.5 Z" />
+        </group>
+    </group>
+</vector>

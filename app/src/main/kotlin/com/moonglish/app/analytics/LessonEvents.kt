@@ -22,6 +22,18 @@ object LessonEvents {
      */
     const val LESSON_LOOP_TOGGLED = "lesson_loop_toggled"
 
+    /**
+     * "Conferir resposta" corrigido (estados.md seção 15): o exercício, a tentativa, a etapa e as ajudas
+     * da Tentativa e se acertou. Nunca a resposta: nem a opção escolhida nem o texto digitado.
+     */
+    const val EXERCISE_ANSWERED = "exercise_answered"
+
+    /**
+     * A S-11 apareceu (estados.md seção 15): a lição, os acertos (só a primeira tentativa, D5) e o total
+     * de exercícios. Sai uma vez por execução, com ou sem rede; nada pessoal.
+     */
+    const val LESSON_COMPLETED = "lesson_completed"
+
     const val PROP_LESSON_ID = "lesson_id"
     const val PROP_ARRIVAL = "arrival"
     const val PROP_FROM_STAGE = "from_stage"
@@ -30,6 +42,16 @@ object LessonEvents {
     const val PROP_STEP = "step"
     const val PROP_STAGE = "stage"
     const val PROP_REASON = "reason"
+    const val PROP_EXERCISE_ID = "exercise_id"
+    const val PROP_ATTEMPT_NUMBER = "attempt_number"
+    const val PROP_SUBTITLE_STAGE = "subtitle_stage"
+    const val PROP_SUBTITLE_MANUALLY_ENABLED = "subtitle_manually_enabled"
+    const val PROP_SLOW_PLAYBACK_USED = "slow_playback_used"
+    const val PROP_REPLAY_COUNT = "replay_count"
+    const val PROP_LOOP_RANGE_USED = "loop_range_used"
+    const val PROP_CORRECT = "correct"
+    const val PROP_CORRECT_COUNT = "correct_count"
+    const val PROP_TOTAL = "total"
 
     /** Estado do laço depois do toque: [LOOP_ON] ou [LOOP_OFF]. */
     const val PROP_LOOP_STATE = "state"

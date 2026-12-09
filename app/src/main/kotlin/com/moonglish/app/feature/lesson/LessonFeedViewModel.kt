@@ -8,13 +8,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.Player
 import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.data.attempts.AttemptRecorder
+import com.moonglish.app.data.completions.CompletionRecorder
 import com.moonglish.app.data.lessons.LessonDetail
 import com.moonglish.app.data.lessons.LessonsRepository
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.media.ClipPlayer
+import com.moonglish.app.media.ExplanationPlayer
 import com.moonglish.app.media.Media3ClipPlayer
+import com.moonglish.app.media.Media3ExplanationPlayer
 import com.moonglish.app.media.PreloadRequest
 import com.moonglish.app.media.PreloadWindow
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +54,13 @@ data class LessonFeedState(
     val details: Map<String, LessonDetailState> = emptyMap(),
     val activeLessonId: String? = null,
     val active: LessonStageState? = null,
+    /**
+     * O aparelho está sem rede. Com o trecho já carregado, a lição segue e a página avisa que as
+     * respostas vão ser enviadas quando a conexão voltar (D4, estados.md seção 10).
+     */
+    val offline: Boolean = false,
+    /** As ocorrências e as mídias da Explicação do erro (S-10) da lição em andamento. */
+    val explanationMedia: ExplanationMediaState = ExplanationMediaState(),
 )
 
 /**
@@ -114,6 +125,12 @@ interface LessonActions {
 
     fun onStageMenuVisibilityChanged(open: Boolean) = Unit
 
+    /**
+     * O menu "Mais opções" ou o sheet "Créditos do trecho" abriu ou fechou ([open] vale enquanto um
+     * dos dois está na tela): pausa o trecho e a contagem, sem Tentativa nem evento (P41c).
+     */
+    fun onOptionsVisibilityChanged(open: Boolean) = Unit
+
     /** O aluno começou a arrastar a bolinha [handle] da barra de tempo (P36b). */
     fun onLoopDragStart(handle: LoopHandle) = Unit
 
@@ -152,6 +169,42 @@ interface LessonActions {
     /** O feed está sendo arrastado ou ainda se move: a contagem do círculo Seguir fica pausada (seção 5). */
     fun onFeedDragChanged(dragging: Boolean) = Unit
 
+    /** Marca a opção [optionId] no exercício de escolha (H5). */
+    fun onSelectOption(optionId: String) = Unit
+
+    /** "Conferir resposta"; [typedAnswer] é o texto da lacuna (vazio na escolha). */
+    fun onCheckAnswer(typedAnswer: String) = Unit
+
+    /** "Próximo exercício" ou "Ver resultado". */
+    fun onContinueAfterAnswer() = Unit
+
+    /** "Responder de novo" na repetição do fim (H8). */
+    fun onStartRepeat() = Unit
+
+    /** "Continuar", arrastar para fechar ou o voltar do sistema na Explicação do erro (S-10). */
+    fun onCloseExplanation() = Unit
+
+    /** Toque na ocorrência [index] da S-10: abre o player em tela cheia nela (seção 11.1). */
+    fun onOpenOccurrence(index: Int) = Unit
+
+    /** O mini-feed do player de ocorrência encaixou na ocorrência [index]. */
+    fun onShowOccurrence(index: Int) = Unit
+
+    /** X, voltar do sistema ou Esc no player de ocorrência: volta à S-10. */
+    fun onCloseOccurrence() = Unit
+
+    /** Tocar e pausar a ocorrência em tela cheia (também o toque no vídeo). */
+    fun onToggleOccurrencePlay() = Unit
+
+    /** "Repetir" na ocorrência em tela cheia. */
+    fun onRepeatOccurrence() = Unit
+
+    /** "Tentar de novo" na ocorrência [index], no card ou na página do player. */
+    fun onRetryOccurrence(index: Int) = Unit
+
+    /** "Ouvir a 0,75x" na S-10: toca ou pausa o trecho da lição mais devagar. */
+    fun onToggleSlowListen() = Unit
+
     companion object None : LessonActions
 }
 
@@ -164,6 +217,10 @@ interface LessonActions {
  *   parcial é descartado; `lesson_exited` registra o passo (F1). Na volta, a lição recomeça.
  * - Segundo plano: o trecho pausa e, na volta, fica pausado; não conta como saída (Q5).
  * - O trecho só toca sozinho com a S-40 resolvida (Q1).
+ * - Cada resposta vai para [attempts], a fila de Tentativas do processo, que sobrevive à saída da
+ *   lição e ao app fechado (D4, Q6).
+ * - A lição concluída (S-11) vai para [completions], a fila de conclusões do processo, com a chave da
+ *   execução (H8); deslizar para fora da S-11 não cancela o envio.
  */
 class LessonFeedViewModel(
     private val repository: LessonsRepository,
@@ -172,14 +229,30 @@ class LessonFeedViewModel(
     private val connectivity: ConnectivityMonitor,
     private val now: () -> Instant = Instant::now,
     private val timing: LessonTiming = LessonTiming(),
+    private val attempts: AttemptRecorder = AttemptRecorder.None,
+    private val completions: CompletionRecorder = CompletionRecorder.None,
+    private val explanationPlayer: ExplanationPlayer = ExplanationPlayer.None,
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
     val state: StateFlow<LessonFeedState> = _state.asStateFlow()
 
+    init {
+        viewModelScope.launch {
+            connectivity.online.collect { online -> _state.update { it.copy(offline = !online) } }
+        }
+    }
+
     /** Posição contínua do trecho da página encaixada, só para a legenda e a barra de tempo. */
     private val _position = MutableStateFlow(0L)
     val position: StateFlow<Long> = _position.asStateFlow()
+
+    /** Posição da mídia da S-10 (ocorrência ou trecho a 0,75x), só para a legenda e a barra de tempo. */
+    private val _explanationPosition = MutableStateFlow(0L)
+    val explanationPosition: StateFlow<Long> = _explanationPosition.asStateFlow()
+
+    /** O player do Media3 da S-10, para a superfície de vídeo da ocorrência em tela cheia. */
+    val explanationSurface: StateFlow<Player?> get() = explanationPlayer.surfacePlayer
 
     /** O player do Media3 de cada página que tem um (a da tela e as vizinhas), para a superfície de vídeo. */
     val pagePlayers: StateFlow<Map<Int, Player>> get() = player.pagePlayers
@@ -201,6 +274,7 @@ class LessonFeedViewModel(
     private var pendingArrival = LessonArrival.OPEN
 
     private var controller: LessonStageController? = null
+    private var explanationMedia: ExplanationMediaController? = null
     private var controllerScope: CoroutineScope? = null
     private val detailJobs = mutableMapOf<String, Job>()
 
@@ -241,6 +315,7 @@ class LessonFeedViewModel(
     fun onAppBackground() {
         inBackground = true
         controller?.setHold(LessonHold.BACKGROUND, true)
+        explanationMedia?.pause()
     }
 
     fun onAppForeground() {
@@ -298,6 +373,10 @@ class LessonFeedViewModel(
         controller?.setHold(LessonHold.MENU, open)
     }
 
+    override fun onOptionsVisibilityChanged(open: Boolean) {
+        controller?.setHold(LessonHold.OPTIONS, open)
+    }
+
     override fun onLoopDragStart(handle: LoopHandle) {
         controller?.startLoopDrag(handle)
     }
@@ -321,6 +400,54 @@ class LessonFeedViewModel(
         controller?.stepLoopHandle(handle, forward)
     }
 
+    override fun onSelectOption(optionId: String) {
+        controller?.selectOption(optionId)
+    }
+
+    override fun onCheckAnswer(typedAnswer: String) {
+        controller?.checkAnswer(typedAnswer)
+    }
+
+    override fun onContinueAfterAnswer() {
+        controller?.continueAfterAnswer()
+    }
+
+    override fun onStartRepeat() {
+        controller?.startRepeat()
+    }
+
+    override fun onCloseExplanation() {
+        controller?.closeExplanation()
+    }
+
+    override fun onOpenOccurrence(index: Int) {
+        explanationMedia?.openOccurrence(index)
+    }
+
+    override fun onShowOccurrence(index: Int) {
+        explanationMedia?.showOccurrence(index)
+    }
+
+    override fun onCloseOccurrence() {
+        explanationMedia?.closeOccurrence()
+    }
+
+    override fun onToggleOccurrencePlay() {
+        explanationMedia?.toggleOccurrencePlay()
+    }
+
+    override fun onRepeatOccurrence() {
+        explanationMedia?.repeatOccurrence()
+    }
+
+    override fun onRetryOccurrence(index: Int) {
+        explanationMedia?.retryOccurrence(index)
+    }
+
+    override fun onToggleSlowListen() {
+        explanationMedia?.toggleSlowListen()
+    }
+
     override fun onRetryLesson() {
         val lessonId = _state.value.activeLessonId ?: return
         val active = controller
@@ -334,6 +461,7 @@ class LessonFeedViewModel(
     override fun onCleared() {
         controllerScope?.cancel()
         player.release()
+        explanationPlayer.release()
     }
 
     private fun startLesson(
@@ -374,25 +502,52 @@ class LessonFeedViewModel(
                 isOnline = connectivity::isOnline,
                 timing = timing,
                 onPlaybackRenewed = { playback -> rememberPlayback(lessonId, playback) },
+                exercises = detail.exercises,
+                recordAttempt = attempts,
+                recordCompletion = completions,
+            )
+        val media =
+            ExplanationMediaController(
+                player = explanationPlayer,
+                renewPlayback = repository::renewPlayback,
+                scope = scope,
+                now = now,
+                isOnline = connectivity::isOnline,
+                online = connectivity.online,
+                screenReader = { screenReader },
+                timing = timing,
             )
         controllerScope = scope
         controller = lesson
+        explanationMedia = media
         lesson.setActionTimeout(actionTimeoutMillis)
         lesson.start(pendingArrival, screenReader)
         lesson.setAutoPlayAllowed(playbackAllowed)
         if (inBackground) lesson.setHold(LessonHold.BACKGROUND, true)
         if (feedDragging) lesson.setHold(LessonHold.FEED_DRAG, true)
-        _state.update { it.copy(activeLessonId = lessonId, active = lesson.state.value) }
-        scope.launch { lesson.state.collect { stage -> _state.update { it.copy(active = stage) } } }
+        _state.update { it.copy(activeLessonId = lessonId, active = lesson.state.value, explanationMedia = media.state.value) }
+        val explanationSync = ExplanationMediaSync(media) { loadedDetail(lessonId) ?: detail }
+        scope.launch {
+            lesson.state.collect { stage ->
+                explanationSync.onStage(stage)
+                _state.update { it.copy(active = stage) }
+            }
+        }
         scope.launch { lesson.position.collect { _position.value = it } }
+        scope.launch { media.state.collect { explanation -> _state.update { it.copy(explanationMedia = explanation) } } }
+        scope.launch { media.position.collect { _explanationPosition.value = it } }
     }
 
     private fun exitActive(reason: LessonExitReason) {
         controller?.exit(reason)
+        explanationMedia?.stop()
         controllerScope?.cancel()
         controller = null
+        explanationMedia = null
         controllerScope = null
-        if (_state.value.activeLessonId != null) _state.update { it.copy(activeLessonId = null, active = null) }
+        if (_state.value.activeLessonId != null) {
+            _state.update { it.copy(activeLessonId = null, active = null, explanationMedia = ExplanationMediaState()) }
+        }
     }
 
     /**
@@ -473,6 +628,9 @@ class LessonFeedViewModel(
                         player = Media3ClipPlayer(app),
                         events = app.analytics,
                         connectivity = app.container.connectivity,
+                        attempts = app.container.attemptQueue,
+                        completions = app.container.completionQueue,
+                        explanationPlayer = Media3ExplanationPlayer(app),
                     )
                 }
             }

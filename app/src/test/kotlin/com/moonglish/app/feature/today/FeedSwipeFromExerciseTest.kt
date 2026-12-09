@@ -32,10 +32,12 @@ import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ClipStatus
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonArrival
+import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
 import com.moonglish.app.feature.lesson.LessonStageState
 import com.moonglish.app.feature.today.TodayTestTags.lessonPage
 import com.moonglish.app.testing.contractLessons
+import com.moonglish.app.testing.lessonDetail
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -87,8 +89,13 @@ class FeedSwipeFromExerciseTest {
                     if (id == null) {
                         LessonFeedState()
                     } else {
-                        // Só a lição em que o feed abre já está no exercício.
-                        LessonFeedState(activeLessonId = id, active = session(id, inExercise = settled.size == 1))
+                        // Só a lição em que o feed abre já está no exercício, com o exercício de
+                        // escolha do contrato no painel (ticket 05).
+                        LessonFeedState(
+                            details = mapOf(id to LessonDetailState.Loaded(lessonDetail(id = id))),
+                            activeLessonId = id,
+                            active = session(id, inExercise = settled.size == 1),
+                        )
                     }
             }
         }
@@ -227,7 +234,7 @@ class FeedSwipeFromExerciseTest {
         assertEquals(listOf(startPage, startPage + 1), settled)
     }
 
-    /** Tela baixa com fonte grande: o painel fica com 136 dp e o conteúdo dele passa disso. */
+    /** Tela baixa com fonte grande: o exercício de escolha passa do espaço da parte que rola do painel. */
     @Test
     @Config(qualifiers = "w411dp-h480dp")
     fun nestedPanelScrollsFirstAndAtTheEdgeTheNextDragMovesTheFeed() {
@@ -235,7 +242,7 @@ class FeedSwipeFromExerciseTest {
         val overflow = panelRange().maxValue()
         assertTrue("o conteúdo do painel deveria passar do espaço (máximo $overflow px)", overflow > 0f)
         val feedHeight = feedNode().getBoundsInRoot().let { it.bottom - it.top }
-        val panel = composeRule.onNode(exerciseOf(startPage)).getBoundsInRoot()
+        val panel = composeRule.onNode(panelScroll()).getBoundsInRoot()
         val from = (panel.top + (panel.bottom - panel.top) * PANEL_TOUCH_POINT) / feedHeight
         // Arrastos curtos, menores que um terço da página: rolam o painel até a borda e o feed
         // continua encaixado na mesma lição. O último passa da borda e, pelo P29c, o resto dele
@@ -391,10 +398,13 @@ class FeedSwipeFromExerciseTest {
         assertEquals(listOf(startPage, startPage + 1), settled)
     }
 
-    /** Ponto de toque no painel do exercício, como fração da altura do feed. */
+    /**
+     * Ponto de toque na parte que rola do painel do exercício, como fração da altura do feed. O botão
+     * do rodapé ("Conferir resposta") fica fixo fora da rolagem (seção 10) e não é ponto de arrasto do painel.
+     */
     private fun panelTouchFraction(): Float {
         val feedBounds = feedNode().getBoundsInRoot()
-        val panel = composeRule.onNode(exerciseOf(startPage)).getBoundsInRoot()
+        val panel = composeRule.onNode(panelScroll()).getBoundsInRoot()
         return (panel.top + (panel.bottom - panel.top) * PANEL_TOUCH_POINT - feedBounds.top) / (feedBounds.bottom - feedBounds.top)
     }
 
@@ -411,7 +421,8 @@ class FeedSwipeFromExerciseTest {
     private operator fun Dp.div(other: Dp): Float = value / other.value
 
     private companion object {
-        const val LARGE_FONT = 3f
+        /** A maior escala de fonte do sistema (200%, Android 14+). */
+        const val LARGE_FONT = 2f
         const val PANEL_TOUCH_POINT = 0.8f
         const val SHORT_DRAG_SHARE = 0.4f
         const val MAX_SHORT_DRAGS = 6
@@ -422,11 +433,12 @@ class FeedSwipeFromExerciseTest {
         const val QUICK_FLICK_MS = 100L
 
         /**
-         * Arrasto longo do P29c, um passo de 5% da altura a cada quadro de evento: 12 passos (60%,
-         * mais que a rolagem do painel) e mais 3 depois da borda, soltando em movimento.
+         * Arrasto longo do P29c, um passo de 5% da altura a cada quadro de evento: 14 passos (70%,
+         * mais que a rolagem do painel com o exercício de escolha) e mais 2 depois da borda, soltando
+         * em movimento, sem o dedo sair do feed.
          */
-        const val DRAG_STEPS = 12
-        const val MORE_DRAG_STEPS = 3
+        const val DRAG_STEPS = 14
+        const val MORE_DRAG_STEPS = 2
         const val DRAG_STEP = 0.05f
 
         /** Quadros conferidos depois de soltar: mais que a animação de encaixe do pager. */

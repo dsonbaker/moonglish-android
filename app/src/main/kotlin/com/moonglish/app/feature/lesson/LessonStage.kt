@@ -1,5 +1,6 @@
 package com.moonglish.app.feature.lesson
 
+import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.TranscriptCue
 
@@ -22,6 +23,9 @@ enum class StageTrigger(
     AUTOMATIC("automatic"),
     SELECTOR("selector"),
     SKIP("skip"),
+
+    /** A lacuna abriu e o player voltou para a etapa 1 (D2). */
+    GAP("gap"),
 }
 
 /** Como o aluno chegou à página (`lesson_started`, estados.md seção 15). */
@@ -112,8 +116,8 @@ sealed interface ClipStatus {
 }
 
 /**
- * Ajudas que a Tentativa vai levar no ticket 05 (`exercise_attempt`). Aqui ficam só guardadas na
- * lição em andamento e são descartadas ao sair (H9).
+ * Ajudas que a Tentativa leva (`exercise_attempt`), contadas desde que o exercício abriu (o primeiro,
+ * desde o começo da lição). Ficam na lição em andamento e são descartadas ao sair (H9).
  */
 data class AttemptHelps(
     /** Legenda ligada à mão na etapa 1 (`subtitle_manually_enabled`). */
@@ -160,6 +164,17 @@ data class LessonTiming(
     val loadTimeoutMillis: Long = 20_000,
     /** Frequência com que a posição do trecho é lida para a legenda e a barra de tempo. */
     val positionTickMillis: Long = 50,
+    /** Resposta certa até a etapa 3 (ou o botão de seguir): "Você acertou." na tela (D1). */
+    val correctFeedbackMillis: Long = 1_200,
+    /** Resposta errada até a S-10 abrir: "Não era essa resposta." na tela (D1). */
+    val wrongFeedbackMillis: Long = 900,
+    /** "Continuar" na S-10 até a etapa 3 tocar sozinha, na primeira resposta da lição (estados.md seção 5). */
+    val explanationContinueMillis: Long = 500,
+    /**
+     * Com rede, quanto a resposta espera a correção do servidor. Passou disso, vale a do aparelho e a
+     * Tentativa continua na fila: a lição não trava esperando a rede (D4).
+     */
+    val serverGradeTimeoutMillis: Long = 3_000,
 ) {
     companion object {
         /** Contagem do círculo Seguir sem leitor de tela (P39b); base do "Tempo para agir" (P39d). */
@@ -174,9 +189,15 @@ data class LessonTiming(
 data class LessonStageState(
     val lessonId: String,
     val durationMs: Long,
+    /**
+     * Identifica esta visita à página (um controlador por visita): a tela usa para saber que a reação
+     * do Lumi a uma resposta já apareceu, mesmo depois de recriar a Activity, sem confundir com a
+     * mesma resposta numa visita seguinte. Sem relação com nenhuma chave enviada ao servidor.
+     */
+    val visitId: String = "",
     val clipStatus: ClipStatus = ClipStatus.Loading,
     val stage: SubtitleStage = SubtitleStage.NONE,
-    /** O exercício está aberto na metade de baixo (no ticket 04, um marcador). */
+    /** O exercício está aberto na metade de baixo. */
     val inExercise: Boolean = false,
     /**
      * O exercício já abriu e o aluno o recolheu (P33c): a página volta ao arranjo de assistir, com o
@@ -203,7 +224,7 @@ data class LessonStageState(
     val positionMs: Long = 0,
     /** O trecho já começou nesta visita (`lesson_started` registrado). */
     val started: Boolean = false,
-    /** A etapa 3 só fica disponível depois da resposta (ticket 05). */
+    /** A etapa 3 só fica disponível depois da primeira resposta da lição (H3). */
     val stage3Available: Boolean = false,
     val attempt: AttemptHelps = AttemptHelps(),
     /**
@@ -220,7 +241,26 @@ data class LessonStageState(
      * de etapa, responder, sair ou escolher um pedaço (P38-q1). Não entra na Tentativa (P38d).
      */
     val loopOn: Boolean = false,
+    /**
+     * Os exercícios da lição (H5, H6, H8): qual está na tela, a resposta e o que falta. Nulo até o
+     * primeiro exercício abrir, e sempre nula numa lição sem exercícios.
+     */
+    val exercise: ExerciseProgress? = null,
+    /**
+     * Como está o envio da conclusão depois da S-11 aparecer: nulo enquanto o primeiro envio não
+     * respondeu (nada aparece, o envio roda em segundo plano), e a nota da S-11 sem rede ou com erro
+     * até a fila enviar (estados.md seção 12).
+     */
+    val completionDelivery: CompletionDelivery? = null,
+    /**
+     * A Explicação do erro (S-10) aberta sobre a página depois de uma resposta errada (H7): o trecho fica
+     * pausado e o feed travado até "Continuar", arrastar para fechar ou o voltar do sistema.
+     */
+    val explanation: ErrorExplanation? = null,
 ) {
+    /** A lição terminou ("Ver resultado"): o que a S-11 mostra. */
+    val result: LessonResult? get() = exercise?.result
+
     /** Sem o trecho não dá para responder (H9): nada de exercício nem círculo Seguir fora do pronto. */
     val canAnswer: Boolean get() = clipStatus == ClipStatus.Ready
 
@@ -273,7 +313,7 @@ data class LessonStageState(
  */
 internal fun LessonStageState.countdownAfterClipEnds(): CountdownTarget? =
     when {
-        !canAnswer || inExercise || countdown != null || loopRange != null || loopOn -> null
+        !canAnswer || inExercise || countdown != null || loopRange != null || loopOn || result != null -> null
         exerciseCollapsed -> CountdownTarget.EXERCISE
         stage == SubtitleStage.NONE -> CountdownTarget.ENGLISH_STAGE
         stage == SubtitleStage.ENGLISH && attempt.answeredAfterStage == null -> CountdownTarget.EXERCISE
@@ -303,3 +343,92 @@ internal fun LessonStageState.cueAt(
 }
 
 private const val MILLIS_PER_SECOND = 1_000L
+
+/**
+ * Onde o exercício da tela está (estados.md seção 10): respondendo, esperando a correção do servidor,
+ * mostrando o resultado durante a pausa do D1, com o resultado e o botão de seguir, no aviso da
+ * repetição ou com a lição terminada.
+ */
+enum class ExercisePhase {
+    /** Escolhendo a opção ou digitando a lacuna; "Conferir resposta". */
+    ANSWERING,
+
+    /** A resposta saiu e a correção do servidor ainda não voltou (no máximo [LessonTiming.serverGradeTimeoutMillis]). */
+    CHECKING,
+
+    /** "Você acertou." por 1,2 s ou "Não era essa resposta." por 0,9 s, sem botão (D1). */
+    FEEDBACK,
+
+    /** O resultado e "Próximo exercício" ou "Ver resultado". Nada avança sozinho (D1). */
+    ANSWERED,
+
+    /** "Este exercício volta uma vez", com "Responder de novo" (H8). */
+    REPEAT_INTRO,
+
+    /** "Ver resultado": a lição terminou e a S-11 mostra [ExerciseProgress.result]. */
+    FINISHED,
+}
+
+/** Quem corrigiu a resposta mostrada: o servidor, com rede, ou o aparelho, sem rede (C3). */
+enum class GradedBy {
+    SERVER,
+    DEVICE,
+}
+
+/** O resultado de uma resposta, como aparece no painel. */
+data class AnswerOutcome(
+    val correct: Boolean,
+    /** A resposta certa; aparece na segunda tentativa errada ("Resposta certa: gonna"). */
+    val expectedAnswer: String,
+    val gradedBy: GradedBy,
+)
+
+/** O que a S-11 mostra: acertos só da primeira tentativa (D5) e o total de exercícios. */
+data class LessonResult(
+    val correctCount: Int,
+    val total: Int,
+)
+
+/** O botão depois da resposta: "Próximo exercício" (há outro, ou uma repetição) ou "Ver resultado". */
+enum class ExerciseNextAction {
+    NEXT,
+    FINISH,
+}
+
+/**
+ * Os exercícios da lição em andamento (H5, H6, H8). Primeiro todos na ordem (escolha, depois lacuna,
+ * D2); depois, uma vez cada, os errados na primeira tentativa (H8). A resposta em andamento fica aqui,
+ * para o exercício recolhido voltar como estava (P33d).
+ */
+data class ExerciseProgress(
+    /** Posição do exercício da tela na lista da lição. */
+    val index: Int,
+    val total: Int,
+    /** 1 na primeira passada; 2 na repetição do fim. */
+    val attemptNumber: Int = 1,
+    val phase: ExercisePhase = ExercisePhase.ANSWERING,
+    /** A opção marcada na escolha. */
+    val selectedOptionId: String? = null,
+    val outcome: AnswerOutcome? = null,
+    /**
+     * A etapa mais alta escolhida desde que o exercício abriu (o primeiro, desde o começo da lição): é a
+     * etapa que a Tentativa registra (`subtitle_stage`). Ver a legenda e voltar à etapa 1 antes de
+     * responder não conta como "sem legenda" (D-04).
+     */
+    val highestStage: SubtitleStage = SubtitleStage.NONE,
+    /** Exercícios errados na primeira tentativa que ainda vão voltar, na ordem. */
+    val pendingRetries: List<Int> = emptyList(),
+    /** Resultado da primeira tentativa de cada exercício já respondido, pelo id: os acertos da S-11 (D5). */
+    val firstAttempts: Map<String, Boolean> = emptyMap(),
+    /** Muda a cada exercício aberto, para a tela recomeçar o campo e levar o foco ao enunciado. */
+    val openCount: Int = 0,
+    val result: LessonResult? = null,
+) {
+    /** Ainda há um exercício da primeira passada depois deste, ou uma repetição esperando. */
+    val hasMore: Boolean get() = (attemptNumber == 1 && index < total - 1) || pendingRetries.isNotEmpty()
+
+    val nextAction: ExerciseNextAction get() = if (hasMore) ExerciseNextAction.NEXT else ExerciseNextAction.FINISH
+
+    /** Mostra a resposta certa: só depois de errar na repetição (H8). */
+    val showsExpectedAnswer: Boolean get() = attemptNumber == 2 && outcome?.correct == false
+}

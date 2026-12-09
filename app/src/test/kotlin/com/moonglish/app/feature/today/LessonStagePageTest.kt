@@ -42,7 +42,7 @@ import org.robolectric.annotation.Config
 
 /**
  * A página da lição tocando (S-09, estados.md seção 10): rótulo da etapa, controles com rótulo
- * para o leitor de tela, legenda desenhada pelo app, obra, origem e crédito, contagem e o marcador
+ * para o leitor de tela, legenda desenhada pelo app, linha da obra (P41a), contagem e o marcador
  * do exercício. E o foco ao fechar a S-40 (18.8).
  */
 @RunWith(AndroidJUnit4::class)
@@ -125,7 +125,7 @@ class LessonStagePageTest {
     }
 
     @Test
-    fun stage1PlaysWithoutCaptionWithWorkOriginAndCreditVisible() {
+    fun stage1PlaysWithoutCaptionWithWorkLevelAndOriginVisible() {
         showPage(ready(positionMs = 1_500))
 
         composeRule
@@ -133,12 +133,14 @@ class LessonStagePageTest {
             .assert(hasText(text(R.string.lesson_stage_hint_1)))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         composeRule.onNodeWithTag(LessonTestTags.CAPTION).assertDoesNotExist()
-        composeRule.onNodeWithTag(TodayTestTags.LESSON_INFO).assertIsDisplayed().assert(hasText("Curta de exemplo 3"))
+        // Linha da obra (P41a): obra · nível · origem, sem o crédito da licença (P41c).
         composeRule
-            .onNodeWithTag(LessonTestTags.SOURCE)
+            .onNodeWithTag(TodayTestTags.LESSON_INFO)
             .assertIsDisplayed()
-            .assert(hasText("cena 1, 0:42 · Curta fictício para testes, licença CC BY 4.0"))
-            .assert(hasContentDescription("Origem: cena 1, 0:42. Crédito: Curta fictício para testes, licença CC BY 4.0."))
+            .assert(hasText("Curta de exemplo 3"))
+            .assert(hasText(" · A2 · cena 1, 0:42"))
+            .assert(hasContentDescription("Obra: Curta de exemplo 3. Nível A2. Origem: cena 1, 0:42."))
+        composeRule.onNodeWithText("Curta fictício para testes, licença CC BY 4.0", substring = true).assertDoesNotExist()
         composeRule
             .onNodeWithTag(
                 LessonTestTags.FOLLOW,
@@ -229,14 +231,17 @@ class LessonStagePageTest {
     }
 
     @Test
-    fun exerciseOpensInTheBottomHalfAsAPlaceholderWithTheWorkStillVisible() {
+    fun exerciseOpensInTheBottomHalfWithThePromptFromTheApiAndTheWorkStillVisible() {
         showPage(ready(stage = SubtitleStage.ENGLISH, playing = false, inExercise = true))
 
         composeRule.onNodeWithTag(LessonTestTags.EXERCISE).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.exercise_placeholder_title)).assertIsDisplayed()
+        // O marcador do ticket 04 deu lugar ao exercício de verdade (ticket 05): o enunciado vem da API.
+        composeRule.onNodeWithText(detail.exercises.first().prompt).assertIsDisplayed()
         composeRule.onNodeWithTag(LessonTestTags.FOLLOW).assertDoesNotExist()
-        composeRule.onNodeWithTag(TodayTestTags.LESSON_INFO).assertIsDisplayed()
-        composeRule.onNodeWithTag(LessonTestTags.SOURCE).assertIsDisplayed()
+        composeRule
+            .onNodeWithTag(TodayTestTags.LESSON_INFO)
+            .assertIsDisplayed()
+            .assert(hasContentDescription("Obra: Curta de exemplo 3. Nível A2. Origem: cena 1, 0:42."))
         composeRule
             .onNodeWithTag(LessonTestTags.STAGE_MENU)
             .assert(hasContentDescription(text(R.string.lesson_stage_menu, text(R.string.lesson_stage_2))))

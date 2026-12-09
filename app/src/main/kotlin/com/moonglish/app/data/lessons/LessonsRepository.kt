@@ -15,11 +15,21 @@ enum class LessonStatus {
     AVAILABLE,
 }
 
-/** Redução foco da lição. Não aparece na página antes da resposta: entregaria a lacuna. */
+/**
+ * Redução foco da lição. Não aparece na página antes da resposta: entregaria a lacuna. [phrase] é a
+ * frase do trecho em que ela aparece (só no detalhe da lição), mostrada na S-11 em "Redução entendida"
+ * e na S-10 com a redução destacada em [highlight]. [meaning] é o sentido da frase em pt-BR e
+ * [explanation] o "Por que soa assim" da S-10; os três só vêm no detalhe da lição.
+ */
 data class FocusReduction(
     val id: String,
     val form: String,
     val fullForm: String,
+    val phrase: String? = null,
+    val meaning: String? = null,
+    val explanation: String? = null,
+    /** Onde a redução está em [phrase] (índices de `String`); nulo sem destaque válido. */
+    val highlight: IntRange? = null,
 )
 
 /**

@@ -1,0 +1,189 @@
+# Ticket 05, subtarefa e: a lição até a S-11 e de volta a Hoje, caminho feliz. Regras no hub:
+# ticket docs/specs/licao/tickets/05-exercicios-conclusao.md (critérios D2, escolha certa, S-11 e
+# "volta a Hoje"); docs/design/licao/estados.md, seções 10 e 12.
+#
+# 1. Sem toque, a etapa 1 e a 2 terminam e o exercício abre: a escolha ("O que ele quis dizer?")
+#    vem primeiro, sem a lacuna (D2).
+# 2. A opção certa e "Conferir resposta" mostram "Você acertou." em texto na faixa do resultado,
+#    e depois "Próximo exercício".
+# 3. A lacuna abre com o player de volta à etapa 1, sem legenda e parado (D2); "gonna" e
+#    "Conferir resposta" mostram "Você acertou." e "Ver resultado".
+# 4. "Ver resultado" abre a S-11 (lesson_done_card) com "Acertos: 2 de 2" (lesson_done_score).
+# 5. Deslizar para cima sobre o cartão leva à lição 4 (a S-11 não segura o arrasto); deslizar para
+#    baixo volta a Hoje na lição 3, agora com "Concluída" e sem a S-11.
+# Fora do fluxo, já cobertos por testes de unidade e de Compose: erro, repetição no fim e resposta
+# certa na segunda tentativa (LessonExerciseFlowTest, AnswerGraderTest), regras da S-11
+# (LessonCompletedTest) e expressão do Lumi (LumiReactionTest). O mock responde a toda tentativa
+# com o primeiro exemplo do contrato (correct: true) e o app não manda "Prefer", então o erro não se
+# provoca contra o mock.
+#
+# Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
+# HLS de 8 s que toca de verdade (127.0.0.1:4011), com as animações do sistema desligadas. A lista
+# do mock abre em "Lição 3 de 4"; o detalhe traz a escolha (certa: "Ele vai pegar um café.") e a
+# lacuna "I'm _____ grab some coffee." (certa: "gonna").
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
+# lesson_stage_menu, lesson_play, lesson_exercise, lesson_exercise_heading,
+# lesson_exercise_option_1, lesson_exercise_gap_field, lesson_exercise_check,
+# lesson_exercise_feedback, lesson_exercise_continue, lesson_done_card, lesson_done_score,
+# today_feed, today_lesson_page_N e today_page_announcement. Textos só onde o texto é o que se
+# confere, iguais a strings.xml e ao exemplo do contrato. O texto do resultado e o dos botões são
+# filhos do nó com a testTag (childOf).
+#
+# Tela pequena (Genymotion 720 x 1280, 360 x 640 dp): a área rolável do painel tem cerca de 107 dp.
+# A opção certa fica meio coberta pelo botão fixo, então o toque vai no texto dela, e a faixa do
+# resultado fica abaixo da dobra depois de conferir: o fluxo rola só o painel (deslizar de 73% a 60%
+# da tela, dentro da área rolável, que vai de cerca de 58% a 75%) até "Você acertou." aparecer, no
+# máximo 4 vezes. Ver o bug do hub qa/bugs/2026-12-09-resultado-do-exercicio-abaixo-da-dobra.md.
+#
+# Sem espera fixa: só assertVisible (que já espera), extendedWaitUntil com tetos e um repeat que
+# para quando o resultado aparece. 30 s: abrir o app limpo e carregar a lição do mock, e cada passo
+# depois de um toque (correção do mock e pausa do D1 de 1,2 s; poucos segundos no Genymotion). 60 s:
+# as etapas 1 e 2 com as duas contagens de 5 s, cerca de 26 s com o trecho de 8 s do contrato (no
+# Maestro 2.13 o teto conta a partir da última interação, o toque em consent_decline).
+appId: com.moonglish.app
+name: 05 Lição até a S-11
+tags:
+  - ticket-05
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 60000
+- assertVisible:
+    id: lesson_exercise_heading
+    text: "O que ele quis dizer?"
+- takeScreenshot: 05-licao--01-escolha-primeiro
+- assertVisible:
+    id: lesson_exercise_option_1
+- assertNotVisible:
+    id: lesson_exercise_gap_field
+- tapOn:
+    text: "Ele vai pegar um café."
+    childOf:
+      id: lesson_exercise_option_1
+- assertVisible:
+    id: lesson_exercise_check
+    enabled: true
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- assertVisible:
+    text: "Você acertou."
+    childOf:
+      id: lesson_exercise_feedback
+- takeScreenshot: 05-licao--02-escolha-acertou
+- assertVisible:
+    text: "Próximo exercício"
+    childOf:
+      id: lesson_exercise_continue
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- assertVisible:
+    id: lesson_stage_menu
+    text: "Etapa: Sem legenda"
+- assertVisible:
+    id: lesson_play
+    text: "Tocar trecho"                      # parado
+- takeScreenshot: 05-licao--03-lacuna-etapa-1
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- assertVisible:
+    text: "Você acertou."
+    childOf:
+      id: lesson_exercise_feedback
+- assertVisible:
+    text: "Ver resultado"
+    childOf:
+      id: lesson_exercise_continue
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+- assertVisible:
+    id: lesson_done_score
+    text: "Acertos: 2 de 2"
+- takeScreenshot: 05-licao--04-s11
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 4 de 4"
+- swipe:
+    from:
+      id: today_feed
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 30000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 3 de 4"
+- assertVisible:
+    text: "Concluída"
+    childOf:
+      id: today_lesson_page_2
+- assertNotVisible:
+    id: lesson_done_card
+- takeScreenshot: 05-licao--05-hoje-concluida

@@ -70,7 +70,7 @@ class TodayScreenTest {
         lessonInfo(2)
             .assertIsDisplayed()
             .assert(hasText(work(2)))
-            .assert(hasContentDescription(text(R.string.lesson_level_a11y, lessons[2].cefrLevel)))
+            .assert(hasContentDescription(text(R.string.lesson_work_line_no_origin_a11y, work(2), lessons[2].cefrLevel)))
         // A redução foco não aparece antes da resposta.
         composeRule.onNodeWithText(lessons[2].focusReduction.form, substring = true).assertDoesNotExist()
     }

@@ -182,6 +182,9 @@ dependencies {
     implementation(libs.androidx.media3.exoplayer.hls)
     implementation(libs.androidx.media3.ui.compose)
 
+    // Lumi (05f): reações do mascote e comemoração da S-11 em Lottie, com os .json em res/raw.
+    implementation(libs.lottie.compose)
+
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)
 

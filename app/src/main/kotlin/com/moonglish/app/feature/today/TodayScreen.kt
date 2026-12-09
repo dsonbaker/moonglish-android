@@ -79,8 +79,10 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonArrival
+import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
 import com.moonglish.app.feature.lesson.LessonTiming
 import kotlinx.coroutines.flow.drop
@@ -134,6 +136,8 @@ fun TodayScreen(
     firstFramePages: Set<Int> = emptySet(),
     focusRequests: Int = 0,
     positionMs: () -> Long = { lessonState.active?.positionMs ?: 0L },
+    explanationPositionMs: () -> Long = { 0L },
+    explanationSurface: Player? = null,
 ) {
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
@@ -195,6 +199,8 @@ fun TodayScreen(
                         firstFramePages = firstFramePages,
                         focusRequests = focusRequests,
                         positionMs = positionMs,
+                        explanationPositionMs = explanationPositionMs,
+                        explanationSurface = explanationSurface,
                     )
             }
         }
@@ -211,6 +217,8 @@ private fun TodayFeed(
     firstFramePages: Set<Int>,
     focusRequests: Int,
     positionMs: () -> Long,
+    explanationPositionMs: () -> Long,
+    explanationSurface: Player?,
     modifier: Modifier = Modifier,
 ) {
     val pagerState = rememberPagerState(initialPage = feed.initialPage) { feed.pageCount }
@@ -269,6 +277,9 @@ private fun TodayFeed(
         }
     }
 
+    // Os sons de acerto e de conclusão, carregados uma vez para todas as páginas do feed.
+    val reactionSounds = rememberReactionSounds()
+
     val feedLabel = stringResource(R.string.today_feed_a11y)
     val settled = settledPage.intValue
 
@@ -289,6 +300,8 @@ private fun TodayFeed(
             state = pagerState,
             beyondViewportPageCount = BEYOND_VIEWPORT_PAGES,
             flingBehavior = flingBehavior,
+            // Feed travado com a S-10 aberta (seção 11): só "Continuar" (ou fechar) volta à página.
+            userScrollEnabled = lessonState.active?.explanation == null,
             key = { page -> feed.lessons.getOrNull(page)?.id ?: END_ITEM_KEY },
             modifier =
                 Modifier
@@ -318,6 +331,15 @@ private fun TodayFeed(
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },
                     positionMs = positionMs,
                     exerciseGesture = exerciseGesture,
+                    offline = lessonState.offline,
+                    onNextLesson =
+                        nextLessonPage(feed, page, lessonState.details[lesson.id])?.let { next ->
+                            { goTo(next, LessonArrival.BUTTON) }
+                        },
+                    sounds = reactionSounds,
+                    explanationMedia = if (active) lessonState.explanationMedia else ExplanationMediaState(),
+                    explanationPosition = explanationPositionMs,
+                    explanationSurface = explanationSurface.takeIf { active },
                 )
             } else {
                 FeedEndItem(
@@ -338,6 +360,25 @@ private fun TodayFeed(
                         contentDescription = announcement
                     }.testTag(TodayTestTags.PAGE_ANNOUNCEMENT),
         )
+    }
+}
+
+/**
+ * A página da próxima lição na ordem fixa, para "Próxima lição" da S-11 (D5): a `next_lesson_id` do
+ * detalhe, mesmo refazendo uma lição. Nula na última lição (o botão não aparece) e enquanto o detalhe
+ * não chegou; um id fora da lista de Hoje leva à página seguinte.
+ */
+internal fun nextLessonPage(
+    feed: TodayUiState.Feed,
+    page: Int,
+    detail: LessonDetailState?,
+): Int? {
+    val nextId = (detail as? LessonDetailState.Loaded)?.detail?.nextLessonId ?: return null
+    val index = feed.lessons.indexOfFirst { it.id == nextId }
+    return when {
+        index >= 0 -> index
+        page + 1 < feed.lessons.size -> page + 1
+        else -> null
     }
 }
 

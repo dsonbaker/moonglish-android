@@ -1,19 +1,30 @@
 package com.moonglish.app
 
 import android.app.Application
+import android.util.Log
 import com.moonglish.app.analytics.AnalyticsSettings
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.PostHogSdk
 import com.moonglish.app.analytics.bindAnalyticsToConsent
 import com.moonglish.app.di.ApiSettings
 import com.moonglish.app.di.AppContainer
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 class MoonglishApplication : Application() {
-    /** Escopo do processo, para o que acompanha o app inteiro (PostHog seguindo a escolha). */
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    /**
+     * Escopo do processo, para o que acompanha o app inteiro (PostHog seguindo a escolha, filas de
+     * Tentativas e de conclusões). Uma falha que escape de uma dessas tarefas fica registrada e o app
+     * segue: o registro leva só o tipo da exceção, nunca a mensagem (que pode trazer resposta ou caminho).
+     */
+    private val appScope =
+        CoroutineScope(
+            SupervisorJob() +
+                Dispatchers.Main.immediate +
+                CoroutineExceptionHandler { _, failure -> Log.w(LOG_TAG, "Tarefa do app falhou: ${failure.javaClass.simpleName}") },
+        )
 
     lateinit var container: AppContainer
         private set
@@ -32,6 +43,7 @@ class MoonglishApplication : Application() {
                         baseUrl = BuildConfig.API_BASE_URL,
                         mockPrefer = if (BuildConfig.DEBUG) BuildConfig.API_MOCK_PREFER else "",
                     ),
+                appScope = appScope,
             )
         // O PostHog não é iniciado aqui: só quando a escolha guardada for "granted" (na abertura,
         // no "Aceitar" da S-40 ou no interruptor da Conta). Antes disso, nenhum contato com ele.
@@ -47,5 +59,13 @@ class MoonglishApplication : Application() {
                 ),
             )
         appScope.bindAnalyticsToConsent(container.consentRepository, analytics)
+        // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
+        container.attemptQueue.keepSending(container.connectivity.online)
+        // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
+        container.completionQueue.keepSendingAndRemember(container.connectivity.online)
+    }
+
+    private companion object {
+        const val LOG_TAG = "Moonglish"
     }
 }

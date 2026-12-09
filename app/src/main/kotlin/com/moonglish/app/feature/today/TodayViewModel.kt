@@ -13,9 +13,11 @@ import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 
@@ -58,14 +60,25 @@ sealed interface TodayUiState {
     }
 }
 
+/**
+ * S-05 Hoje: a lista de lições do servidor na ordem fixa. [completedOnDevice] são as lições concluídas
+ * neste aparelho que a lista ainda pode não trazer como concluídas (conclusão na fila sem rede, ou a
+ * lista carregada antes da S-11): Hoje as marca como concluídas na hora e passa o destaque para a
+ * próxima (ticket 05, "volta a Hoje").
+ */
 class TodayViewModel(
     private val lessonsRepository: LessonsRepository,
     private val connectivity: ConnectivityMonitor,
+    completedOnDevice: Flow<Set<String>> = emptyFlow(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<TodayUiState>(TodayUiState.Loading)
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
+
+    /** A última lista do servidor, para aplicar de novo as conclusões do aparelho quando chegam. */
+    private var serverLessons: List<LessonSummary>? = null
+    private var completedHere: Set<String> = emptySet()
 
     init {
         load()
@@ -74,6 +87,13 @@ class TodayViewModel(
             connectivity.online
                 .filter { online -> online && _uiState.value == TodayUiState.Offline }
                 .collect { load() }
+        }
+        viewModelScope.launch {
+            completedOnDevice.collect { ids ->
+                completedHere = ids
+                val lessons = serverLessons
+                if (lessons != null && _uiState.value is TodayUiState.Feed) _uiState.value = feedStateOf(lessons, ids)
+            }
         }
     }
 
@@ -93,7 +113,10 @@ class TodayViewModel(
                 }
                 _uiState.value =
                     when (val result = lessonsRepository.lessons()) {
-                        is ApiResult.Success -> feedStateOf(result.value)
+                        is ApiResult.Success -> {
+                            serverLessons = result.value
+                            feedStateOf(result.value, completedHere)
+                        }
                         is ApiResult.Failure -> failureStateOf(result.error)
                     }
             }
@@ -107,15 +130,26 @@ class TodayViewModel(
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoonglishApplication
-                    TodayViewModel(app.container.lessonsRepository, app.container.connectivity)
+                    TodayViewModel(
+                        lessonsRepository = app.container.lessonsRepository,
+                        connectivity = app.container.connectivity,
+                        completedOnDevice = app.container.completionQueue.completedLessonIds,
+                    )
                 }
             }
     }
 }
 
-/** Lista da API para o estado do feed: vazia vira [TodayUiState.Empty]. */
-fun feedStateOf(lessons: List<LessonSummary>): TodayUiState {
-    if (lessons.isEmpty()) return TodayUiState.Empty
+/**
+ * Lista da API para o estado do feed: vazia vira [TodayUiState.Empty]. As lições de [completedOnDevice]
+ * contam como concluídas ([withCompletedOnDevice]).
+ */
+fun feedStateOf(
+    serverLessons: List<LessonSummary>,
+    completedOnDevice: Set<String> = emptySet(),
+): TodayUiState {
+    if (serverLessons.isEmpty()) return TodayUiState.Empty
+    val lessons = serverLessons.withCompletedOnDevice(completedOnDevice)
     val pages =
         lessons.map {
             TodayLesson(
@@ -132,4 +166,18 @@ fun feedStateOf(lessons: List<LessonSummary>): TodayUiState {
         lessons = pages,
         initialPage = if (firstUnfinished >= 0) firstUnfinished else pages.size,
     )
+}
+
+/**
+ * Marca como concluídas as lições de [ids], concluídas neste aparelho. Se a próxima da lista
+ * (`next`) foi uma delas, o destaque passa para a seguinte não concluída na ordem fixa; refazer uma
+ * lição já concluída não muda a próxima.
+ */
+internal fun List<LessonSummary>.withCompletedOnDevice(ids: Set<String>): List<LessonSummary> {
+    if (ids.isEmpty() || none { it.id in ids }) return this
+    val marked = map { if (it.id in ids) it.copy(status = LessonStatus.COMPLETED) else it }
+    val next = indexOfFirst { it.status == LessonStatus.NEXT }
+    if (next < 0 || marked[next].status != LessonStatus.COMPLETED) return marked
+    val newNext = (next + 1 until marked.size).firstOrNull { marked[it].status != LessonStatus.COMPLETED } ?: return marked
+    return marked.mapIndexed { index, lesson -> if (index == newNext) lesson.copy(status = LessonStatus.NEXT) else lesson }
 }

@@ -24,12 +24,14 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
         android:theme="@style/Theme.Moonglish">
-        <!-- Só retrato (Q9): o feed e o trecho são verticais 9:16. -->
+        <!-- Só retrato (Q9): o feed e o trecho são verticais 9:16. adjustResize: o teclado da lacuna
+             chega como inset (imePadding) e o botão do exercício sobe com ele. -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.Moonglish.Splash">
+            android:theme="@style/Theme.Moonglish.Splash"
+            android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

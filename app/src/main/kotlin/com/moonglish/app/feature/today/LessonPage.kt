@@ -7,6 +7,7 @@ import android.view.HapticFeedbackConstants
 import android.view.TextureView
 import android.view.View
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.EnterTransition
@@ -28,6 +29,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -35,7 +37,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -43,6 +47,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -50,9 +56,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -68,9 +77,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TooltipAnchorPosition
@@ -78,6 +85,7 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TooltipState
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -91,6 +99,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameMillis
@@ -106,15 +115,19 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.testTag
@@ -123,6 +136,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -137,11 +151,13 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
+import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -152,6 +168,7 @@ import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ClipStatus
 import com.moonglish.app.feature.lesson.Countdown
 import com.moonglish.app.feature.lesson.CountdownTarget
+import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonStageState
@@ -174,7 +191,6 @@ object LessonTestTags {
     const val SLOW = "lesson_slow"
     const val CAPTION_TOGGLE = "lesson_caption_toggle"
     const val CAPTION = "lesson_caption"
-    const val SOURCE = "lesson_source"
     const val STAGE_SELECTOR = "lesson_stage_selector"
     const val STAGE_MENU = "lesson_stage_menu"
     const val TIMELINE = "lesson_timeline"
@@ -191,23 +207,53 @@ object LessonTestTags {
     const val ERROR_NEXT = "lesson_error_next"
     const val EXERCISE = "lesson_exercise"
     const val EXERCISE_HEADING = "lesson_exercise_heading"
+    const val EXERCISE_GAP_SENTENCE = "lesson_exercise_gap_sentence"
+    const val EXERCISE_GAP_FIELD = "lesson_exercise_gap_field"
+    const val EXERCISE_CHECK = "lesson_exercise_check"
+    const val EXERCISE_CONTINUE = "lesson_exercise_continue"
+    const val EXERCISE_REPEAT = "lesson_exercise_repeat"
+    const val EXERCISE_FEEDBACK = "lesson_exercise_feedback"
+
+    /** A região do resultado antes da resposta: já na árvore, vazia, para o resultado ser anunciado. */
+    const val EXERCISE_FEEDBACK_REGION = "lesson_exercise_feedback_region"
+
+    const val OFFLINE_BANNER = "lesson_offline_banner"
     const val COLLAPSE_EXERCISE = "lesson_collapse_exercise"
     const val POSTER = "lesson_poster"
     const val POSTER_BACKDROP = "lesson_poster_backdrop"
     const val CLIP_FRAME = "lesson_clip_frame"
 
+    /** A linha da obra (P41a) usa a tag [TodayTestTags.LESSON_INFO], a mesma da obra até a versão 2.10. */
+    const val MORE_OPTIONS = "lesson_more_options"
+    const val MENU_CREDITS = "lesson_menu_credits"
+    const val MENU_NEXT = "lesson_menu_next"
+    const val MENU_PREVIOUS = "lesson_menu_previous"
+    const val CREDITS_SHEET = "lesson_credits_sheet"
+    const val CREDITS_TITLE = "lesson_credits_title"
+    const val CREDITS_WORK = "lesson_credits_work"
+    const val CREDITS_ORIGIN = "lesson_credits_origin"
+    const val CREDITS_LICENSE = "lesson_credits_license"
+    const val CREDITS_CLOSE = "lesson_credits_close"
+
     fun stageSegment(stage: SubtitleStage): String = "lesson_stage_${stage.number}"
+
+    /** O desenho de 32 dp do segmento [stage], dentro da faixa de toque de 48 dp (P41b). */
+    fun stageSegmentShape(stage: SubtitleStage): String = "lesson_stage_${stage.number}_shape"
+
+    /** A opção [index] (0, 1, ...) do exercício de escolha. */
+    fun exerciseOption(index: Int): String = "lesson_exercise_option_$index"
 }
 
 /**
  * Página de uma Lição no feed (S-09, estados.md seções 4.2 e 10). Toda página mostra o quadro do
- * trecho, a obra e o nível e, quando o detalhe chega, a origem e o crédito (D-07). A redução foco
- * não aparece antes da resposta, para não entregar a lacuna.
+ * trecho e a linha da obra (P41a): obra e nível e, quando o detalhe chega, a origem. O crédito da
+ * licença fica em "Mais opções", item "Créditos do trecho" (P41c, D-07 revisto no brief v4). A redução
+ * foco não aparece antes da resposta, para não entregar a lacuna.
  *
  * Só a página encaixada ([isActive]) toca: vídeo 9:16 em tela cheia, rótulo da etapa, coluna de
  * controles com o círculo Seguir abaixo de Legenda (P39), legenda desenhada pelo app, seletor de
- * etapa e barra de tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (no
- * ticket 04, um marcador). O exercício pode ser recolhido pela seta no topo do painel (P33b): a
+ * etapa e barra de tempo; depois, o exercício na metade de baixo com o trecho pausado em cima (H5,
+ * [ExerciseContent]). O exercício pode ser recolhido pela seta no topo do painel (P33b): a
  * página volta ao arranjo de assistir, e o círculo Seguir leva de volta ao exercício (P33d, P40a).
  * Falha do trecho mostra o erro sem nenhum controle de resposta (H9).
  *
@@ -219,10 +265,21 @@ object LessonTestTags {
  * Assim a página nunca mostra o quadro antigo da vizinha que volta ao início, nem a tela vazia
  * enquanto o vídeo se prepara. Sem imagem (código nulo ou inválido), fica o fundo de mídia de hoje.
  *
- * Leitor de tela: a obra e o nível são lidos juntos, com as ações "Próxima lição" e "Lição
- * anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: obra e
- * crédito, rótulo da etapa, controles (com o círculo Seguir depois de Legenda; com o exercício
- * recolhido, lido como "Voltar ao exercício", P40c), seletor e barra de tempo.
+ * Leitor de tela: a linha da obra é um elemento só, com o texto inteiro e as ações "Próxima lição" e
+ * "Lição anterior" (seção 4.4) para trocar de lição sem o gesto de deslizar. Ordem de leitura: linha
+ * da obra, rótulo da etapa, controles (com o círculo Seguir depois de Legenda; com o exercício
+ * recolhido, lido como "Voltar ao exercício", P40c), seletor, barra de tempo e "Mais opções".
+ *
+ * Depois de "Ver resultado", a S-11 fica sobre a página ([LessonCompletedLayout]), com "Próxima lição"
+ * levando a [onNextLesson] (nulo na última lição). O Lumi reage a cada resposta com vibração leve
+ * ([MascotHapticEffect]) e as animações dele ficam no cache desde o primeiro exercício.
+ *
+ * [sounds] toca o som de acerto com o Lumi feliz e o de conclusão com a comemoração da S-11 (nunca no
+ * erro); o feed passa os sons carregados uma vez para todas as páginas ([rememberReactionSounds]).
+ *
+ * Depois de uma resposta errada, a Explicação do erro (S-10, [ErrorExplanationSheet]) abre sobre a
+ * página com [explanationMedia] (as ocorrências e o "Ouvir a 0,75x"); [explanationSurface] é o player
+ * da ocorrência em tela cheia e [explanationPosition], a posição da mídia da S-10.
  */
 @Composable
 fun LessonPage(
@@ -241,11 +298,36 @@ fun LessonPage(
     onErrorNext: () -> Unit = onNext,
     positionMs: () -> Long = { session?.positionMs ?: 0L },
     exerciseGesture: ExercisePanelGesture? = null,
+    offline: Boolean = false,
+    onNextLesson: (() -> Unit)? = null,
+    haptics: ReactionHaptics = rememberReactionHaptics(),
+    sounds: ReactionSounds = ReactionSounds.Silent,
+    explanationMedia: ExplanationMediaState = ExplanationMediaState(),
+    explanationPosition: () -> Long = { 0L },
+    explanationSurface: Player? = null,
 ) {
-    val clip = (detail as? LessonDetailState.Loaded)?.detail?.clip
+    val loaded = (detail as? LessonDetailState.Loaded)?.detail
+    val clip = loaded?.clip
     val status: ClipStatus? = pageClipStatus(isActive, detail, session)
     val ready = status == ClipStatus.Ready && session != null
     KeepScreenOn(enabled = ready && session.playing)
+    // O Lumi reage ao resultado da resposta com vibração leve, animação (D-25) e, no acerto, o som de
+    // acerto (parte D), uma vez por resposta: a reação que já apareceu fica no estado salvo, e recriar
+    // a Activity no resultado não a repete.
+    val exerciseProgress = session?.takeIf { ready }?.exercise
+    val visitId = session?.visitId.orEmpty()
+    val shownReaction = rememberShownReaction()
+    val reactionKey = exerciseProgress.reactionKey(visitId)
+    val playReaction = reactionKey != null && reactionKey != shownReaction.value
+    MascotHapticEffect(exerciseProgress, visitId, shownReaction, haptics, sounds)
+    val shownCompletion = rememberShownCompletion()
+    if (ready && session.exercise != null) PreloadMascotAnimations()
+    // A palavra da lacuna fica na página, não no painel: recolher e voltar mantém o que foi digitado
+    // (P33d), e recriar a Activity também. Recomeça a cada exercício aberto e a cada visita à lição.
+    val gapAnswer =
+        rememberSaveable(visitId, session?.lessonId, session?.exercise?.openCount, saver = TextFieldState.Saver) {
+            TextFieldState()
+        }
     val content =
         LessonPageContent(
             lesson = lesson,
@@ -260,6 +342,10 @@ fun LessonPage(
             infoFocusRequester = infoFocusRequester,
             positionMs = positionMs,
             exerciseGesture = exerciseGesture,
+            exercises = loaded?.exercises.orEmpty(),
+            gapAnswer = gapAnswer,
+            playReaction = playReaction,
+            offline = offline && ready,
         )
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BoxWithConstraints(
@@ -315,11 +401,48 @@ fun LessonPage(
                     Modifier.fillMaxSize()
                 },
         )
-        if (exerciseArrangement && session != null) {
-            ExerciseLayout(content, session, topHeight, panelState)
-        } else {
-            WatchLayout(content)
+        val result = session?.result
+        when {
+            exerciseArrangement && session != null -> ExerciseLayout(content, session, topHeight, panelState)
+            // S-11 sobre a página, depois que o painel do exercício desceu (seção 12).
+            result != null -> {
+                // O som de conclusão entra com a comemoração, uma vez por visita.
+                LessonCompletedSoundEffect(visitId, shownCompletion, sounds)
+                LessonCompletedLayout(
+                    result = result,
+                    delivery = session?.completionDelivery,
+                    reduction = loaded?.focusReduction,
+                    onNextLesson = onNextLesson,
+                    completedBadge = lesson.completed,
+                )
+            }
+            else -> WatchLayout(content)
         }
+        // "Mais opções" fica num lugar só da página, no canto de cima, assistindo, no exercício e na
+        // faixa do teclado: trocar de arranjo (recolher, abrir o teclado da lacuna) não fecha o menu
+        // nem o sheet "Créditos do trecho" (P41c). Na S-11, o cartão cobre a página.
+        if (exerciseArrangement || result == null) {
+            MoreOptions(
+                content = content,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(top = MoonglishSpacing.xs, end = MoonglishSpacing.xs),
+            )
+        }
+    }
+    // S-10 sobre a página, 0,9 s depois da resposta errada (seção 11), com o trecho pausado.
+    content.session?.explanation?.let { explanation ->
+        ErrorExplanationSheet(
+            explanation = explanation,
+            reduction = loaded?.focusReduction,
+            clip = clip,
+            media = explanationMedia,
+            actions = actions,
+            position = explanationPosition,
+            surfacePlayer = explanationSurface,
+        )
     }
 }
 
@@ -340,13 +463,28 @@ private class LessonPageContent(
     val positionMs: () -> Long,
     /** Gesto que começa no painel do exercício (P29); nulo fora do feed. */
     val exerciseGesture: ExercisePanelGesture?,
+    /** Os exercícios da lição, na ordem (D2). */
+    val exercises: List<Exercise>,
+    /** A palavra digitada na lacuna. */
+    val gapAnswer: TextFieldState,
+    /** A reação do Lumi ao resultado ainda não apareceu: toca a animação. */
+    val playReaction: Boolean,
+    /** Sem rede com o trecho já carregado: a faixa do D4. */
+    val offline: Boolean,
 )
 
-/** Assistindo: vídeo em tela cheia (aspect fill) e os controles por cima (seção 4.2). */
+/**
+ * Assistindo: vídeo em tela cheia (aspect fill) e os controles por cima (seção 4.2). No pé da página
+ * (P41a, P41b): a legenda e a coluna de controles sobre o degradê, 8 dp acima da linha da obra; do
+ * topo da linha até a barra de abas, fundo `media-scrim` cheio, com a linha (20 dp), o seletor de
+ * etapa (48 dp de toque, 32 de desenho) e a barra de tempo (4 dp de trilho e 24 até a barra de abas):
+ * 96 dp com a fonte padrão.
+ */
 @Composable
 private fun WatchLayout(content: LessonPageContent) {
     val media = MoonglishTheme.extendedColors
     val session = content.session
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Box(Modifier.fillMaxSize()) {
         if (session != null) {
             VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.fillMaxSize())
@@ -355,44 +493,78 @@ private fun WatchLayout(content: LessonPageContent) {
             modifier =
                 Modifier
                     .align(Alignment.TopStart)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(MoonglishSpacing.md),
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            verticalAlignment = Alignment.CenterVertically,
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.statusBars),
+            verticalAlignment = Alignment.Top,
         ) {
-            if (content.lesson.completed) DoneBadge()
-            if (session != null) StageLabel(session.stage, session.countdown?.target)
+            Column(
+                modifier =
+                    Modifier
+                        .weight(1f)
+                        // O canto da direita é de "Mais opções" (LessonPage).
+                        .padding(
+                            start = MoonglishSpacing.md,
+                            top = MoonglishSpacing.md,
+                            end = MoonglishSize.touchMin + MoonglishSpacing.sm,
+                            bottom = MoonglishSpacing.md,
+                        ),
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                if (content.offline) OfflineBanner(media.mediaScrim, media.onMedia)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (content.lesson.completed) DoneBadge()
+                    if (session != null) StageLabel(session.stage, session.countdown?.target)
+                }
+            }
         }
-        // Recuo de 16 dp dos lados em tudo, menos na barra de tempo (24 dp, P36a), que vem com o
-        // seletor de etapa na largura toda e já traz os 24 dp de baixo até a barra de abas.
         Column(
             modifier =
                 Modifier
                     .align(Alignment.BottomStart)
-                    .fillMaxWidth()
-                    .background(Brush.verticalGradient(listOf(Color.Transparent, media.mediaScrim)))
-                    .padding(top = MoonglishSpacing.xl)
-                    .then(if (session == null) Modifier.padding(bottom = MoonglishSpacing.lg) else Modifier),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                    .fillMaxWidth(),
         ) {
             // As linhas dos antigos "Pular para o exercício" (P39) e "Voltar ao exercício" (P40a) saíram:
-            // o círculo Seguir, na coluna de controles, faz o papel dos dois.
+            // o círculo Seguir, na coluna de controles, faz o papel dos dois. O degradê termina no topo
+            // da linha da obra (P41a): dentro dele o contraste da linha cairia num quadro claro.
             Row(
-                modifier = Modifier.padding(horizontal = MoonglishSpacing.md),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(Brush.verticalGradient(listOf(Color.Transparent, media.mediaScrim)))
+                        .padding(
+                            start = MoonglishSpacing.md,
+                            end = MoonglishSpacing.md,
+                            top = MoonglishSpacing.xl,
+                            bottom = MoonglishSpacing.sm,
+                        ),
                 verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                Box(Modifier.weight(1f)) {
                     if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs)
-                    LessonInfo(content)
-                    content.clip?.let { SourceLine(it) }
                 }
                 if (session != null) ControlRail(session, content.actions)
             }
-            if (session != null) {
-                StageAndTimeline(session, content.actions, content.positionMs) {
-                    Box(Modifier.padding(horizontal = MoonglishSpacing.md)) {
-                        StageSwitcher(session, content.actions, compact = false)
+            // Recuo de 16 dp dos lados na linha e no seletor; a barra de tempo (24 dp, P36a) vem com o
+            // seletor na largura toda e já traz os 24 dp de baixo até a barra de abas.
+            Column(
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .background(media.mediaScrim)
+                        .then(if (session == null) Modifier.padding(bottom = MoonglishSpacing.lg) else Modifier),
+            ) {
+                WorkLine(content, Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.md))
+                if (session != null) {
+                    // O seletor segmentado traz na própria faixa de toque os 8 dp até a barra (P41b);
+                    // o menu "Etapa", com fonte grande, mantém o espaço de 8 dp depois dele.
+                    StageAndTimeline(session, content.actions, content.positionMs, gapAfterSwitcher = largeFont) {
+                        Box(Modifier.padding(horizontal = MoonglishSpacing.md)) {
+                            StageSwitcher(session, content.actions, compact = false)
+                        }
                     }
                 }
             }
@@ -406,13 +578,18 @@ private fun WatchLayout(content: LessonPageContent) {
 
 /**
  * Exercício na metade de baixo (seção 10): o vídeo encolhe para a parte de cima, inteiro e pausado,
- * com os controles dos dois lados; obra e origem continuam visíveis. O painel segue o tema do
- * sistema. No ticket 04 o painel é só um marcador: o exercício chega no ticket 05.
+ * com os controles dos dois lados; a linha da obra continua visível (P41a). O painel segue o tema do
+ * sistema e traz o exercício ([ExerciseContent]) com o botão fixo no rodapé ([ExerciseFooter]).
  *
  * A legenda é uma camada sobre a parte de baixo do vídeo (P33a), então a frase entrar ou sair não
  * move a obra nem o painel. O painel sobe ao abrir e desce ao recolher em 350 ms; com "Remover
  * animações", esmaece em 200 ms, sem deslocamento (seção 5). [panelState] é o do painel na tela.
+ *
+ * Teclado aberto na lacuna (seção 10): a parte de cima encolhe para uma faixa com Tocar e pausar, obra
+ * e origem, sem a legenda (P33-q1), e o painel termina acima do teclado (`imePadding`), com o botão
+ * subindo junto. O vídeo continua no mesmo lugar da árvore, coberto pela faixa e pelo painel.
  */
+@kotlin.OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExerciseLayout(
     content: LessonPageContent,
@@ -421,41 +598,12 @@ private fun ExerciseLayout(
     panelState: MutableTransitionState<Boolean>,
 ) {
     val reducedMotion = rememberReducedMotion()
-    Column(Modifier.fillMaxSize()) {
-        Box(
-            Modifier
-                .height(topHeight)
-                .fillMaxWidth(),
-        ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.sm),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                    PlayButton(session, content.actions, showLabel = false)
-                    RepeatButton(session, content.actions, showLabel = false)
-                    StageSwitcher(session, content.actions, compact = true)
-                }
-                // O vídeo está desenhado por baixo (na raiz da página); aqui só o toque nele.
-                VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.weight(1f).fillMaxHeight())
-                Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                    SlowButton(session, content.actions, showLabel = false)
-                    CaptionButton(session, content.actions, showLabel = false)
-                }
-            }
-            content.clip?.let { ExerciseCaption(session, it, content.positionMs) }
-        }
-        Column(
-            modifier = Modifier.padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
-        ) {
-            LessonInfo(content)
-            content.clip?.let { SourceLine(it) }
+    val imeOpen = WindowInsets.isImeVisible
+    Column(Modifier.fillMaxSize().imePadding()) {
+        if (imeOpen) {
+            KeyboardStrip(content, session)
+        } else {
+            ExerciseTop(content, session, topHeight)
         }
         AnimatedVisibility(
             visibleState = panelState,
@@ -478,8 +626,103 @@ private fun ExerciseLayout(
                 gesture = content.exerciseGesture,
                 focusContentOnOpen = session.exerciseReopened,
                 opened = { panelState.isIdle && panelState.currentState },
-            ) { headingFocus -> ExercisePlaceholder(headingFocus) }
+                keyboardOpen = imeOpen,
+                footer = { ExerciseFooter(content.exercises, session.exercise, content.gapAnswer, content.actions) },
+            ) { headingFocus ->
+                if (content.offline) {
+                    OfflineBanner(
+                        container = MaterialTheme.colorScheme.surfaceContainer,
+                        content = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                ExerciseContent(
+                    exercises = content.exercises,
+                    progress = session.exercise,
+                    gapAnswer = content.gapAnswer,
+                    actions = content.actions,
+                    headingFocus = headingFocus,
+                    playReaction = content.playReaction,
+                )
+            }
         }
+    }
+}
+
+/**
+ * A parte de cima do exercício: vídeo pausado entre as duas colunas de controles e legenda ("Mais
+ * opções" fica por cima, no canto da página); abaixo dela, a linha da obra (P41a).
+ */
+@Composable
+private fun ExerciseTop(
+    content: LessonPageContent,
+    session: LessonStageState,
+    topHeight: Dp,
+) {
+    Box(
+        Modifier
+            .height(topHeight)
+            .fillMaxWidth(),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                PlayButton(session, content.actions, showLabel = false)
+                RepeatButton(session, content.actions, showLabel = false)
+                StageSwitcher(session, content.actions, compact = true)
+            }
+            // O vídeo está desenhado por baixo (na raiz da página); aqui só o toque nele.
+            VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.weight(1f).fillMaxHeight())
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                SlowButton(session, content.actions, showLabel = false)
+                CaptionButton(session, content.actions, showLabel = false)
+            }
+        }
+        content.clip?.let { ExerciseCaption(session, it, content.positionMs) }
+    }
+    // A linha da obra entre a parte de cima e o painel, numa faixa de 28 dp com a fonte padrão: 20 dp
+    // de uma linha e 4 dp acima e abaixo (P41a). A legenda é camada sobre o vídeo: entrar ou sair não
+    // mexe na faixa nem no painel (P33a).
+    WorkLine(
+        content = content,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
+    )
+}
+
+/**
+ * Faixa de cima com o teclado aberto na lacuna (seção 10): Tocar e pausar, a linha da obra, com a
+ * mesma regra do P41a (só a obra encurta), e "Mais opções", sobre o fundo de mídia, que cobre o vídeo
+ * parado atrás dela.
+ */
+@Composable
+private fun KeyboardStrip(
+    content: LessonPageContent,
+    session: LessonStageState,
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .background(MoonglishTheme.extendedColors.mediaBackground)
+                .windowInsetsPadding(WindowInsets.statusBars)
+                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs),
+        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PlayButton(session, content.actions, showLabel = false)
+        WorkLine(content, Modifier.weight(1f))
+        // O lugar de "Mais opções", que fica por cima, no canto da página (LessonPage).
+        Spacer(Modifier.width(MoonglishSize.touchMin))
     }
 }
 
@@ -663,19 +906,44 @@ private fun VideoTapTarget(
     )
 }
 
-/** Obra e nível, com as ações de troca de lição; recebe o foco ao fechar a S-40 (18.8). */
+/**
+ * Linha da obra (P41a): obra · nível · origem, numa linha só, em `typography.label` e `on-media`, sem o
+ * crédito da licença, que fica em "Créditos do trecho" (P41c). Antes do detalhe chegar, obra · nível.
+ *
+ * - Falta espaço: só a obra encurta, com reticências, e fica com pelo menos 48 dp; nível e origem
+ *   nunca encurtam. Se uma origem fora do comum não couber nem assim, ela quebra linha, inteira.
+ * - Fonte grande: um texto corrido, sem reticências, que quebra em quantas linhas precisar.
+ * - Leitor de tela: um elemento só, sempre com o texto inteiro ("Obra: ... Nível ... Origem: ..."),
+ *   com as ações "Próxima lição" e "Lição anterior" (seção 4.4). Recebe o foco da chegada da página e
+ *   ao fechar a S-40 (18.8).
+ * - Não é botão: o toque nela vale como toque no vídeo, que fica por baixo.
+ */
 @Composable
-private fun LessonInfo(content: LessonPageContent) {
+private fun WorkLine(
+    content: LessonPageContent,
+    modifier: Modifier = Modifier,
+) {
+    val lesson = content.lesson
+    val origin = content.clip?.credit?.origin
     val nextLabel = stringResource(R.string.lesson_menu_next)
     val previousLabel = stringResource(R.string.lesson_menu_previous)
+    val description =
+        if (origin == null) {
+            stringResource(R.string.lesson_work_line_no_origin_a11y, lesson.workTitle, lesson.cefrLevel)
+        } else {
+            stringResource(R.string.lesson_work_line_a11y, lesson.workTitle, lesson.cefrLevel, origin)
+        }
     val onNext = content.onNext
     val onPrevious = content.onPrevious
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val color = MoonglishTheme.extendedColors.onMedia
     Row(
         modifier =
-            Modifier
+            modifier
                 .then(content.infoFocusRequester?.let { Modifier.focusRequester(it) } ?: Modifier)
                 .focusable()
                 .semantics(mergeDescendants = true) {
+                    contentDescription = description
                     traversalIndex = TRAVERSAL_INFO
                     customActions =
                         buildList {
@@ -695,41 +963,138 @@ private fun LessonInfo(content: LessonPageContent) {
                             }
                         }
                 }.testTag(TodayTestTags.LESSON_INFO),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        Text(
-            text = content.lesson.workTitle,
-            style = MoonglishTypography.itemTitle,
-            color = MoonglishTheme.extendedColors.onMedia,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        LevelChip(level = content.lesson.cefrLevel)
+        if (largeFont) {
+            Text(
+                text =
+                    if (origin == null) {
+                        stringResource(R.string.lesson_work_line_no_origin, lesson.workTitle, lesson.cefrLevel)
+                    } else {
+                        stringResource(R.string.lesson_work_line, lesson.workTitle, lesson.cefrLevel, origin)
+                    },
+                style = MoonglishTypography.label,
+                color = color,
+            )
+        } else {
+            Text(
+                text = lesson.workTitle,
+                style = MoonglishTypography.label,
+                color = color,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).alignByBaseline(),
+            )
+            Text(
+                text =
+                    if (origin == null) {
+                        stringResource(R.string.lesson_work_line_no_origin_tail, lesson.cefrLevel)
+                    } else {
+                        stringResource(R.string.lesson_work_line_tail, lesson.cefrLevel, origin)
+                    },
+                style = MoonglishTypography.label,
+                color = color,
+                modifier = Modifier.alignByBaseline().leaveRoomBefore(MoonglishSize.touchMin),
+            )
+        }
     }
 }
 
-/** Origem e crédito da licença, visíveis durante todo o trecho (D-07). */
+/**
+ * Mede o conteúdo deixando [room] livre na largura que chega: na linha da obra, nível e origem são
+ * medidos primeiro e a obra fica sempre com pelo menos 48 dp para encurtar (P41a).
+ */
+private fun Modifier.leaveRoomBefore(room: Dp): Modifier =
+    layout { measurable, constraints ->
+        val max =
+            if (constraints.hasBoundedWidth) {
+                (constraints.maxWidth - room.roundToPx()).coerceAtLeast(0)
+            } else {
+                constraints.maxWidth
+            }
+        val placeable = measurable.measure(constraints.copy(minWidth = minOf(constraints.minWidth, max), maxWidth = max))
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+/**
+ * "Mais opções" (seção 4.4, P41c): botão de 48 x 48 sobre o vídeo, com `more_vert`, e o menu com
+ * "Créditos do trecho" (só quando a lição tem crédito de licença, P41-q4), "Próxima lição" e "Lição
+ * anterior" (não aparece na primeira lição). "Reportar problema" entra com a S-12 (ticket 07).
+ *
+ * Enquanto o menu ou o sheet "Créditos do trecho" está aberto, o trecho e a contagem do círculo Seguir
+ * ficam pausados ([LessonActions.onOptionsVisibilityChanged]); ao fechar, o trecho fica pausado no
+ * mesmo ponto e a contagem retoma de onde parou (seção 5). Um sheet por vez: o menu fecha ao abrir os
+ * créditos. Fechar o sheet devolve o foco a este botão.
+ */
 @Composable
-private fun SourceLine(clip: Clip) {
-    val credit = clip.credit
-    val attribution = credit.attribution
-    val text = if (attribution == null) credit.origin else stringResource(R.string.lesson_source_line, credit.origin, attribution)
-    val description =
-        if (attribution == null) {
-            stringResource(R.string.lesson_origin_a11y, credit.origin)
-        } else {
-            stringResource(R.string.lesson_origin_credit_a11y, credit.origin, attribution)
+private fun MoreOptions(
+    content: LessonPageContent,
+    modifier: Modifier = Modifier,
+) {
+    val actions = content.actions
+    val credit = content.clip?.credit?.takeIf { it.attribution != null }
+    val media = MoonglishTheme.extendedColors
+    var expanded by remember { mutableStateOf(false) }
+    var creditsOpen by rememberSaveable { mutableStateOf(false) }
+    var focusReturns by remember { mutableIntStateOf(0) }
+    val buttonFocus = remember { FocusRequester() }
+    val held = expanded || (creditsOpen && credit != null)
+    DisposableEffect(held, actions) {
+        if (held) actions.onOptionsVisibilityChanged(true)
+        onDispose { if (held) actions.onOptionsVisibilityChanged(false) }
+    }
+    LaunchedEffect(focusReturns) { if (focusReturns > 0) buttonFocus.requestFocusAfterFrame() }
+    val label = stringResource(R.string.lesson_more_a11y)
+    Box(modifier.semantics { traversalIndex = TRAVERSAL_MORE }) {
+        FilledIconButton(
+            onClick = { expanded = true },
+            modifier =
+                Modifier
+                    .size(MoonglishSize.touchMin)
+                    .focusRequester(buttonFocus)
+                    .semantics { contentDescription = label }
+                    .testTag(LessonTestTags.MORE_OPTIONS),
+            colors = IconButtonDefaults.filledIconButtonColors(containerColor = media.mediaScrim, contentColor = media.onMedia),
+        ) { Icon(painter = painterResource(R.drawable.ic_more_vert), contentDescription = null) }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (credit != null) {
+                OptionsItem(R.string.lesson_menu_credits, LessonTestTags.MENU_CREDITS) {
+                    expanded = false
+                    creditsOpen = true
+                }
+            }
+            OptionsItem(R.string.lesson_menu_next, LessonTestTags.MENU_NEXT) {
+                expanded = false
+                content.onNext()
+            }
+            content.onPrevious?.let { onPrevious ->
+                OptionsItem(R.string.lesson_menu_previous, LessonTestTags.MENU_PREVIOUS) {
+                    expanded = false
+                    onPrevious()
+                }
+            }
         }
-    Text(
-        text = text,
-        style = MoonglishTypography.supporting,
-        color = MoonglishTheme.extendedColors.onMedia,
-        modifier =
-            Modifier
-                .semantics {
-                    contentDescription = description
-                    traversalIndex = TRAVERSAL_INFO
-                }.testTag(LessonTestTags.SOURCE),
+    }
+    if (creditsOpen && credit != null) {
+        LessonCreditsSheet(
+            credit = credit,
+            onDismiss = {
+                creditsOpen = false
+                focusReturns++
+            },
+        )
+    }
+}
+
+@Composable
+private fun OptionsItem(
+    @StringRes textRes: Int,
+    testTag: String,
+    onClick: () -> Unit,
+) {
+    DropdownMenuItem(
+        text = { Text(text = stringResource(textRes), style = MoonglishTypography.body) },
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(testTag),
     )
 }
 
@@ -1481,6 +1846,15 @@ private fun StageSwitcher(
     }
 }
 
+/**
+ * Seletor de etapa compacto (P41b): três segmentos de largura igual, cada um com 32 dp de desenho no
+ * meio de uma faixa de 48 dp de toque (8 dp transparentes em cima e embaixo, que tocam o segmento da
+ * mesma coluna). Rótulos em `typography.label`, com 8 dp de recuo, sem ícone. Selecionado: fundo
+ * `on-media` e rótulo `media-background`; os outros: fundo `media-scrim`, rótulo e contorno
+ * `on-media`; o bloqueado (etapa 3 antes da resposta): rótulo `on-surface-variant` e contorno
+ * `outline`, papéis do tema escuro do feed. O leitor de tela lê o nome completo de cada etapa, o
+ * estado "selecionado" e, no bloqueado, "Disponível depois da resposta".
+ */
 @Composable
 private fun StageSelector(
     session: LessonStageState,
@@ -1488,23 +1862,12 @@ private fun StageSelector(
 ) {
     val selectorLabel = stringResource(R.string.lesson_stage_selector_a11y)
     val locked = stringResource(R.string.lesson_stage_3_locked)
-    val media = MoonglishTheme.extendedColors
-    val colors =
-        SegmentedButtonDefaults.colors(
-            activeContainerColor = MaterialTheme.colorScheme.primaryContainer,
-            activeContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            activeBorderColor = media.onMedia,
-            inactiveContainerColor = media.mediaScrim,
-            inactiveContentColor = media.onMedia,
-            inactiveBorderColor = media.onMedia,
-            disabledInactiveContainerColor = media.mediaScrim,
-            disabledInactiveContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            disabledInactiveBorderColor = MaterialTheme.colorScheme.outline,
-        )
-    SingleChoiceSegmentedButtonRow(
+    val count = SubtitleStage.entries.size
+    Row(
         modifier =
             Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .semantics {
                     contentDescription = selectorLabel
                     traversalIndex = TRAVERSAL_SELECTOR
@@ -1513,27 +1876,101 @@ private fun StageSelector(
         SubtitleStage.entries.forEachIndexed { index, stage ->
             val available = stage != SubtitleStage.PORTUGUESE || session.stage3Available
             val name = stringResource(stageNameRes(stage))
-            SegmentedButton(
+            StageSegment(
+                label = stringResource(stageShortRes(stage)),
                 selected = session.stage == stage,
+                available = available,
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = count),
+                overlapPrevious = index > 0,
+                shapeTag = LessonTestTags.stageSegmentShape(stage),
                 onClick = { actions.onSelectStage(stage) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = SubtitleStage.entries.size),
-                enabled = available,
-                colors = colors,
                 modifier =
                     Modifier
-                        .heightIn(min = MoonglishSize.touchMin)
+                        .weight(1f)
                         .semantics {
                             contentDescription = name
                             if (!available) stateDescription = locked
                         }.testTag(LessonTestTags.stageSegment(stage)),
-                // Sem a marca de seleção: o texto inteiro cabe e o selecionado já muda de cor e é
-                // anunciado como selecionado.
-                icon = {},
-                label = { Text(text = stringResource(stageShortRes(stage)), style = MoonglishTypography.label) },
             )
         }
     }
 }
+
+/**
+ * Um segmento do seletor (P41b): a faixa de 48 dp é o alvo de toque; o desenho de 32 dp fica no meio.
+ * O contorno de cada segmento cobre o do anterior ([overlapPrevious]), para a divisa ter 1 dp, como no
+ * `SegmentedButton` do Material 3.
+ */
+@Composable
+private fun StageSegment(
+    label: String,
+    selected: Boolean,
+    available: Boolean,
+    shape: Shape,
+    overlapPrevious: Boolean,
+    shapeTag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val media = MoonglishTheme.extendedColors
+    val scheme = MaterialTheme.colorScheme
+    val container = if (selected) media.onMedia else media.mediaScrim
+    val labelColor =
+        when {
+            selected -> media.mediaBackground
+            available -> media.onMedia
+            else -> scheme.onSurfaceVariant
+        }
+    val border = if (available || selected) media.onMedia else scheme.outline
+    val interactions = remember { MutableInteractionSource() }
+    Box(
+        modifier =
+            modifier
+                .height(MoonglishSize.touchMin)
+                .selectable(
+                    selected = selected,
+                    enabled = available,
+                    role = Role.RadioButton,
+                    interactionSource = interactions,
+                    indication = null,
+                    onClick = onClick,
+                ),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .height(MoonglishSpacing.xl)
+                    .then(if (overlapPrevious) Modifier.overlapStart(SegmentedButtonDefaults.BorderWidth) else Modifier)
+                    .clip(shape)
+                    .background(container)
+                    .border(SegmentedButtonDefaults.BorderWidth, border, shape)
+                    .indication(interactions, ripple())
+                    .testTag(shapeTag),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = label,
+                style = MoonglishTypography.label,
+                color = labelColor,
+                maxLines = 1,
+                modifier = Modifier.padding(horizontal = MoonglishSpacing.sm),
+            )
+        }
+    }
+}
+
+/** Alarga o conteúdo [width] para o começo, por cima do fim do vizinho anterior. */
+private fun Modifier.overlapStart(width: Dp): Modifier =
+    layout { measurable, constraints ->
+        val extra = if (constraints.hasBoundedWidth) width.roundToPx() else 0
+        val placeable =
+            measurable.measure(
+                constraints.copy(minWidth = constraints.minWidth + extra, maxWidth = constraints.maxWidth + extra),
+            )
+        layout(placeable.width - extra, placeable.height) { placeable.placeRelative(-extra, 0) }
+    }
 
 @Composable
 private fun StageMenu(
@@ -1714,6 +2151,8 @@ private fun ExercisePanel(
     focusContentOnOpen: Boolean,
     opened: () -> Boolean,
     modifier: Modifier = Modifier,
+    keyboardOpen: Boolean = false,
+    footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(headingFocus: FocusRequester) -> Unit,
 ) {
     val scroll = rememberScrollState()
@@ -1736,7 +2175,7 @@ private fun ExercisePanel(
             shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CollapseExerciseButton(onCollapse)
+                CollapseExerciseButton(onCollapse, keyboardOpen)
                 Column(
                     modifier =
                         Modifier
@@ -1744,10 +2183,14 @@ private fun ExercisePanel(
                             .weight(1f)
                             .exercisePanelGesture(gestureConnection)
                             .verticalScroll(scroll)
-                            .padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.lg),
+                            .padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.md),
                     verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
                 ) {
                     content(headingFocus)
+                }
+                // O botão do exercício fica fixo no rodapé, fora da rolagem: nunca coberto (seção 14).
+                Box(Modifier.fillMaxWidth().padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.md)) {
+                    footer()
                 }
             }
         }
@@ -1757,19 +2200,32 @@ private fun ExercisePanel(
 /**
  * Seta "Recolher exercício" (P33b, seção 6): `IconButton` de 48 x 48 sem fundo, cor
  * `on-surface-variant`, rótulo para o leitor de tela e dica ao tocar e segurar, como nos controles
- * da coluna; sem texto visível. No fim da leitura do painel.
+ * da coluna; sem texto visível. No fim da leitura do painel. Com o teclado aberto na lacuna, o
+ * primeiro toque só fecha o teclado e a página continua no exercício; o seguinte recolhe (P33e).
  */
 @kotlin.OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CollapseExerciseButton(onCollapse: () -> Unit) {
+private fun CollapseExerciseButton(
+    onCollapse: () -> Unit,
+    keyboardOpen: Boolean,
+) {
     val label = stringResource(R.string.exercise_collapse_a11y)
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
         tooltip = { PlainTooltip { Text(text = label, style = MoonglishTypography.label) } },
         state = rememberTooltipState(),
     ) {
         IconButton(
-            onClick = onCollapse,
+            onClick = {
+                if (keyboardOpen) {
+                    keyboard?.hide()
+                    focusManager.clearFocus()
+                } else {
+                    onCollapse()
+                }
+            },
             modifier =
                 Modifier
                     .size(MoonglishSize.touchMin)
@@ -1786,52 +2242,14 @@ private fun CollapseExerciseButton(onCollapse: () -> Unit) {
  * Cabeçalho do conteúdo do painel (o enunciado): recebe o foco quando o exercício volta (P33d).
  * Focável também no modo de toque, para o foco pedido pelo app chegar com o leitor de tela.
  */
-private fun Modifier.exercisePanelHeading(focus: FocusRequester): Modifier =
+internal fun Modifier.exercisePanelHeading(focus: FocusRequester): Modifier =
     focusRequester(focus)
         .focusable()
         .semantics { heading() }
 
-/** Marcador do exercício (ticket 04): o exercício de verdade chega no ticket 05. */
+/** Selo "Concluída" de uma lição já feita, revisitada (seção 4.2), e na S-11. */
 @Composable
-private fun ExercisePlaceholder(headingFocus: FocusRequester) {
-    Text(
-        text = stringResource(R.string.exercise_placeholder_title),
-        style = MoonglishTypography.sectionTitle,
-        color = MaterialTheme.colorScheme.onSurface,
-        modifier =
-            Modifier
-                .exercisePanelHeading(headingFocus)
-                .testTag(LessonTestTags.EXERCISE_HEADING),
-    )
-    Text(
-        text = stringResource(R.string.exercise_placeholder_body),
-        style = MoonglishTypography.body,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-private fun LevelChip(
-    level: String,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(R.string.lesson_level_a11y, level)
-    val onMedia = MoonglishTheme.extendedColors.onMedia
-    Text(
-        text = stringResource(R.string.lesson_level, level),
-        style = MoonglishTypography.label,
-        color = onMedia,
-        modifier =
-            modifier
-                .border(Dp.Hairline, onMedia, MoonglishShapes.small)
-                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
-                .semantics { contentDescription = description },
-    )
-}
-
-/** Selo "Concluída" de uma lição já feita, revisitada (seção 4.2). */
-@Composable
-private fun DoneBadge(modifier: Modifier = Modifier) {
+internal fun DoneBadge(modifier: Modifier = Modifier) {
     val media = MoonglishTheme.extendedColors
     Row(
         modifier =
@@ -1954,9 +2372,9 @@ private const val TOP_FRACTION = 0.45f
 private const val TOP_FRACTION_LARGE_FONT = 0.4f
 
 /**
- * Ordem de leitura da seção 10: obra e crédito, etapa, controles (o círculo Seguir logo depois de
- * Legenda, P39; com o exercício recolhido, lido como "Voltar ao exercício", P40c), seletor, barra de
- * tempo. No exercício, o painel inteiro logo depois da obra, com a seta no fim dele.
+ * Ordem de leitura da seção 10: linha da obra (P41a), etapa, controles (o círculo Seguir logo depois
+ * de Legenda, P39; com o exercício recolhido, lido como "Voltar ao exercício", P40c), seletor, barra
+ * de tempo e "Mais opções". No exercício, o painel inteiro logo depois da obra, com a seta no fim dele.
  */
 private const val TRAVERSAL_ERROR = -1f
 private const val TRAVERSAL_INFO = 0f
@@ -1967,6 +2385,9 @@ private const val TRAVERSAL_SELECTOR = 3f
 
 /** Barra de tempo e, logo depois dela, as bolinhas do pedaço escolhido (LessonTimeline.kt). */
 internal const val TRAVERSAL_TIMELINE = 5f
+
+/** "Mais opções", no fim da página, depois das bolinhas do pedaço escolhido (seção 10). */
+private const val TRAVERSAL_MORE = 5.75f
 private const val TRAVERSAL_VIDEO = 6f
 
 /** Dentro do painel: o conteúdo (índice 0) e depois a seta. */

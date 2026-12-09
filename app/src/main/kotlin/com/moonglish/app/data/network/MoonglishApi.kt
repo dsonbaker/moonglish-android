@@ -6,7 +6,7 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-/** As operações do contrato usadas pelo app: aluno anônimo, lições e reprodução do trecho. */
+/** As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas e conclusões. */
 interface MoonglishApi {
     /** Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. */
     @POST("v1/learners/anonymous")
@@ -33,4 +33,29 @@ interface MoonglishApi {
         @Header("Authorization") authorization: String,
         @Path("id") id: String,
     ): PlaybackDto
+
+    /**
+     * Registra uma Tentativa e devolve a correção do servidor: 201 no primeiro envio, 200 no reenvio
+     * da fila com o mesmo `Idempotency-Key` (nada é duplicado).
+     */
+    @POST("v1/lessons/{id}/attempts")
+    suspend fun createExerciseAttempt(
+        @Header("Authorization") authorization: String,
+        @Path("id") lessonId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: ExerciseAttemptRequestDto,
+    ): ExerciseAttemptResultDto
+
+    /**
+     * Registra a conclusão da lição (`createLessonCompletion`): 201 no primeiro envio, 200 no reenvio
+     * da fila com o mesmo `Idempotency-Key`, gerado quando a execução da lição começou (não conta duas
+     * vezes). Refazer a lição é outra execução, com outra chave.
+     */
+    @POST("v1/lessons/{id}/completions")
+    suspend fun createLessonCompletion(
+        @Header("Authorization") authorization: String,
+        @Path("id") lessonId: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: LessonCompletionRequestDto,
+    ): LessonCompletionDto
 }

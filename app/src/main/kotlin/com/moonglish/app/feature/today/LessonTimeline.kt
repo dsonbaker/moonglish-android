@@ -82,13 +82,18 @@ import kotlin.math.roundToInt
 
 /**
  * Seletor de etapa ([stageSwitcher]) e, abaixo dele, a barra de tempo com as duas bolinhas do pedaço
- * escolhido (P36, estados.md 2.6 seção 10). Ficam juntos porque a área de toque das bolinhas passa
- * 12 dp sobre a borda de baixo do seletor, para a página não crescer (P36a):
+ * escolhido (P36, estados.md seção 10; P41b na versão 2.11). Ficam juntos porque a área de toque das
+ * bolinhas passa 20 dp sobre o seletor, para a página não crescer (P36a):
  *
- * - No layout a barra ocupa o que ocupava antes: 8 dp depois do seletor, 4 dp de trilho e 24 dp até
- *   a barra de abas. O trilho tem recuo de 24 dp das bordas da tela, para a bolinha na ponta ter a
- *   área de toque inteira dentro da tela. Esta coluna ocupa a largura toda da página; o seletor
- *   recebe o próprio recuo de quem chama.
+ * - No layout a barra ocupa 4 dp de trilho e 24 dp até a barra de abas. O seletor segmentado tem 48 dp
+ *   de toque e 32 de desenho: os 8 dp transparentes de baixo dele já dão o espaço até o trilho. Com o
+ *   menu "Etapa" (fonte grande), [gapAfterSwitcher] mantém os 8 dp de espaço depois do botão. O
+ *   trilho tem recuo de 24 dp das bordas da tela, para a bolinha na ponta ter a área de toque inteira
+ *   dentro da tela. Esta coluna ocupa a largura toda da página; o seletor recebe o próprio recuo de
+ *   quem chama.
+ * - A área de toque das bolinhas é a faixa de 48 dp de baixo da coluna: 24 dp abaixo do trilho, o
+ *   trilho e 20 dp acima dele, que caem sobre o seletor (os 8 dp transparentes e 12 dp da borda de
+ *   baixo do desenho; com o menu "Etapa", os 8 dp de espaço e 12 dp do botão).
  * - Gesto: a coluna olha o toque antes do seletor e do feed (passo inicial). O dedo que desce nos
  *   48 dp de baixo, a menos de 24 dp do centro de uma bolinha, vira arrasto da bolinha quando passa
  *   da distância mínima de toque mais na horizontal que na vertical: a coluna consome o toque, o
@@ -103,6 +108,7 @@ internal fun StageAndTimeline(
     session: LessonStageState,
     actions: LessonActions,
     positionMs: () -> Long,
+    gapAfterSwitcher: Boolean,
     stageSwitcher: @Composable () -> Unit,
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -130,7 +136,7 @@ internal fun StageAndTimeline(
                 },
     ) {
         stageSwitcher()
-        Spacer(Modifier.height(MoonglishSpacing.sm))
+        if (gapAfterSwitcher) Spacer(Modifier.height(MoonglishSpacing.sm))
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
@@ -322,7 +328,7 @@ private fun LoopHandleThumb(
 /**
  * Mede o conteúdo com 48 dp de altura (a área de toque das bolinhas) e o põe com a borda de baixo
  * na borda de baixo do espaço da barra (4 dp de trilho e 24 dp até a barra de abas): os 20 dp de
- * cima ficam sobre o espaço depois do seletor e a borda de baixo dele, sem a página crescer.
+ * cima ficam sobre o seletor (a faixa transparente de baixo e a borda do desenho), sem a página crescer.
  */
 private fun Modifier.touchBand(): Modifier =
     layout { measurable, constraints ->

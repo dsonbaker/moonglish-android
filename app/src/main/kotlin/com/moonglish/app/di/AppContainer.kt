@@ -4,6 +4,12 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.moonglish.app.data.attempts.AttemptQueue
+import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
+import com.moonglish.app.data.attempts.NetworkAttemptSender
+import com.moonglish.app.data.completions.DataStoreCompletionQueueStore
+import com.moonglish.app.data.completions.LessonCompletionQueue
+import com.moonglish.app.data.completions.NetworkCompletionSender
 import com.moonglish.app.data.consent.ConsentPromptGate
 import com.moonglish.app.data.consent.ConsentRepository
 import com.moonglish.app.data.consent.DataStoreConsentRepository
@@ -15,6 +21,7 @@ import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.security.KeystoreSecretCipher
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
 /** Configuração da API vinda do build (BuildConfig), nunca fixa no código. */
@@ -31,13 +38,24 @@ private val Context.consentDataStore: DataStore<Preferences> by preferencesDataS
     name = DataStoreConsentRepository.FILE_NAME,
 )
 
+private val Context.attemptQueueDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreAttemptQueueStore.FILE_NAME,
+)
+
+private val Context.completionQueueDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreCompletionQueueStore.FILE_NAME,
+)
+
 /**
  * Dependências do app, uma instância por processo (injeção manual: o projeto não usa Hilt).
  * Tudo é criado sob demanda, para os testes que não usam rede nem Keystore não tocarem nelas.
+ * [appScope] é o escopo do processo, para o que não pode parar com a tela (as filas de Tentativas e de
+ * conclusões).
  */
 class AppContainer(
     context: Context,
     apiSettings: ApiSettings,
+    private val appScope: CoroutineScope,
 ) {
     private val appContext = context.applicationContext
 
@@ -68,5 +86,24 @@ class AppContainer(
 
     val lessonsRepository: LessonsRepository by lazy {
         NetworkLessonsRepository(api = api, learner = learnerRepository, json = NetworkModule.json)
+    }
+
+    /** Tentativas guardadas no aparelho até o servidor confirmar (D4, Q6). */
+    val attemptQueue: AttemptQueue by lazy {
+        AttemptQueue(
+            store = DataStoreAttemptQueueStore(appContext.attemptQueueDataStore, NetworkModule.json),
+            sender = NetworkAttemptSender(api = api, learner = learnerRepository, json = NetworkModule.json),
+            scope = appScope,
+        )
+    }
+
+    /** Conclusões de lição guardadas no aparelho até o servidor confirmar (H8, D4). */
+    val completionQueue: LessonCompletionQueue by lazy {
+        LessonCompletionQueue(
+            store = DataStoreCompletionQueueStore(appContext.completionQueueDataStore, NetworkModule.json),
+            sender = NetworkCompletionSender(api = api, learner = learnerRepository, json = NetworkModule.json),
+            scope = appScope,
+            isOnline = connectivity::isOnline,
+        )
     }
 }

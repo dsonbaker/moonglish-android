@@ -25,16 +25,33 @@
     <string name="common_retry">Tentar de novo</string>
 
     <!-- S-09 Lição, página parada do feed (estados.md, seções 4.2, 4.4 e 10) -->
-    <string name="lesson_level" translatable="false">%1$s</string>
-    <string name="lesson_level_a11y">Nível %1$s</string>
     <string name="lesson_done_badge">Concluída</string>
+    <!-- Menu "Mais opções" (seção 4.4; "Créditos do trecho" só com crédito de licença, P41c) -->
+    <string name="lesson_more_a11y">Mais opções</string>
+    <string name="lesson_menu_credits">Créditos do trecho</string>
     <string name="lesson_menu_next">Próxima lição</string>
     <string name="lesson_menu_previous">Lição anterior</string>
 
+    <!-- Linha da obra (P41a): obra · nível · origem, sem o crédito; antes do detalhe, obra · nível -->
+    <string name="lesson_work_line" translatable="false">%1$s · %2$s · %3$s</string>
+    <string name="lesson_work_line_no_origin" translatable="false">%1$s · %2$s</string>
+    <!-- O que vem depois da obra, que é a única parte que encurta -->
+    <string name="lesson_work_line_tail" translatable="false">" · %1$s · %2$s"</string>
+    <string name="lesson_work_line_no_origin_tail" translatable="false">" · %1$s"</string>
+    <!-- Nome da linha da obra no leitor de tela, sempre com o texto inteiro -->
+    <string name="lesson_work_line_a11y">Obra: %1$s. Nível %2$s. Origem: %3$s.</string>
+    <string name="lesson_work_line_no_origin_a11y">Obra: %1$s. Nível %2$s.</string>
+
+    <!-- Sheet "Créditos do trecho" (P41c) -->
+    <string name="lesson_credits_title">Créditos do trecho</string>
+    <string name="lesson_credits_work">Obra</string>
+    <string name="lesson_credits_origin">Origem</string>
+    <string name="lesson_credits_license">Crédito da licença</string>
+    <string name="lesson_credits_close">Fechar</string>
+    <!-- Cada campo do sheet no leitor de tela: rótulo e texto juntos -->
+    <string name="lesson_credits_field_a11y" translatable="false">%1$s: %2$s</string>
+
     <!-- S-09 Lição tocando: etapas, controles, contagem, carregando e erro (estados.md, seções 5 e 10) -->
-    <string name="lesson_source_line" translatable="false">%1$s · %2$s</string>
-    <string name="lesson_origin_a11y">Origem: %1$s.</string>
-    <string name="lesson_origin_credit_a11y">Origem: %1$s. Crédito: %2$s.</string>
     <string name="lesson_video_label">Trecho em vídeo</string>
     <string name="lesson_video_action">pausar ou tocar</string>
     <string name="lesson_stage_1">Sem legenda</string>
@@ -116,11 +133,44 @@
     <string name="lesson_offline_body">A lição precisa de conexão para tocar o trecho.</string>
     <string name="lesson_error_next">Ir para a próxima lição</string>
 
-    <!-- Marcador do exercício na metade de baixo: o exercício de verdade chega no ticket 05 -->
-    <string name="exercise_placeholder_title">Exercício</string>
-    <string name="exercise_placeholder_body">O exercício desta lição aparece aqui.</string>
+    <!-- Rede caiu com o trecho já carregado (D4): faixa no topo da página -->
+    <string name="lesson_offline_banner">Sem internet. Suas respostas vão ser enviadas quando a conexão voltar.</string>
+
+    <!-- Exercícios na metade de baixo (estados.md seção 10). O enunciado vem da API; estes são a reserva
+         para o caso raro de ele vir vazio (P8). -->
+    <string name="exercise_choice_prompt_fallback">O que a pessoa quis dizer?</string>
+    <string name="exercise_gap_prompt_fallback">Complete com o que você ouviu</string>
+    <!-- A lacuna desenhada na frase; o leitor de tela lê exercise_gap_blank_a11y no lugar dela -->
+    <string name="exercise_gap_blank" translatable="false">_____</string>
+    <string name="exercise_gap_blank_a11y">lacuna</string>
+    <string name="exercise_gap_label">Palavra que falta</string>
+    <string name="exercise_check">Conferir resposta</string>
+    <string name="exercise_correct">Você acertou.</string>
+    <string name="exercise_wrong">Não era essa resposta.</string>
+    <string name="exercise_answer_was">Resposta certa: %1$s</string>
+    <string name="exercise_next">Próximo exercício</string>
+    <string name="exercise_finish">Ver resultado</string>
+    <!-- Repetição no fim da lição (H8) -->
+    <string name="exercise_repeat_title">Este exercício volta uma vez</string>
+    <string name="exercise_repeat_body">Agora que você viu a explicação, responda de novo.</string>
+    <string name="exercise_repeat_action">Responder de novo</string>
     <!-- Seta no topo do painel (P33b): rótulo para o leitor de tela e dica ao tocar e segurar, sem texto visível -->
     <string name="exercise_collapse_a11y">Recolher exercício</string>
+
+    <!-- S-11 Lição concluída, cartão curto sobre a página (estados.md seção 12) -->
+    <string name="done_title">Lição concluída</string>
+    <string name="done_score">Acertos: %1$d de %2$d</string>
+    <string name="done_reduction_label">Redução entendida</string>
+    <string name="done_reduction_value" translatable="false">%1$s = %2$s</string>
+    <!-- Leitura da redução pelo leitor de tela; forma e forma completa ficam marcadas como inglês -->
+    <string name="done_reduction_a11y">Redução entendida: %1$s, forma completa %2$s</string>
+    <!-- A frase do trecho em que a redução aparece, entre aspas -->
+    <string name="done_reduction_phrase">“%1$s”</string>
+    <string name="done_next">Próxima lição</string>
+    <string name="done_swipe_hint">Ou deslize para cima.</string>
+    <string name="done_last_lesson">Essa era a última lição disponível por enquanto.</string>
+    <string name="done_sync_offline">Sem internet. A conclusão vai ser enviada quando a conexão voltar.</string>
+    <string name="done_sync_error">A conclusão ainda não foi enviada. O app tenta de novo sozinho.</string>
 
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>
@@ -153,6 +203,33 @@
     <string name="analytics_consent_decline">Agora não</string>
     <string name="analytics_consent_accept_a11y">Aceitar e enviar dados de uso</string>
     <string name="analytics_consent_decline_a11y">Agora não, sem enviar dados de uso</string>
+
+    <!-- S-10 Explicação do erro (estados.md, seção 11) -->
+    <string name="explain_answer_was">Resposta certa: %1$s</string>
+    <string name="explain_you_typed">Você escreveu: %1$s</string>
+    <string name="explain_section_phrase">Frase</string>
+    <string name="explain_section_meaning">Sentido</string>
+    <string name="explain_section_why">Por que soa assim</string>
+    <string name="explain_section_occurrences">Outras pessoas dizendo</string>
+    <string name="explain_section_slow">Ouvir mais devagar</string>
+    <string name="explain_slow_play">Ouvir a 0,75x</string>
+    <string name="explain_occurrence_play_a11y">Ver ocorrência %1$d de %2$d em vídeo. Obra: %3$s. Origem: %4$s.</string>
+    <string name="explain_occurrence_loading_a11y">Carregando ocorrência %1$d de %2$d</string>
+    <string name="explain_occurrence_error">Não deu para carregar este trecho.</string>
+    <string name="explain_occurrence_offline">Sem internet. Este trecho toca quando a conexão voltar.</string>
+    <string name="explain_continue">Continuar</string>
+    <string name="explain_highlight_a11y">Redução destacada: %1$s, forma completa %2$s.</string>
+
+    <!-- S-10, ocorrência em tela cheia (estados.md, seção 11.1). O crédito da licença vem num campo só
+         da API (Credit.attribution), com autor e licença juntos: a chave tem 3 valores, não 4. -->
+    <string name="occ_player_title_a11y">Ocorrência %1$d de %2$d</string>
+    <string name="occ_close_a11y">Fechar e voltar à explicação</string>
+    <string name="occ_next_action">Próxima ocorrência</string>
+    <string name="occ_previous_action">Ocorrência anterior</string>
+    <string name="occ_swipe_hint">Deslize para ver outra pessoa dizendo.</string>
+    <string name="lesson_source_a11y">Obra: %1$s. Origem: %2$s. Crédito: %3$s.</string>
+    <string name="lesson_source_no_credit_a11y">Obra: %1$s. Origem: %2$s.</string>
+    <string name="occ_source_line" translatable="false">%1$s · %2$s</string>
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>

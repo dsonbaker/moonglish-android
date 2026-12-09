@@ -2,13 +2,21 @@ package com.moonglish.app.feature.lesson
 
 import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.analytics.LessonEvents
+import com.moonglish.app.data.attempts.AttemptRecorder
+import com.moonglish.app.data.attempts.AttemptResult
+import com.moonglish.app.data.attempts.PendingAttempt
+import com.moonglish.app.data.completions.CompletionDelivery
+import com.moonglish.app.data.completions.CompletionRecorder
+import com.moonglish.app.data.completions.PendingCompletion
 import com.moonglish.app.data.lessons.Clip
+import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
 import com.moonglish.app.media.ClipReadiness
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,7 +25,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.UUID
 
 /**
  * O que segura a contagem do círculo Seguir parada, no estado "Contagem pausada" (seção 5, P39); com
@@ -33,10 +44,22 @@ enum class LessonHold(
     MENU(holdsClip = true),
 
     /**
+     * Menu "Mais opções" ou o sheet "Créditos do trecho" aberto (P41c): pausa o trecho e a contagem;
+     * ao fechar, o trecho fica pausado no mesmo ponto e a contagem retoma de onde parou (seção 5).
+     */
+    OPTIONS(holdsClip = true),
+
+    /**
      * Arrasto do feed: o trecho continua tocando durante o arrasto (P29a); só a contagem para e
      * retoma de onde parou se a mesma lição volta ao lugar (seção 5).
      */
     FEED_DRAG(holdsClip = false),
+
+    /**
+     * Explicação do erro (S-10) aberta: o trecho fica pausado (só uma mídia toca no app; a ocorrência e
+     * o trecho a 0,75x tocam no player da S-10) até ela fechar (estados.md seção 11).
+     */
+    EXPLANATION(holdsClip = true),
 }
 
 /**
@@ -65,6 +88,20 @@ enum class LessonHold(
  * Reprodução (P26): só pela URL assinada. Passou do `expires_at` ou o player recebeu 401 ou 403, o
  * app pede outra em `POST /v1/clips/{id}/playback` e continua do mesmo ponto, sem erro visível. Se a
  * renovação falhar, ou a URL nova também for recusada, o trecho fica com erro e "Tentar de novo".
+ *
+ * Exercícios (H5, H6, H8, ticket 05): [exercises] na ordem, a escolha antes da lacuna (D2). Cada
+ * resposta vira uma Tentativa entregue a [recordAttempt], que a guarda no aparelho e a envia; com rede,
+ * a tela mostra a correção do servidor (até [LessonTiming.serverGradeTimeoutMillis]); sem rede, a do
+ * aparelho ([AnswerGrader]) e a lição segue (D4). O resultado fica na tela 1,2 s (acerto) ou 0,9 s
+ * (erro) e então a etapa 3 toca sozinha, só na primeira resposta da lição; depois nada avança sozinho
+ * até "Próximo exercício" ou "Ver resultado" (D1). A lacuna abre com o player na etapa 1, sem legenda
+ * e parado (D2). Os errados na primeira tentativa voltam uma vez no fim (H8).
+ *
+ * Conclusão (S-11, H8): "Ver resultado" mostra a S-11 com os acertos da primeira tentativa (D5),
+ * registra `lesson_completed` e entrega a conclusão a [recordCompletion], que a guarda no aparelho e a
+ * envia com o `Idempotency-Key` desta execução. A chave nasce com o controlador, uma instância por
+ * visita à página: a execução começa quando a página encaixa e refazer a lição é outra visita, com
+ * outra chave. O envio roda no escopo da fila: deslizar para fora da S-11 não o cancela.
  */
 class LessonStageController(
     lessonId: String,
@@ -77,8 +114,19 @@ class LessonStageController(
     private val isOnline: () -> Boolean,
     private val timing: LessonTiming = LessonTiming(),
     private val onPlaybackRenewed: (Playback) -> Unit = {},
+    private val exercises: List<Exercise> = emptyList(),
+    private val recordAttempt: AttemptRecorder = AttemptRecorder.None,
+    private val newAttemptKey: () -> String = { UUID.randomUUID().toString() },
+    private val recordCompletion: CompletionRecorder = CompletionRecorder.None,
+    newCompletionKey: () -> String = { UUID.randomUUID().toString() },
 ) {
-    private val _state = MutableStateFlow(LessonStageState(lessonId = lessonId, durationMs = clip.durationMs))
+    /** `Idempotency-Key` da conclusão desta execução da lição, do início até a S-11. */
+    private val completionKey: String = newCompletionKey()
+
+    private val _state =
+        MutableStateFlow(
+            LessonStageState(lessonId = lessonId, durationMs = clip.durationMs, visitId = UUID.randomUUID().toString()),
+        )
     val state: StateFlow<LessonStageState> = _state.asStateFlow()
 
     /** Posição contínua do trecho, lida a cada [LessonTiming.positionTickMillis] enquanto toca. */
@@ -129,6 +177,30 @@ class LessonStageController(
     private var positionJob: Job? = null
     private var loadJob: Job? = null
     private var loadTimeoutJob: Job? = null
+
+    /** A correção e a pausa depois da resposta (D1). */
+    private var exerciseJob: Job? = null
+
+    /** A etapa mais alta escolhida desde o começo da lição, para a primeira Tentativa (D-04). */
+    private var highestStageSeen = SubtitleStage.NONE
+
+    /** A etapa 3 já tocou sozinha depois da primeira resposta; nas outras, fica no seletor. */
+    private var stage3Played = false
+
+    /**
+     * A primeira resposta da lição foi errada: a etapa 3 toca sozinha 0,5 s depois de a S-10 fechar
+     * com "Continuar", não logo depois da resposta (estados.md seção 5).
+     */
+    private var stage3AfterExplanation = false
+
+    /** A espera de 0,5 s entre "Continuar" na S-10 e a etapa 3. */
+    private var stage3Job: Job? = null
+
+    /** A palavra digitada na última resposta da lacuna, para "Você escreveu" na S-10. Nunca vai para log. */
+    private var lastTypedAnswer: String? = null
+
+    /** Muda a cada S-10 aberta, para a tela e o player da S-10 saberem que é outra explicação. */
+    private var explanationCount = 0
 
     /** Começa a visita: carrega o trecho e, depois do encaixe, toca sozinho quando puder. */
     fun start(
@@ -392,8 +464,7 @@ class LessonStageController(
     }
 
     /**
-     * A resposta do exercício (o exercício, o envio e a S-10 chegam no ticket 05, que chama este
-     * ponto). A primeira resposta da lição libera a etapa 3 e o pedaço escolhido volta às pontas
+     * A resposta do exercício, chamada por [checkAnswer]. A primeira resposta da lição libera a etapa 3 e o pedaço escolhido volta às pontas
      * (P36d); nas respostas seguintes o pedaço continua (P36-q1). O laço desliga em qualquer resposta
      * (P38b). Devolve as ajudas que a Tentativa leva, com o pedaço escolhido usado antes de responder
      * (P36h); o laço não entra nela (P38d).
@@ -407,6 +478,338 @@ class LessonStageController(
             _state.update { it.copy(stage3Available = true) }
         }
         return current.attempt
+    }
+
+    /** Marca a opção [optionId] do exercício de escolha (H5), antes de conferir. */
+    fun selectOption(optionId: String) {
+        val current = _state.value
+        val progress = current.exercise ?: return
+        if (exited || progress.phase != ExercisePhase.ANSWERING) return
+        val exercise = exercises.getOrNull(progress.index) as? Exercise.MeaningChoice ?: return
+        if (exercise.options.none { it.id == optionId }) return
+        _state.update { it.copy(exercise = progress.copy(selectedOptionId = optionId)) }
+    }
+
+    /**
+     * "Conferir resposta": a opção marcada na escolha, ou [typedAnswer] na lacuna (vazia não conta). O
+     * trecho pausa e a Tentativa sai com a etapa mais alta desde que o exercício abriu, as ajudas e um
+     * `Idempotency-Key` novo. Com rede, espera a correção do servidor até
+     * [LessonTiming.serverGradeTimeoutMillis]; sem ela, ou sem rede, vale a do aparelho e a Tentativa
+     * fica na fila (D4). A resposta digitada só vai na Tentativa: nunca em evento nem em log.
+     */
+    fun checkAnswer(typedAnswer: String = "") {
+        val current = _state.value
+        val progress = current.exercise ?: return
+        if (exited || !current.canAnswer || !current.inExercise || progress.phase != ExercisePhase.ANSWERING) return
+        val exercise = exercises.getOrNull(progress.index) ?: return
+        val answer =
+            when (exercise) {
+                is Exercise.MeaningChoice -> progress.selectedOptionId
+                is Exercise.ListenGap -> typedAnswer.take(MAX_ANSWER_LENGTH).takeIf { it.isNotBlank() }
+            } ?: return
+        if (current.playing) pause()
+        val helps = answerExercise()
+        val attempt =
+            PendingAttempt(
+                lessonId = current.lessonId,
+                idempotencyKey = newAttemptKey(),
+                exerciseId = exercise.id,
+                answer = answer,
+                attemptNumber = progress.attemptNumber,
+                subtitleStage = progress.highestStage.number,
+                subtitleManuallyEnabled = helps.subtitleManuallyEnabled,
+                slowPlaybackUsed = helps.slowPlaybackUsed,
+                loopRangeUsed = helps.loopRangeUsed,
+                replayCount = helps.replayCount.coerceAtMost(MAX_REPLAY_COUNT),
+                // Milissegundos: o reenvio da fila manda o mesmo texto, e o servidor guarda em microssegundos.
+                answeredAt = now().truncatedTo(ChronoUnit.MILLIS).toString(),
+            )
+        lastTypedAnswer = answer.takeIf { exercise is Exercise.ListenGap }
+        val local = AnswerGrader.grade(exercise, answer)
+        val online = isOnline()
+        _state.update { it.copy(exercise = progress.copy(phase = ExercisePhase.CHECKING)) }
+        exerciseJob?.cancel()
+        exerciseJob =
+            scope.launch {
+                val server =
+                    if (online) {
+                        withTimeoutOrNull(timing.serverGradeTimeoutMillis) { recordAttempt.record(attempt) }
+                    } else {
+                        // Sem rede: grava na fila sem esperar, e a lição segue com a correção do aparelho.
+                        scope.launch(start = CoroutineStart.UNDISPATCHED) { recordAttempt.record(attempt) }
+                        null
+                    }
+                showOutcome(exercise, attempt, outcomeOf(server, local))
+            }
+    }
+
+    /**
+     * "Próximo exercício" ou "Ver resultado", depois da pausa do D1: o exercício seguinte da lição; sem
+     * ele, o aviso da repetição de um exercício errado (H8); sem repetição, a lição termina.
+     */
+    fun continueAfterAnswer() {
+        val current = _state.value
+        val progress = current.exercise ?: return
+        if (exited || !current.canAnswer || progress.phase != ExercisePhase.ANSWERED) return
+        when {
+            progress.attemptNumber == 1 && progress.index < progress.total - 1 ->
+                openExercise(progress.index + 1, attemptNumber = 1, pendingRetries = progress.pendingRetries)
+            progress.pendingRetries.isNotEmpty() -> {
+                cancelStage3AfterExplanation()
+                dismissExplanation()
+                _state.update {
+                    it.copy(
+                        exercise =
+                            progress.copy(
+                                phase = ExercisePhase.REPEAT_INTRO,
+                                outcome = null,
+                                selectedOptionId = null,
+                                openCount = progress.openCount + 1,
+                            ),
+                    )
+                }
+            }
+            else -> finishLesson()
+        }
+    }
+
+    /** "Responder de novo": o exercício errado volta, uma vez só, como segunda tentativa (H8). */
+    fun startRepeat() {
+        val current = _state.value
+        val progress = current.exercise ?: return
+        if (exited || !current.canAnswer || progress.phase != ExercisePhase.REPEAT_INTRO) return
+        val next = progress.pendingRetries.firstOrNull() ?: return
+        openExercise(next, attemptNumber = 2, pendingRetries = progress.pendingRetries.drop(1))
+    }
+
+    private fun outcomeOf(
+        server: AttemptResult?,
+        local: LocalGrade,
+    ): AnswerOutcome =
+        if (server != null) {
+            AnswerOutcome(server.correct, server.expectedAnswer.ifBlank { local.expectedAnswer }, GradedBy.SERVER)
+        } else {
+            AnswerOutcome(local.correct, local.expectedAnswer, GradedBy.DEVICE)
+        }
+
+    /**
+     * Mostra o resultado (faixa de acerto ou de erro) e registra `exercise_answered`, sem a resposta. Depois
+     * da pausa do D1 vem o botão de seguir e, na primeira resposta da lição, a etapa 3 toca sozinha.
+     */
+    private suspend fun showOutcome(
+        exercise: Exercise,
+        attempt: PendingAttempt,
+        outcome: AnswerOutcome,
+    ) {
+        val first = attempt.attemptNumber == 1
+        _state.update { current ->
+            val progress = current.exercise ?: return@update current
+            current.copy(
+                exercise =
+                    progress.copy(
+                        phase = ExercisePhase.FEEDBACK,
+                        outcome = outcome,
+                        firstAttempts = if (first) progress.firstAttempts + (exercise.id to outcome.correct) else progress.firstAttempts,
+                        pendingRetries =
+                            if (first && !outcome.correct) progress.pendingRetries + progress.index else progress.pendingRetries,
+                    ),
+            )
+        }
+        events.capture(
+            LessonEvents.EXERCISE_ANSWERED,
+            mapOf(
+                LessonEvents.PROP_LESSON_ID to attempt.lessonId,
+                LessonEvents.PROP_EXERCISE_ID to attempt.exerciseId,
+                LessonEvents.PROP_ATTEMPT_NUMBER to attempt.attemptNumber,
+                LessonEvents.PROP_SUBTITLE_STAGE to attempt.subtitleStage,
+                LessonEvents.PROP_SUBTITLE_MANUALLY_ENABLED to attempt.subtitleManuallyEnabled,
+                LessonEvents.PROP_SLOW_PLAYBACK_USED to attempt.slowPlaybackUsed,
+                LessonEvents.PROP_REPLAY_COUNT to attempt.replayCount,
+                LessonEvents.PROP_LOOP_RANGE_USED to attempt.loopRangeUsed,
+                LessonEvents.PROP_CORRECT to outcome.correct,
+            ),
+        )
+        delay(if (outcome.correct) timing.correctFeedbackMillis else timing.wrongFeedbackMillis)
+        _state.update { current ->
+            val progress = current.exercise ?: return@update current
+            current.copy(exercise = progress.copy(phase = ExercisePhase.ANSWERED))
+        }
+        val firstAnswer = !stage3Played
+        stage3Played = true
+        if (!outcome.correct) {
+            // A S-10 abre 0,9 s depois da resposta errada (D1); na primeira resposta da lição, a etapa 3
+            // espera ela fechar (seção 5).
+            stage3AfterExplanation = firstAnswer
+            openExplanation(exercise, attempt, outcome)
+        } else if (firstAnswer) {
+            changeStage(SubtitleStage.PORTUGUESE, StageTrigger.AUTOMATIC)
+        }
+    }
+
+    /**
+     * Abre a Explicação do erro (S-10, H7) sobre a página: o trecho pausa e fica pausado até ela fechar.
+     * A linha de abertura mostra a resposta certa e, na lacuna, o que o aluno escreveu; na repetição do
+     * fim, "Continuar" leva ao "Ver resultado" do painel, sem outra repetição (R2.4).
+     */
+    private fun openExplanation(
+        exercise: Exercise,
+        attempt: PendingAttempt,
+        outcome: AnswerOutcome,
+    ) {
+        explanationCount++
+        val explanation =
+            ErrorExplanation(
+                exerciseId = exercise.id,
+                expectedAnswer = outcome.expectedAnswer,
+                answerInEnglish = exercise is Exercise.ListenGap,
+                typedAnswer = lastTypedAnswer.takeIf { exercise is Exercise.ListenGap },
+                finalAttempt = attempt.attemptNumber > 1,
+                count = explanationCount,
+            )
+        _state.update { it.copy(explanation = explanation) }
+        setHold(LessonHold.EXPLANATION, true)
+    }
+
+    /**
+     * "Continuar" na S-10, arrastar para fechar ou o voltar do sistema: volta para a página como estava,
+     * com o trecho pausado. Na primeira resposta da lição, a etapa 3 toca sozinha 0,5 s depois
+     * (estados.md seção 5); nas outras, nada avança sozinho (D1).
+     */
+    fun closeExplanation() {
+        if (exited || _state.value.explanation == null) return
+        dismissExplanation()
+        if (!stage3AfterExplanation) return
+        stage3AfterExplanation = false
+        stage3Job =
+            scope.launch {
+                delay(timing.explanationContinueMillis)
+                changeStage(SubtitleStage.PORTUGUESE, StageTrigger.AUTOMATIC)
+            }
+    }
+
+    /** Tira a S-10 da tela e solta o trecho, sem tocar a etapa 3. */
+    private fun dismissExplanation() {
+        if (_state.value.explanation != null) _state.update { it.copy(explanation = null) }
+        setHold(LessonHold.EXPLANATION, false)
+    }
+
+    /** O próximo passo da lição saiu antes da etapa 3 esperada: ela não toca mais sozinha. */
+    private fun cancelStage3AfterExplanation() {
+        stage3AfterExplanation = false
+        stage3Job?.cancel()
+        stage3Job = null
+    }
+
+    /**
+     * Abre o exercício [index] na metade de baixo, com o trecho pausado. Na lacuna, o player volta para a
+     * etapa 1 sem legenda e não toca sozinho (D2). As ajudas da Tentativa recomeçam: contam o que o aluno
+     * usar a partir daqui (o 0,75x ligado e a legenda ligada à mão na etapa 1 já contam).
+     */
+    private fun openExercise(
+        index: Int,
+        attemptNumber: Int,
+        pendingRetries: List<Int>,
+    ) {
+        exerciseJob?.cancel()
+        cancelStage3AfterExplanation()
+        dismissExplanation()
+        cancelCountdown()
+        if (_state.value.playing) pause()
+        if (exercises[index] is Exercise.ListenGap) moveToGapStage()
+        _state.update { current ->
+            val progress = current.exercise ?: return@update current
+            current.copy(
+                inExercise = true,
+                exerciseCollapsed = false,
+                attempt =
+                    AttemptHelps(
+                        subtitleManuallyEnabled = current.captionOn && current.stage == SubtitleStage.NONE,
+                        slowPlaybackUsed = current.slow,
+                        answeredAfterStage = current.stage,
+                    ),
+                exercise =
+                    progress.copy(
+                        index = index,
+                        attemptNumber = attemptNumber,
+                        phase = ExercisePhase.ANSWERING,
+                        selectedOptionId = null,
+                        outcome = null,
+                        highestStage = current.stage,
+                        pendingRetries = pendingRetries,
+                        openCount = progress.openCount + 1,
+                    ),
+            )
+        }
+    }
+
+    /**
+     * D2: o player volta para a etapa 1, sem legenda, do início e parado. Se a etapa muda, as bolinhas
+     * voltam às pontas e sai `subtitle_stage_changed` com o gatilho da lacuna; já na etapa 1, o pedaço
+     * continua (P36d).
+     */
+    private fun moveToGapStage() {
+        val current = _state.value
+        cancelCountdown()
+        if (current.playing) pause()
+        val changed = current.stage != SubtitleStage.NONE
+        if (changed) resetLoop()
+        loopAdjusted = false
+        _state.update { it.copy(stage = SubtitleStage.NONE, captionOn = false, loopOn = false) }
+        seekTo(_state.value.loopRange?.startMs ?: 0)
+        if (changed) stageChanged(current.stage, SubtitleStage.NONE, StageTrigger.GAP)
+    }
+
+    /**
+     * "Ver resultado": a lição termina com os acertos da primeira tentativa (D5). O painel sai, a página
+     * fica parada e a S-11 aparece ([LessonStageState.result]); `lesson_completed` sai com os acertos e o
+     * total. A conclusão vai para a fila na hora, sem esperar a coroutine começar: deslizar logo depois
+     * não a perde. Sem rede ou com erro, a S-11 mostra a nota até a fila enviar.
+     */
+    private fun finishLesson() {
+        val current = _state.value
+        val progress = current.exercise ?: return
+        exerciseJob?.cancel()
+        cancelStage3AfterExplanation()
+        dismissExplanation()
+        cancelCountdown()
+        if (current.playing) pause()
+        val result = LessonResult(correctCount = progress.firstAttempts.values.count { it }, total = progress.total)
+        _state.update {
+            it.copy(
+                inExercise = false,
+                exerciseCollapsed = false,
+                exercise = progress.copy(phase = ExercisePhase.FINISHED, outcome = null, result = result),
+            )
+        }
+        events.capture(
+            LessonEvents.LESSON_COMPLETED,
+            mapOf(
+                LessonEvents.PROP_LESSON_ID to current.lessonId,
+                LessonEvents.PROP_CORRECT_COUNT to result.correctCount,
+                LessonEvents.PROP_TOTAL to result.total,
+            ),
+        )
+        val completion =
+            PendingCompletion(
+                lessonId = current.lessonId,
+                idempotencyKey = completionKey,
+                correctCount = result.correctCount,
+                total = result.total,
+                // Milissegundos, como `answered_at`: o reenvio manda o mesmo texto.
+                completedAt = now().truncatedTo(ChronoUnit.MILLIS).toString(),
+            )
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val delivery = recordCompletion.record(completion)
+            showDelivery(delivery)
+            if (delivery == CompletionDelivery.WAITING_FOR_NETWORK || delivery == CompletionDelivery.RETRYING) {
+                recordCompletion.awaitDelivered(completion.idempotencyKey)
+                showDelivery(CompletionDelivery.SENT)
+            }
+        }
+    }
+
+    private fun showDelivery(delivery: CompletionDelivery) {
+        _state.update { it.copy(completionDelivery = delivery) }
     }
 
     /** 0,75x até desligar; continua ligado ao repetir e ao trocar de etapa. */
@@ -485,8 +888,9 @@ class LessonStageController(
     }
 
     /**
-     * Saída sem concluir (deslizar ou trocar de aba): o trecho para, o progresso é descartado e o
-     * `lesson_exited` registra o passo, só se a lição tinha começado (F1). Sem confirmação (V3).
+     * Saída (deslizar ou trocar de aba): o trecho para, o progresso é descartado e, se a lição tinha
+     * começado e não foi concluída, o `lesson_exited` registra o passo (F1). Sem confirmação (V3). Uma
+     * Tentativa já respondida continua na fila: o envio não depende da página.
      */
     fun exit(reason: LessonExitReason) {
         if (exited) return
@@ -496,8 +900,11 @@ class LessonStageController(
         positionJob?.cancel()
         loadJob?.cancel()
         loadTimeoutJob?.cancel()
+        exerciseJob?.cancel()
+        stage3Job?.cancel()
         val current = _state.value
-        if (current.started) {
+        // A lição concluída ("Ver resultado") não é saída sem concluir (H9).
+        if (current.started && current.result == null) {
             events.capture(
                 LessonEvents.LESSON_EXITED,
                 mapOf(
@@ -510,7 +917,7 @@ class LessonStageController(
         }
         player.stop()
         // O laço sai com o resto do progresso parcial (H9), sem evento (P38-q3).
-        _state.update { it.copy(playing = false, countdown = null, loopOn = false) }
+        _state.update { it.copy(playing = false, countdown = null, loopOn = false, explanation = null) }
     }
 
     private fun maybeAutoPlay() {
@@ -522,7 +929,7 @@ class LessonStageController(
 
     private fun play() {
         if (exited) return
-        if (holds.contains(LessonHold.MENU)) return
+        if (LessonHold.MENU in holds || LessonHold.OPTIONS in holds || LessonHold.EXPLANATION in holds) return
         markStarted()
         ended = false
         _state.update {
@@ -609,9 +1016,23 @@ class LessonStageController(
         _state.update {
             it.copy(stage = stage, captionOn = stage != SubtitleStage.NONE, loopOn = it.loopOn && stage == current.stage)
         }
+        noteStage(stage)
         seekTo(_state.value.loopRange?.startMs ?: 0)
         play()
         if (current.stage != stage) stageChanged(current.stage, stage, trigger)
+    }
+
+    /** A etapa mais alta da lição e, com um exercício esperando resposta, a dele (a da Tentativa). */
+    private fun noteStage(stage: SubtitleStage) {
+        highestStageSeen = maxOf(highestStageSeen, stage)
+        _state.update { current ->
+            val progress = current.exercise
+            if (progress == null || progress.phase != ExercisePhase.ANSWERING) {
+                current
+            } else {
+                current.copy(exercise = progress.copy(highestStage = maxOf(progress.highestStage, stage)))
+            }
+        }
     }
 
     /**
@@ -624,12 +1045,26 @@ class LessonStageController(
         if (current.inExercise) return
         cancelCountdown()
         if (current.playing) pause()
+        // Primeira abertura: o primeiro exercício da lição. Se for a lacuna, o player volta à etapa 1 (D2).
+        val firstOpening = current.exercise == null && exercises.isNotEmpty()
+        if (firstOpening && exercises.first() is Exercise.ListenGap) moveToGapStage()
         _state.update {
             it.copy(
                 inExercise = true,
                 exerciseCollapsed = false,
                 exerciseReopened = it.exerciseReopened || it.exerciseCollapsed,
                 attempt = it.attempt.copy(answeredAfterStage = it.attempt.answeredAfterStage ?: it.stage),
+                exercise =
+                    it.exercise ?: if (firstOpening) {
+                        ExerciseProgress(
+                            index = 0,
+                            total = exercises.size,
+                            highestStage = maxOf(highestStageSeen, it.stage),
+                            openCount = 1,
+                        )
+                    } else {
+                        null
+                    },
             )
         }
         // O círculo parado fica registrado com a etapa em que o aluno respondeu (plano de teste LI-H4-05).
@@ -841,6 +1276,9 @@ class LessonStageController(
     }
 
     private companion object {
+        /** Limites do contrato (`ExerciseAttemptRequest`): resposta até 200 caracteres, repetições até 1000. */
+        const val MAX_ANSWER_LENGTH = 200
+        const val MAX_REPLAY_COUNT = 1_000
         const val MILLIS_PER_SECOND = 1_000L
         const val HTTP_UNAUTHORIZED = 401
         const val HTTP_FORBIDDEN = 403

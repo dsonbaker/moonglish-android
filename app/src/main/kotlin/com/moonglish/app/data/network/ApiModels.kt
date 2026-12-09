@@ -79,7 +79,7 @@ data class PlaybackDto(
     override fun toString(): String = "PlaybackDto(clipId=$clipId, hlsUrl=<oculto>, expiresAt=$expiresAt)"
 }
 
-/** `Credit`: obra, origem e o crédito da licença, exibidos durante todo o trecho (D-07). */
+/** `Credit`: obra, origem e o crédito da licença (D-07; o crédito fica em "Créditos do trecho", P41c). */
 @Serializable
 data class CreditDto(
     @SerialName("work_title") val workTitle: String,
@@ -106,9 +106,54 @@ data class ClipDto(
     @SerialName("transcript_cues") val transcriptCues: List<TranscriptCueDto>,
 )
 
+/** `PhraseHighlight`: onde a redução está em `phrase.text`, em unidades UTF-16 (índices de `String`). */
+@Serializable
+data class PhraseHighlightDto(
+    val start: Int,
+    val length: Int,
+)
+
 /**
- * `Lesson` (`getLesson`), só com o que a S-09 usa no ticket 04. Exercícios, redução foco e
- * ocorrências chegam com o ticket 05 e ficam de fora por enquanto (campos ignorados).
+ * `FocusReduction.phrase`: a frase do trecho em que a redução aparece. A S-11 mostra só [text]; a S-10
+ * mostra também o sentido em pt-BR ([meaning]) e a redução destacada ([highlight]).
+ */
+@Serializable
+data class ReductionPhraseDto(
+    val text: String,
+    val meaning: String? = null,
+    val highlight: PhraseHighlightDto? = null,
+)
+
+/**
+ * `FocusReduction`: o que a S-11 mostra ("Redução entendida": forma, forma completa e frase) e o que a
+ * S-10 mostra (a frase com o destaque, o sentido e a [explanation], "Por que soa assim"). Os campos da
+ * S-10 são opcionais aqui para uma resposta sem eles não derrubar a lição: a S-10 só esconde a seção.
+ */
+@Serializable
+data class FocusReductionDto(
+    val id: String,
+    val form: String,
+    @SerialName("full_form") val fullForm: String,
+    val explanation: String? = null,
+    val phrase: ReductionPhraseDto? = null,
+)
+
+/**
+ * `Occurrence`: a mesma redução dita em outro trecho do catálogo, para a S-10. O trecho traz obra,
+ * origem, crédito, a reprodução assinada e a legenda só em `en`. A renovação da reprodução usa
+ * `clip.id`, nunca o [id] da ocorrência (que responde 404 em `POST /v1/clips/{id}/playback`).
+ */
+@Serializable
+data class OccurrenceDto(
+    val id: String,
+    val position: Int,
+    val clip: ClipDto,
+)
+
+/**
+ * `Lesson` (`getLesson`), com o que a S-09, a S-10 e a S-11 usam: o trecho, os exercícios, a redução
+ * foco e as 2 ou 3 ocorrências da S-10 (ticket 06). A redução e as ocorrências são opcionais aqui para
+ * uma resposta sem elas não derrubar a lição: a S-11 só esconde a linha e a S-10, a seção.
  */
 @Serializable
 data class LessonDto(
@@ -118,4 +163,91 @@ data class LessonDto(
     @SerialName("cefr_level") val cefrLevel: String,
     @SerialName("next_lesson_id") val nextLessonId: String? = null,
     val clip: ClipDto,
+    @SerialName("focus_reduction") val focusReduction: FocusReductionDto? = null,
+    val exercises: List<ExerciseDto> = emptyList(),
+    val occurrences: List<OccurrenceDto> = emptyList(),
+)
+
+/** `ChoiceOption`. */
+@Serializable
+data class ChoiceOptionDto(
+    val id: String,
+    val text: String,
+)
+
+/** Modelo da lacuna: a frase exibida é `text_before` + lacuna + `text_after`. */
+@Serializable
+data class GapDto(
+    @SerialName("text_before") val textBefore: String = "",
+    @SerialName("text_after") val textAfter: String = "",
+)
+
+/**
+ * `Exercise`: `MeaningChoiceExercise` ou `ListenGapExercise`, escolhido por `type`. Um modelo só, com
+ * os campos dos dois tipos opcionais, para um tipo novo do contrato ser ignorado sem quebrar a lição.
+ * Traz a resposta esperada (o app corrige sem rede, D4).
+ */
+@Serializable
+data class ExerciseDto(
+    val id: String,
+    val position: Int,
+    val type: String,
+    val prompt: String = "",
+    val options: List<ChoiceOptionDto> = emptyList(),
+    @SerialName("correct_option_id") val correctOptionId: String? = null,
+    val gap: GapDto? = null,
+    @SerialName("expected_answer") val expectedAnswer: String? = null,
+    @SerialName("accepted_answers") val acceptedAnswers: List<String> = emptyList(),
+)
+
+/**
+ * `ExerciseAttemptRequest`. Sem valores padrão: com `encodeDefaults` desligado no [NetworkModule.json],
+ * um padrão sumiria do corpo, e o contrato exige todos os campos (`loop_range_used` também vai sempre).
+ * [answer] é o id da opção ou o texto digitado: nunca vai para log nem para evento.
+ */
+@Serializable
+data class ExerciseAttemptRequestDto(
+    @SerialName("exercise_id") val exerciseId: String,
+    val answer: String,
+    @SerialName("attempt_number") val attemptNumber: Int,
+    @SerialName("subtitle_stage") val subtitleStage: Int,
+    @SerialName("subtitle_manually_enabled") val subtitleManuallyEnabled: Boolean,
+    @SerialName("slow_playback_used") val slowPlaybackUsed: Boolean,
+    @SerialName("loop_range_used") val loopRangeUsed: Boolean,
+    @SerialName("replay_count") val replayCount: Int,
+    @SerialName("answered_at") val answeredAt: String,
+) {
+    override fun toString(): String =
+        "ExerciseAttemptRequestDto(exerciseId=$exerciseId, answer=<oculto>, attemptNumber=$attemptNumber, " +
+            "subtitleStage=$subtitleStage, answeredAt=$answeredAt)"
+}
+
+/** `ExerciseAttemptResult`: a correção do servidor, que é a que fica registrada. */
+@Serializable
+data class ExerciseAttemptResultDto(
+    @SerialName("exercise_id") val exerciseId: String,
+    @SerialName("attempt_number") val attemptNumber: Int,
+    val correct: Boolean,
+    @SerialName("expected_answer") val expectedAnswer: String,
+)
+
+/**
+ * `LessonCompletionRequest`. Sem valores padrão: com `encodeDefaults` desligado no [NetworkModule.json],
+ * um padrão sumiria do corpo, e o contrato exige os 3 campos.
+ */
+@Serializable
+data class LessonCompletionRequestDto(
+    @SerialName("correct_count") val correctCount: Int,
+    val total: Int,
+    @SerialName("completed_at") val completedAt: String,
+)
+
+/** `LessonCompletion`: a conclusão registrada (201) ou a mesma de antes, num reenvio com a mesma chave (200). */
+@Serializable
+data class LessonCompletionDto(
+    val id: String,
+    @SerialName("lesson_id") val lessonId: String,
+    @SerialName("correct_count") val correctCount: Int,
+    val total: Int,
+    @SerialName("completed_at") val completedAt: String,
 )

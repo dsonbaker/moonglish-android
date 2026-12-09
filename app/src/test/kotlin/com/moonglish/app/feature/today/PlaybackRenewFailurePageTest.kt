@@ -97,9 +97,12 @@ class PlaybackRenewFailurePageTest {
             LessonTestTags.FOLLOW_RING,
             LessonTestTags.VIDEO,
         ).forEach { composeRule.onNodeWithTag(it).assertDoesNotExist() }
-        // Obra, origem e crédito continuam visíveis.
-        composeRule.onNodeWithTag(TodayTestTags.LESSON_INFO).assert(hasText("Curta de exemplo 3"))
-        composeRule.onNodeWithTag(LessonTestTags.SOURCE).assertIsDisplayed()
+        // A linha da obra (obra, nível e origem, P41a) continua visível.
+        composeRule
+            .onNodeWithTag(TodayTestTags.LESSON_INFO)
+            .assertIsDisplayed()
+            .assert(hasText("Curta de exemplo 3"))
+            .assert(hasText(" · A2 · cena 1, 0:42"))
     }
 
     @Test

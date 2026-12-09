@@ -146,7 +146,6 @@ class ExerciseCollapseTest {
         // Sem frase no momento: a faixa some e o vídeo aparece inteiro.
         node(LessonTestTags.CAPTION).assertDoesNotExist()
         val info = bounds(TodayTestTags.LESSON_INFO)
-        val source = bounds(LessonTestTags.SOURCE)
         val panel = bounds(LessonTestTags.EXERCISE)
         val probe = captionBackgroundProbe(shortCaptionAt = SHORT_CUE_MS, setPosition = { position = it })
         val beforeCaption = pixelAt(probe.x, probe.y)
@@ -155,7 +154,7 @@ class ExerciseCollapseTest {
         composeRule.waitForIdle()
         val short = bounds(LessonTestTags.CAPTION)
         node(LessonTestTags.CAPTION).assertIsDisplayed().assert(hasText(SHORT_CUE))
-        assertUnmoved(info, source, panel)
+        assertUnmoved(info, panel)
 
         // Sobre a parte de baixo da área de cima, entre a coluna da esquerda e a da direita.
         val page = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
@@ -180,13 +179,13 @@ class ExerciseCollapseTest {
         assertTrue("frase longa com mais de uma linha", long.height > short.height * 1.5f)
         assertEquals(short.bottom, long.bottom, 1f)
         assertTrue(long.top < short.top)
-        assertUnmoved(info, source, panel)
+        assertUnmoved(info, panel)
 
         // A frase sai: tudo continua no lugar.
         position = NO_CUE_MS
         composeRule.waitForIdle()
         node(LessonTestTags.CAPTION).assertDoesNotExist()
-        assertUnmoved(info, source, panel)
+        assertUnmoved(info, panel)
     }
 
     // --- C2 ------------------------------------------------------------------------------------
@@ -708,11 +707,10 @@ class ExerciseCollapseTest {
 
     private fun assertUnmoved(
         info: Rect,
-        source: Rect,
         panel: Rect,
     ) {
+        // A linha da obra (P41a) e o painel ficam parados.
         assertEquals(info, bounds(TodayTestTags.LESSON_INFO))
-        assertEquals(source, bounds(LessonTestTags.SOURCE))
         assertEquals(panel, bounds(LessonTestTags.EXERCISE))
     }
 
