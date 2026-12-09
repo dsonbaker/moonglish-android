@@ -14,27 +14,27 @@ import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertSame
 import org.junit.Test
 
-/** Confere o tema gerado contra os valores da decisão DD-0001 (hub, design/tokens). */
+/** Confere o tema gerado contra os valores da decisão DD-0002, paleta A (hub, design/tokens). */
 class MoonglishThemeTest {
     @Test
     fun lightThemeUsesBrandIndigoAndWhiteSurface() {
         val scheme = MoonglishLightColorScheme
 
-        assertEquals(Color(0xFF3B5BDB), scheme.primary)
+        assertEquals(Color(0xFF2F4FF0), scheme.primary)
         assertEquals(Color(0xFFFFFFFF), scheme.onPrimary)
         assertEquals(Color(0xFFFFFFFF), scheme.surface)
-        assertEquals(Color(0xFF1B1D29), scheme.onSurface)
-        assertEquals(Color(0xFFB3261E), scheme.error)
+        assertEquals(Color(0xFF161A2E), scheme.onSurface)
+        assertEquals(Color(0xFFD9261C), scheme.error)
     }
 
     @Test
     fun darkThemeUsesLightIndigoOnDarkSurface() {
         val scheme = MoonglishDarkColorScheme
 
-        assertEquals(Color(0xFFAFC0FF), scheme.primary)
-        assertEquals(Color(0xFF0F1C5C), scheme.onPrimary)
-        assertEquals(Color(0xFF121420), scheme.surface)
-        assertEquals(Color(0xFFE6E7EF), scheme.onSurface)
+        assertEquals(Color(0xFF94A6FF), scheme.primary)
+        assertEquals(Color(0xFF0A1670), scheme.onPrimary)
+        assertEquals(Color(0xFF0F1222), scheme.surface)
+        assertEquals(Color(0xFFE8EAF5), scheme.onSurface)
     }
 
     @Test
@@ -57,8 +57,8 @@ class MoonglishThemeTest {
         val light = moonglishExtendedColors(darkTheme = false)
         val dark = moonglishExtendedColors(darkTheme = true)
 
-        assertEquals(Color(0xFF1E7A46), light.success)
-        assertEquals(Color(0xFF7FD6A0), dark.success)
+        assertEquals(Color(0xFF00965A), light.success)
+        assertEquals(Color(0xFF4EE29A), dark.success)
         assertEquals(Color(0xFFFFE08A), light.highlightContainer)
         // Mídia tem o mesmo valor nos dois temas.
         assertEquals(light.mediaBackground, dark.mediaBackground)
