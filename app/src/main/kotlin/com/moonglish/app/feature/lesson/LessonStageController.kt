@@ -22,6 +22,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -70,6 +71,12 @@ enum class LessonHold(
 
 /** Holds que não deixam o trecho tocar nem pelo botão: menus e sheets abertos sobre a página. */
 private val PLAY_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIONS, LessonHold.EXPLANATION, LessonHold.REPORT)
+
+/**
+ * Holds que adiam a S-10: o menu de etapas, "Mais opções" (ou "Créditos do trecho") e a S-12 abertos.
+ * A S-10 que chega 0,9 s depois do erro espera eles fecharem, para não abrir por cima.
+ */
+private val EXPLANATION_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIONS, LessonHold.REPORT)
 
 /**
  * A lição em andamento na página encaixada (S-09): as 3 etapas, a contagem, os controles e a
@@ -151,6 +158,9 @@ class LessonStageController(
     private var autoPlayAllowed = false
     private var settled = false
     private val holds = mutableSetOf<LessonHold>()
+
+    /** Algum dos [EXPLANATION_BLOCKING_HOLDS] está ativo: a S-10 pendente espera. */
+    private val explanationBlocked = MutableStateFlow(false)
 
     /** O trecho tocou até o fim e está parado no último quadro. */
     private var ended = false
@@ -263,6 +273,7 @@ class LessonStageController(
             // O trecho fica pausado (o aluno toca para continuar); a contagem retoma sozinha.
             if (hold.holdsClip) maybeAutoPlay()
         }
+        explanationBlocked.value = holds.any { it in EXPLANATION_BLOCKING_HOLDS }
         // Estado "Contagem pausada" do círculo Seguir: o anel para onde estava (P39). Pausar e retomar
         // publicam o restante exato, para o anel partir dele sem recuar.
         val paused = holds.isNotEmpty()
@@ -564,6 +575,8 @@ class LessonStageController(
             progress.attemptNumber == 1 && progress.index < progress.total - 1 ->
                 openExercise(progress.index + 1, attemptNumber = 1, pendingRetries = progress.pendingRetries)
             progress.pendingRetries.isNotEmpty() -> {
+                // Uma S-10 ainda esperando o menu fechar não abre mais.
+                exerciseJob?.cancel()
                 cancelStage3AfterExplanation()
                 dismissExplanation()
                 _state.update {
@@ -647,8 +660,10 @@ class LessonStageController(
         stage3Played = true
         if (!outcome.correct) {
             // A S-10 abre 0,9 s depois da resposta errada (D1); na primeira resposta da lição, a etapa 3
-            // espera ela fechar (seção 5).
+            // espera ela fechar (seção 5). Com o menu de etapas, "Mais opções" ou a S-12 abertos, ela
+            // espera eles fecharem e abre em seguida.
             stage3AfterExplanation = firstAnswer
+            explanationBlocked.first { blocked -> !blocked }
             openExplanation(exercise, attempt, outcome)
         } else if (firstAnswer) {
             changeStage(SubtitleStage.PORTUGUESE, StageTrigger.AUTOMATIC)
@@ -1114,6 +1129,8 @@ class LessonStageController(
             is ClipPlayerEvent.Ready -> onReady()
             is ClipPlayerEvent.Ended -> onEnded()
             is ClipPlayerEvent.Failed -> onFailed(event.httpStatus)
+            // Só o player da S-10 avisa a pausa do sistema; o do feed não emite este evento.
+            is ClipPlayerEvent.PausedBySystem -> Unit
         }
     }
 

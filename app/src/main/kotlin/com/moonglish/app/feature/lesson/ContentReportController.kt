@@ -63,12 +63,15 @@ data class ContentReportForm(
 
 /**
  * O Reporte da lição em andamento: a S-12 aberta ([form]) e a confirmação "Reporte enviado. Obrigado
- * por avisar." esperando o Snackbar ([confirmationPending], consumida pela tela).
+ * por avisar." esperando o Snackbar ([confirmationPending], consumida pela tela). [confirmationSource] é
+ * de onde veio o Reporte confirmado: pela S-10, a confirmação aparece dentro dela, que continua aberta.
  */
 data class ContentReportState(
     val form: ContentReportForm? = null,
-    val confirmationPending: Boolean = false,
-)
+    val confirmationSource: ReportSource? = null,
+) {
+    val confirmationPending: Boolean get() = confirmationSource != null
+}
 
 /**
  * "Reportar problema" (S-12, H9, estados.md seção 13) da lição em andamento, uma instância por visita à
@@ -161,13 +164,13 @@ class ContentReportController(
         if (form.sending) return
         pending = null
         val sent = form.status == ReportStatus.Sent
-        _state.update { it.copy(form = null, confirmationPending = it.confirmationPending || sent) }
+        _state.update { it.copy(form = null, confirmationSource = if (sent) form.source else it.confirmationSource) }
         lesson.setHold(LessonHold.REPORT, false)
     }
 
     /** A tela já mostrou "Reporte enviado. Obrigado por avisar." no Snackbar. */
     fun confirmationShown() {
-        _state.update { it.copy(confirmationPending = false) }
+        _state.update { it.copy(confirmationSource = null) }
     }
 
     private fun updateStatus(status: ReportStatus) {

@@ -29,6 +29,14 @@ sealed interface ClipPlayerEvent {
         override val clipId: String,
         val httpStatus: Int?,
     ) : ClipPlayerEvent
+
+    /**
+     * O player pausou sozinho, sem pedido do app: perdeu o foco de áudio de vez ou o fone saiu
+     * (`AUDIO_BECOMING_NOISY`). Quem controla a mídia passa a mostrar o controle de tocar.
+     */
+    data class PausedBySystem(
+        override val clipId: String,
+    ) : ClipPlayerEvent
 }
 
 /**

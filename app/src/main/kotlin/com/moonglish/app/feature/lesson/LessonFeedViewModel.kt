@@ -470,7 +470,12 @@ class LessonFeedViewModel(
         explanationMedia?.toggleSlowListen()
     }
 
+    /**
+     * A S-12 abre por cima: pela S-10, o "Ouvir a 0,75x" e a ocorrência pausam (ou param de carregar),
+     * para só uma mídia tocar e nada começar sozinho atrás do sheet (estados.md seção 13).
+     */
     override fun onOpenReport(source: ReportSource) {
+        if (source == ReportSource.EXPLANATION) explanationMedia?.pause()
         report?.open(source)
     }
 

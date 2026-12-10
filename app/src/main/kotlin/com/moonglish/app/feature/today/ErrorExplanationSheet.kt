@@ -119,6 +119,7 @@ object ExplanationTestTags {
     const val SLOW_ERROR = "explain_slow_error"
     const val CONTINUE = "explain_continue"
     const val REPORT = "explain_report"
+    const val REPORT_SENT = "explain_report_sent"
 
     fun occurrence(index: Int): String = "explain_occurrence_$index"
 
@@ -144,7 +145,9 @@ private const val EXPANDED_FONT_SCALE = 1.3f
  * no rodapé. A ordem é fixa (H7): linha de abertura (resposta certa; na lacuna, também "Você
  * escreveu"), a frase com a redução destacada, o sentido, "Por que soa assim" com o Lumi pensando, as
  * 2 ou 3 ocorrências, "Ouvir a 0,75x" e o link "Reportar problema", que abre a S-12 por cima
- * ([LessonActions.onOpenReport]); ao fechar a S-12, o foco volta ao link ([reportFocusRequests]).
+ * ([LessonActions.onOpenReport]); ao fechar a S-12, o foco volta ao link ([reportFocusRequests]). O
+ * Reporte enviado de lá confirma num Snackbar dentro da S-10 ([reportConfirmationPending]), na janela
+ * dela, para não ficar escondido atrás do scrim e ser anunciado como mensagem de status.
  *
  * - "Continuar", arrastar para baixo, tocar fora e o voltar do sistema chamam
  *   [LessonActions.onCloseExplanation]: a S-10 fecha e a página continua como estava (o feed fica
@@ -169,6 +172,7 @@ internal fun ErrorExplanationSheet(
     surfacePlayer: Player? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
     reportFocusRequests: Int = 0,
+    reportConfirmationPending: Boolean = false,
 ) {
     val expanded = LocalDensity.current.fontScale >= EXPANDED_FONT_SCALE
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
@@ -196,6 +200,7 @@ internal fun ErrorExplanationSheet(
                 reducedMotion = reducedMotion,
                 sheetState = sheetState,
                 reportFocusRequests = reportFocusRequests,
+                reportConfirmationPending = reportConfirmationPending,
                 onContinue = {
                     scope.launch { sheetState.hide() }.invokeOnCompletion { latestActions.onCloseExplanation() }
                 },
@@ -233,12 +238,18 @@ internal fun ErrorExplanationContent(
     reducedMotion: Boolean = false,
     sheetState: SheetState? = null,
     reportFocusRequests: Int = 0,
+    reportConfirmationPending: Boolean = false,
 ) {
-    val reportFocus = remember { FocusRequester() }
-    LaunchedEffect(reportFocusRequests) { if (reportFocusRequests > 0) reportFocus.requestFocusAfterFrame() }
     val answerLine = stringResource(R.string.explain_answer_was, explanation.expectedAnswer)
     val openingFocus = remember { FocusRequester() }
     LaunchedEffect(explanation.count) { openingFocus.requestFocusAfterFrame() }
+    val reportFocus = remember { FocusRequester() }
+    // O contador é da visita: só os fechamentos da S-12 depois de esta S-10 abrir devolvem o foco ao
+    // link. Uma S-10 nova começa pela linha de abertura, mesmo com reportes de antes na visita.
+    val seenReportFocusRequests = remember(explanation.count) { reportFocusRequests }
+    LaunchedEffect(reportFocusRequests) {
+        if (reportFocusRequests > seenReportFocusRequests) reportFocus.requestFocusAfterFrame()
+    }
     // O Lumi toca uma vez por S-10; recompor ou recriar a Activity mostra o quadro parado.
     var mascotShown by rememberSaveable(explanation.count) { mutableStateOf(false) }
     val playMascot = remember(explanation.count) { !mascotShown }
@@ -350,6 +361,16 @@ internal fun ErrorExplanationContent(
                         .testTag(ExplanationTestTags.CONTINUE),
             ) { Text(text = stringResource(R.string.explain_continue), style = MoonglishTypography.label) }
         }
+        // "Reporte enviado. Obrigado por avisar." logo acima do rodapé, dentro da S-10 (seção 13).
+        ReportSentSnackbar(
+            pending = reportConfirmationPending,
+            actions = actions,
+            tag = ExplanationTestTags.REPORT_SENT,
+            modifier =
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .offset { IntOffset(0, -((if (sheetState == null) 0 else hidden.intValue) + footerHeight)) },
+        )
     }
 }
 

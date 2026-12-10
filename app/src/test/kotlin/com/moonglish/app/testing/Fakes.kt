@@ -602,6 +602,12 @@ class FakeExplanationPlayer : ExplanationPlayer {
         check(flow.tryEmit(event))
     }
 
+    /** O sistema pausa o player sem o app pedir (foco de áudio perdido, fone desconectado). */
+    fun pauseBySystem() {
+        playing = false
+        emit(ClipPlayerEvent.PausedBySystem(checkNotNull(loadedClipId)))
+    }
+
     override fun load(
         clipId: String,
         url: String,

@@ -181,20 +181,27 @@ class ExplanationMediaController(
         _state.value = ExplanationMediaState()
     }
 
-    /** App em segundo plano: a mídia pausa e, na volta, fica pausada (o aluno toca para continuar). */
+    /**
+     * App em segundo plano ou a S-12 aberta por cima da S-10: a mídia pausa e, na volta, fica pausada (o
+     * aluno toca para continuar). Nada volta a tocar sozinho depois:
+     * - "Ouvir a 0,75x" carregando (a URL renovando ou o player esperando ficar pronto) ou renovando a URL
+     *   recusada: a carga é cancelada e ele volta a parado, sem indicador girando;
+     * - a ocorrência em tela cheia carregando ou renovando: a carga recomeça sem tocar sozinha, para o
+     *   player ficar pronto e o aluno tocar quando voltar.
+     */
     fun pause() {
         autoPlayJob?.cancel()
         autoPlayPending = false
         val current = _state.value
-        if (current.occurrencePlaying || current.slow == SlowListenStatus.Playing) {
-            player.pause()
-            positionJob?.cancel()
-            _state.update {
-                it.copy(
-                    occurrencePlaying = false,
-                    slow = if (it.slow == SlowListenStatus.Playing) SlowListenStatus.Paused else it.slow,
-                )
+        val loading = mediaJob?.isActive == true
+        val playerIndex = current.playerIndex
+        when {
+            current.slow == SlowListenStatus.Loading || (loading && loadedSlow) -> stopMedia()
+            loading && playerIndex != null -> {
+                stopMedia()
+                loadOccurrence(playerIndex, autoPlay = false)
             }
+            current.occurrencePlaying || current.slow == SlowListenStatus.Playing -> pausePlayer()
         }
     }
 
@@ -314,7 +321,11 @@ class ExplanationMediaController(
         }
     }
 
-    private fun loadOccurrence(index: Int) {
+    /** Carrega a ocorrência [index] no player; com [autoPlay], ela toca sozinha quando ficar pronta. */
+    private fun loadOccurrence(
+        index: Int,
+        autoPlay: Boolean = true,
+    ) {
         val card = _state.value.cards.getOrNull(index) ?: return
         if (card.status != OccurrenceStatus.Ready) return
         val clip = card.occurrence.clip
@@ -326,7 +337,7 @@ class ExplanationMediaController(
                     is ApiResult.Success -> {
                         if (_state.value.playerIndex != index) return@launch
                         loadPlayer(clip.id, playback.value.hlsUrl, slow = false)
-                        autoPlayPending = true
+                        autoPlayPending = autoPlay
                     }
                     is ApiResult.Failure -> setCard(index, failedStatus())
                 }
@@ -367,7 +378,17 @@ class ExplanationMediaController(
             is ClipPlayerEvent.Ready -> onReady()
             is ClipPlayerEvent.Ended -> onEnded()
             is ClipPlayerEvent.Failed -> onFailed(event.httpStatus)
+            is ClipPlayerEvent.PausedBySystem -> onPausedBySystem()
         }
+    }
+
+    /**
+     * O player pausou sozinho (perdeu o foco de áudio, o fone saiu): a S-10 e o player de ocorrência
+     * mostram o controle de tocar, e um toque volta a tocar de onde parou.
+     */
+    private fun onPausedBySystem() {
+        val current = _state.value
+        if (current.occurrencePlaying || current.slow == SlowListenStatus.Playing) pausePlayer()
     }
 
     private fun onReady() {

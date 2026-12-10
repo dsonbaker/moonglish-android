@@ -81,7 +81,8 @@ interface ExplanationPlayer {
 /**
  * [ExplanationPlayer] com um ExoPlayer só, criado no primeiro [load]: quem nunca erra não abre outro
  * decodificador. Áudio de mídia com foco de áudio, como o player do feed (toca no modo silencioso, D5),
- * pausa quando o fone é desconectado e não toca em laço. Nada vai para disco (P25).
+ * pausa quando o fone é desconectado ou outro app toma o foco (e avisa com
+ * [ClipPlayerEvent.PausedBySystem]) e não toca em laço. Nada vai para disco (P25).
  */
 @OptIn(UnstableApi::class)
 class Media3ExplanationPlayer(
@@ -171,6 +172,20 @@ class Media3ExplanationPlayer(
                 Player.STATE_READY -> eventFlow.tryEmit(ClipPlayerEvent.Ready(id))
                 Player.STATE_ENDED -> if (player?.playWhenReady == true) eventFlow.tryEmit(ClipPlayerEvent.Ended(id))
                 else -> Unit
+            }
+        }
+
+        /**
+         * Pausa que o app não pediu (foco de áudio perdido, fone desconectado): avisa o controlador, que
+         * mostra o controle de tocar. As pausas do próprio app chegam como `USER_REQUEST` e ficam de fora.
+         */
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            val id = clipId ?: return
+            if (!playWhenReady && reason != Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) {
+                eventFlow.tryEmit(ClipPlayerEvent.PausedBySystem(id))
             }
         }
 

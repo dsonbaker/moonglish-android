@@ -425,13 +425,15 @@ internal fun rememberReportFocusReturns(openSource: ReportSource?): ReportFocusR
  * "Reporte enviado. Obrigado por avisar." num Snackbar do M3 por 4 s (`SnackbarDuration.Short`; o
  * sistema estende com o "Tempo para agir"), lido como mensagem de status (região viva educada do
  * Snackbar). A confirmação é consumida ao aparecer ([LessonActions.onReportConfirmationShown]); ela roda
- * no escopo da página, para o consumo não cancelar o Snackbar.
+ * no escopo de quem mostra (a página ou a S-10), para o consumo não cancelar o Snackbar. [tag] separa o
+ * host da página do host da S-10.
  */
 @Composable
 internal fun ReportSentSnackbar(
     pending: Boolean,
     actions: LessonActions,
     modifier: Modifier = Modifier,
+    tag: String = ReportTestTags.SENT_SNACKBAR,
 ) {
     val hostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -445,7 +447,7 @@ internal fun ReportSentSnackbar(
     }
     SnackbarHost(
         hostState = hostState,
-        modifier = modifier.padding(MoonglishSpacing.sm).testTag(ReportTestTags.SENT_SNACKBAR),
+        modifier = modifier.padding(MoonglishSpacing.sm).testTag(tag),
     )
 }
 

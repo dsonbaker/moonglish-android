@@ -358,6 +358,7 @@ fun LessonPage(
         )
     // Fechar a S-12 devolve o foco a quem a abriu: "Mais opções" ou o link da S-10.
     val reportFocus = rememberReportFocusReturns(report.form?.source)
+    val confirmInExplanation = report.confirmationSource == ReportSource.EXPLANATION && content.session?.explanation != null
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BoxWithConstraints(
         modifier =
@@ -443,9 +444,10 @@ fun LessonPage(
                         .padding(top = MoonglishSpacing.xs, end = MoonglishSpacing.xs),
             )
         }
-        // Confirmação do Reporte no pé da página, com o sheet já fechado (seção 13).
+        // Confirmação do Reporte no pé da página, com o sheet já fechado (seção 13). O Reporte enviado
+        // pela S-10 confirma dentro dela, que continua aberta por cima da página.
         ReportSentSnackbar(
-            pending = report.confirmationPending,
+            pending = report.confirmationPending && !confirmInExplanation,
             actions = actions,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
@@ -461,6 +463,7 @@ fun LessonPage(
             position = explanationPosition,
             surfacePlayer = explanationSurface,
             reportFocusRequests = reportFocus.explanation,
+            reportConfirmationPending = confirmInExplanation,
         )
     }
     // S-12 depois da S-10: aberta pelo link dela, fica por cima.
@@ -1062,6 +1065,8 @@ private fun MoreOptions(
     var expanded by remember { mutableStateOf(false) }
     var creditsOpen by rememberSaveable { mutableStateOf(false) }
     var focusReturns by remember { mutableIntStateOf(0) }
+    // Os fechamentos da S-12 de antes de o botão entrar na tela não pedem foco (o contador é da visita).
+    val seenReportFocusRequests = remember { reportFocusRequests }
     val buttonFocus = remember { FocusRequester() }
     val held = expanded || (creditsOpen && credit != null)
     DisposableEffect(held, actions) {
@@ -1069,7 +1074,7 @@ private fun MoreOptions(
         onDispose { if (held) actions.onOptionsVisibilityChanged(false) }
     }
     LaunchedEffect(focusReturns, reportFocusRequests) {
-        if (focusReturns > 0 || reportFocusRequests > 0) buttonFocus.requestFocusAfterFrame()
+        if (focusReturns > 0 || reportFocusRequests > seenReportFocusRequests) buttonFocus.requestFocusAfterFrame()
     }
     val label = stringResource(R.string.lesson_more_a11y)
     Box(modifier.semantics { traversalIndex = TRAVERSAL_MORE }) {
