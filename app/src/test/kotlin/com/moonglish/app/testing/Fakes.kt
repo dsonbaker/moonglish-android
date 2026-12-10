@@ -25,6 +25,8 @@ import com.moonglish.app.data.network.AnonymousLearnerSessionDto
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.network.ContentReportDto
+import com.moonglish.app.data.network.ContentReportRequestDto
 import com.moonglish.app.data.network.ExerciseAttemptRequestDto
 import com.moonglish.app.data.network.ExerciseAttemptResultDto
 import com.moonglish.app.data.network.LessonCompletionDto
@@ -33,6 +35,8 @@ import com.moonglish.app.data.network.LessonDto
 import com.moonglish.app.data.network.LessonListDto
 import com.moonglish.app.data.network.MoonglishApi
 import com.moonglish.app.data.network.PlaybackDto
+import com.moonglish.app.data.reports.ContentReport
+import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
@@ -155,6 +159,52 @@ class FakeMoonglishApi : MoonglishApi {
         val call = CompletionCall(lessonId, idempotencyKey, request)
         completionCalls += call
         return completionResponse(call)
+    }
+
+    /** Uma chamada a `createContentReport`: `Idempotency-Key` e corpo. */
+    data class ReportCall(
+        val idempotencyKey: String,
+        val request: ContentReportRequestDto,
+    )
+
+    val reportCalls = mutableListOf<ReportCall>()
+
+    /** Resposta de `createContentReport`; sem valor, a chamada falha como 404. */
+    var reportResponse: (ReportCall) -> ContentReportDto = { throw httpError(404) }
+
+    override suspend fun createContentReport(
+        authorization: String,
+        idempotencyKey: String,
+        request: ContentReportRequestDto,
+    ): ContentReportDto {
+        authorizations += authorization
+        val call = ReportCall(idempotencyKey, request)
+        reportCalls += call
+        return reportResponse(call)
+    }
+}
+
+/**
+ * Envio falso do Reporte: registra cada envio com a chave e responde o que o teste mandar. Com [gate],
+ * a resposta espera o teste completar o `CompletableDeferred` (para ver o estado "Enviando").
+ */
+class FakeContentReportSender : ContentReportSender {
+    data class Sent(
+        val report: ContentReport,
+        val idempotencyKey: String,
+    )
+
+    val sent = mutableListOf<Sent>()
+    var result: ApiResult<Unit> = ApiResult.Success(Unit)
+    var gate: CompletableDeferred<Unit>? = null
+
+    override suspend fun send(
+        report: ContentReport,
+        idempotencyKey: String,
+    ): ApiResult<Unit> {
+        sent += Sent(report, idempotencyKey)
+        gate?.await()
+        return result
     }
 }
 

@@ -99,6 +99,7 @@ import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.OccurrenceCard
 import com.moonglish.app.feature.lesson.OccurrenceStatus
+import com.moonglish.app.feature.lesson.ReportSource
 import com.moonglish.app.feature.lesson.SlowListenStatus
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -117,6 +118,7 @@ object ExplanationTestTags {
     const val SLOW_CAPTION = "explain_slow_caption"
     const val SLOW_ERROR = "explain_slow_error"
     const val CONTINUE = "explain_continue"
+    const val REPORT = "explain_report"
 
     fun occurrence(index: Int): String = "explain_occurrence_$index"
 
@@ -141,7 +143,8 @@ private const val EXPANDED_FONT_SCALE = 1.3f
  * depois da resposta errada, parcialmente expandido (expandido com fonte grande), com "Continuar" fixo
  * no rodapé. A ordem é fixa (H7): linha de abertura (resposta certa; na lacuna, também "Você
  * escreveu"), a frase com a redução destacada, o sentido, "Por que soa assim" com o Lumi pensando, as
- * 2 ou 3 ocorrências e "Ouvir a 0,75x".
+ * 2 ou 3 ocorrências, "Ouvir a 0,75x" e o link "Reportar problema", que abre a S-12 por cima
+ * ([LessonActions.onOpenReport]); ao fechar a S-12, o foco volta ao link ([reportFocusRequests]).
  *
  * - "Continuar", arrastar para baixo, tocar fora e o voltar do sistema chamam
  *   [LessonActions.onCloseExplanation]: a S-10 fecha e a página continua como estava (o feed fica
@@ -165,6 +168,7 @@ internal fun ErrorExplanationSheet(
     position: () -> Long = { 0L },
     surfacePlayer: Player? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
+    reportFocusRequests: Int = 0,
 ) {
     val expanded = LocalDensity.current.fontScale >= EXPANDED_FONT_SCALE
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
@@ -191,6 +195,7 @@ internal fun ErrorExplanationSheet(
                 position = position,
                 reducedMotion = reducedMotion,
                 sheetState = sheetState,
+                reportFocusRequests = reportFocusRequests,
                 onContinue = {
                     scope.launch { sheetState.hide() }.invokeOnCompletion { latestActions.onCloseExplanation() }
                 },
@@ -227,7 +232,10 @@ internal fun ErrorExplanationContent(
     position: () -> Long = { 0L },
     reducedMotion: Boolean = false,
     sheetState: SheetState? = null,
+    reportFocusRequests: Int = 0,
 ) {
+    val reportFocus = remember { FocusRequester() }
+    LaunchedEffect(reportFocusRequests) { if (reportFocusRequests > 0) reportFocus.requestFocusAfterFrame() }
     val answerLine = stringResource(R.string.explain_answer_was, explanation.expectedAnswer)
     val openingFocus = remember { FocusRequester() }
     LaunchedEffect(explanation.count) { openingFocus.requestFocusAfterFrame() }
@@ -314,6 +322,14 @@ internal fun ErrorExplanationContent(
                     onToggle = actions::onToggleSlowListen,
                 )
             }
+            TextButton(
+                onClick = { actions.onOpenReport(ReportSource.EXPLANATION) },
+                modifier =
+                    Modifier
+                        .heightIn(min = MoonglishSize.touchMin)
+                        .focusRequester(reportFocus)
+                        .testTag(ExplanationTestTags.REPORT),
+            ) { Text(text = stringResource(R.string.explain_report), style = MoonglishTypography.label) }
         }
         Box(
             modifier =

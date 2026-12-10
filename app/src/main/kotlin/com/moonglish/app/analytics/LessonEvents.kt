@@ -34,7 +34,15 @@ object LessonEvents {
      */
     const val LESSON_COMPLETED = "lesson_completed"
 
+    /**
+     * O Reporte da S-12 foi registrado (201 ou 200, estados.md seção 15): a categoria, a lição, o trecho e
+     * o exercício da tela (sem a propriedade quando não há exercício). Nunca o texto livre.
+     */
+    const val CONTENT_REPORT_SENT = "content_report_sent"
+
     const val PROP_LESSON_ID = "lesson_id"
+    const val PROP_CLIP_ID = "clip_id"
+    const val PROP_CATEGORY = "category"
     const val PROP_ARRIVAL = "arrival"
     const val PROP_FROM_STAGE = "from_stage"
     const val PROP_TO_STAGE = "to_stage"

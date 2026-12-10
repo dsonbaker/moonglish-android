@@ -60,7 +60,16 @@ enum class LessonHold(
      * o trecho a 0,75x tocam no player da S-10) até ela fechar (estados.md seção 11).
      */
     EXPLANATION(holdsClip = true),
+
+    /**
+     * "Reportar problema" (S-12) aberto, pelo menu "Mais opções" ou pela S-10: o trecho fica pausado e a
+     * contagem parada; ao fechar, a lição continua do ponto onde estava, com o trecho pausado (seção 13).
+     */
+    REPORT(holdsClip = true),
 }
+
+/** Holds que não deixam o trecho tocar nem pelo botão: menus e sheets abertos sobre a página. */
+private val PLAY_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIONS, LessonHold.EXPLANATION, LessonHold.REPORT)
 
 /**
  * A lição em andamento na página encaixada (S-09): as 3 etapas, a contagem, os controles e a
@@ -878,6 +887,18 @@ class LessonStageController(
         enterExercise(trigger = null)
     }
 
+    /**
+     * O exercício que vai no Reporte da S-12: aberto pela S-10, o exercício que o aluno errou; pelo menu,
+     * o que está na tela, aberto ou recolhido. Nulo sem exercício na tela (estados.md seção 13).
+     */
+    fun reportExerciseId(fromExplanation: Boolean): String? {
+        val current = _state.value
+        if (fromExplanation) current.explanation?.exerciseId?.let { return it }
+        val progress = current.exercise ?: return null
+        if (!current.inExercise && !current.exerciseCollapsed) return null
+        return exercises.getOrNull(progress.index)?.id
+    }
+
     /** "Tentar de novo" no erro do trecho. */
     fun retry() {
         if (_state.value.clipStatus !is ClipStatus.Failed || exited) return
@@ -929,7 +950,7 @@ class LessonStageController(
 
     private fun play() {
         if (exited) return
-        if (LessonHold.MENU in holds || LessonHold.OPTIONS in holds || LessonHold.EXPLANATION in holds) return
+        if (holds.any { it in PLAY_BLOCKING_HOLDS }) return
         markStarted()
         ended = false
         _state.update {

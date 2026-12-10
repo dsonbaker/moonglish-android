@@ -28,6 +28,7 @@
     <string name="lesson_done_badge">Concluída</string>
     <!-- Menu "Mais opções" (seção 4.4; "Créditos do trecho" só com crédito de licença, P41c) -->
     <string name="lesson_more_a11y">Mais opções</string>
+    <string name="lesson_menu_report">Reportar problema</string>
     <string name="lesson_menu_credits">Créditos do trecho</string>
     <string name="lesson_menu_next">Próxima lição</string>
     <string name="lesson_menu_previous">Lição anterior</string>
@@ -218,6 +219,7 @@
     <string name="explain_occurrence_error">Não deu para carregar este trecho.</string>
     <string name="explain_occurrence_offline">Sem internet. Este trecho toca quando a conexão voltar.</string>
     <string name="explain_continue">Continuar</string>
+    <string name="explain_report">Reportar problema</string>
     <string name="explain_highlight_a11y">Redução destacada: %1$s, forma completa %2$s.</string>
 
     <!-- S-10, ocorrência em tela cheia (estados.md, seção 11.1). O crédito da licença vem num campo só
@@ -230,6 +232,25 @@
     <string name="lesson_source_a11y">Obra: %1$s. Origem: %2$s. Crédito: %3$s.</string>
     <string name="lesson_source_no_credit_a11y">Obra: %1$s. Origem: %2$s.</string>
     <string name="occ_source_line" translatable="false">%1$s · %2$s</string>
+
+    <!-- S-12 Reportar problema (estados.md, seção 13). report_send_disabled_a11y é só do leitor de tela:
+         o que o botão desativado anuncia antes de escolher a categoria. -->
+    <string name="report_title">Reportar problema</string>
+    <string name="report_cancel">Cancelar</string>
+    <string name="report_question">O que está errado?</string>
+    <string name="report_category_transcript">Transcrição</string>
+    <string name="report_category_media">Áudio ou vídeo</string>
+    <string name="report_category_explanation">Explicação</string>
+    <string name="report_category_evaluation">Avaliação da resposta</string>
+    <string name="report_category_other">Outro</string>
+    <string name="report_details_label">Conte mais (opcional)</string>
+    <string name="report_details_helper">Não inclua dados pessoais.</string>
+    <string name="report_send">Enviar reporte</string>
+    <string name="report_sending">Enviando</string>
+    <string name="report_send_disabled_a11y">Escolha uma categoria</string>
+    <string name="report_error">Não deu para enviar o reporte. Seu texto continua aqui.</string>
+    <string name="report_offline">Sem internet. Seu texto continua aqui. Envie quando a conexão voltar.</string>
+    <string name="report_sent">Reporte enviado. Obrigado por avisar.</string>
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>

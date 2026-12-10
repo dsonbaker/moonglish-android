@@ -79,6 +79,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.lesson.ContentReportState
 import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonArrival
@@ -300,8 +301,8 @@ private fun TodayFeed(
             state = pagerState,
             beyondViewportPageCount = BEYOND_VIEWPORT_PAGES,
             flingBehavior = flingBehavior,
-            // Feed travado com a S-10 aberta (seção 11): só "Continuar" (ou fechar) volta à página.
-            userScrollEnabled = lessonState.active?.explanation == null,
+            // Feed travado com a S-10 ou a S-12 aberta (seções 11 e 13): só fechar volta à página.
+            userScrollEnabled = lessonState.active?.explanation == null && lessonState.report.form == null,
             key = { page -> feed.lessons.getOrNull(page)?.id ?: END_ITEM_KEY },
             modifier =
                 Modifier
@@ -340,6 +341,7 @@ private fun TodayFeed(
                     explanationMedia = if (active) lessonState.explanationMedia else ExplanationMediaState(),
                     explanationPosition = explanationPositionMs,
                     explanationSurface = explanationSurface.takeIf { active },
+                    report = if (active) lessonState.report else ContentReportState(),
                 )
             } else {
                 FeedEndItem(

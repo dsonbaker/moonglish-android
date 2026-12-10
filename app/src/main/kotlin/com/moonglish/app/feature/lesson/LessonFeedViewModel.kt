@@ -15,6 +15,8 @@ import com.moonglish.app.data.lessons.LessonsRepository
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.reports.ContentReportCategory
+import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ExplanationPlayer
 import com.moonglish.app.media.Media3ClipPlayer
@@ -61,6 +63,8 @@ data class LessonFeedState(
     val offline: Boolean = false,
     /** As ocorrências e as mídias da Explicação do erro (S-10) da lição em andamento. */
     val explanationMedia: ExplanationMediaState = ExplanationMediaState(),
+    /** "Reportar problema" (S-12) da lição em andamento e a confirmação esperando o Snackbar. */
+    val report: ContentReportState = ContentReportState(),
 )
 
 /**
@@ -205,6 +209,21 @@ interface LessonActions {
     /** "Ouvir a 0,75x" na S-10: toca ou pausa o trecho da lição mais devagar. */
     fun onToggleSlowListen() = Unit
 
+    /** "Reportar problema" no menu "Mais opções" ou na S-10: abre a S-12 com o trecho pausado. */
+    fun onOpenReport(source: ReportSource) = Unit
+
+    /** Escolha de uma categoria na S-12. */
+    fun onSelectReportCategory(category: ContentReportCategory) = Unit
+
+    /** "Enviar reporte" ou "Tentar de novo" na S-12, com o texto do campo (nunca vai para log). */
+    fun onSendReport(text: String) = Unit
+
+    /** A S-12 saiu da tela: Cancelar, arrastar, tocar fora, voltar ou o fim do envio. */
+    fun onCloseReport() = Unit
+
+    /** O Snackbar "Reporte enviado. Obrigado por avisar." já foi mostrado. */
+    fun onReportConfirmationShown() = Unit
+
     companion object None : LessonActions
 }
 
@@ -221,6 +240,7 @@ interface LessonActions {
  *   lição e ao app fechado (D4, Q6).
  * - A lição concluída (S-11) vai para [completions], a fila de conclusões do processo, com a chave da
  *   execução (H8); deslizar para fora da S-11 não cancela o envio.
+ * - "Reportar problema" (S-12) envia por [reports] o Reporte da lição em andamento ([ContentReportController]).
  */
 class LessonFeedViewModel(
     private val repository: LessonsRepository,
@@ -232,6 +252,7 @@ class LessonFeedViewModel(
     private val attempts: AttemptRecorder = AttemptRecorder.None,
     private val completions: CompletionRecorder = CompletionRecorder.None,
     private val explanationPlayer: ExplanationPlayer = ExplanationPlayer.None,
+    private val reports: ContentReportSender = ContentReportSender.None,
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
@@ -275,6 +296,7 @@ class LessonFeedViewModel(
 
     private var controller: LessonStageController? = null
     private var explanationMedia: ExplanationMediaController? = null
+    private var report: ContentReportController? = null
     private var controllerScope: CoroutineScope? = null
     private val detailJobs = mutableMapOf<String, Job>()
 
@@ -448,6 +470,26 @@ class LessonFeedViewModel(
         explanationMedia?.toggleSlowListen()
     }
 
+    override fun onOpenReport(source: ReportSource) {
+        report?.open(source)
+    }
+
+    override fun onSelectReportCategory(category: ContentReportCategory) {
+        report?.selectCategory(category)
+    }
+
+    override fun onSendReport(text: String) {
+        report?.send(text)
+    }
+
+    override fun onCloseReport() {
+        report?.close()
+    }
+
+    override fun onReportConfirmationShown() {
+        report?.confirmationShown()
+    }
+
     override fun onRetryLesson() {
         val lessonId = _state.value.activeLessonId ?: return
         val active = controller
@@ -517,15 +559,32 @@ class LessonFeedViewModel(
                 screenReader = { screenReader },
                 timing = timing,
             )
+        val lessonReport =
+            ContentReportController(
+                lesson = lesson,
+                clipId = detail.clip.id,
+                sender = reports,
+                events = events,
+                scope = scope,
+                isOnline = connectivity::isOnline,
+            )
         controllerScope = scope
         controller = lesson
         explanationMedia = media
+        report = lessonReport
         lesson.setActionTimeout(actionTimeoutMillis)
         lesson.start(pendingArrival, screenReader)
         lesson.setAutoPlayAllowed(playbackAllowed)
         if (inBackground) lesson.setHold(LessonHold.BACKGROUND, true)
         if (feedDragging) lesson.setHold(LessonHold.FEED_DRAG, true)
-        _state.update { it.copy(activeLessonId = lessonId, active = lesson.state.value, explanationMedia = media.state.value) }
+        _state.update {
+            it.copy(
+                activeLessonId = lessonId,
+                active = lesson.state.value,
+                explanationMedia = media.state.value,
+                report = lessonReport.state.value,
+            )
+        }
         val explanationSync = ExplanationMediaSync(media) { loadedDetail(lessonId) ?: detail }
         scope.launch {
             lesson.state.collect { stage ->
@@ -536,6 +595,7 @@ class LessonFeedViewModel(
         scope.launch { lesson.position.collect { _position.value = it } }
         scope.launch { media.state.collect { explanation -> _state.update { it.copy(explanationMedia = explanation) } } }
         scope.launch { media.position.collect { _explanationPosition.value = it } }
+        scope.launch { lessonReport.state.collect { report -> _state.update { it.copy(report = report) } } }
     }
 
     private fun exitActive(reason: LessonExitReason) {
@@ -544,9 +604,17 @@ class LessonFeedViewModel(
         controllerScope?.cancel()
         controller = null
         explanationMedia = null
+        report = null
         controllerScope = null
         if (_state.value.activeLessonId != null) {
-            _state.update { it.copy(activeLessonId = null, active = null, explanationMedia = ExplanationMediaState()) }
+            _state.update {
+                it.copy(
+                    activeLessonId = null,
+                    active = null,
+                    explanationMedia = ExplanationMediaState(),
+                    report = ContentReportState(),
+                )
+            }
         }
     }
 
@@ -631,6 +699,7 @@ class LessonFeedViewModel(
                         attempts = app.container.attemptQueue,
                         completions = app.container.completionQueue,
                         explanationPlayer = Media3ExplanationPlayer(app),
+                        reports = app.container.contentReportSender,
                     )
                 }
             }

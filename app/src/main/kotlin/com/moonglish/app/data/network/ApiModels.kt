@@ -251,3 +251,28 @@ data class LessonCompletionDto(
     val total: Int,
     @SerialName("completed_at") val completedAt: String,
 )
+
+/**
+ * `ContentReportRequest` (S-12). [exerciseId] e [text] são opcionais: nulos, saem do corpo
+ * (`explicitNulls = false` no [NetworkModule.json]), como pede o contrato. [category] é o valor de
+ * `ContentReportCategory`. [text] é texto livre e pode ter dado pessoal: nunca vai para log, evento ou
+ * relatório de falha.
+ */
+@Serializable
+data class ContentReportRequestDto(
+    @SerialName("lesson_id") val lessonId: String,
+    @SerialName("clip_id") val clipId: String,
+    @SerialName("exercise_id") val exerciseId: String?,
+    val category: String,
+    val text: String?,
+) {
+    override fun toString(): String =
+        "ContentReportRequestDto(lessonId=$lessonId, clipId=$clipId, exerciseId=$exerciseId, category=$category, text=<oculto>)"
+}
+
+/** `ContentReport`: o Reporte registrado (201) ou o mesmo de antes, num reenvio com a mesma chave (200). */
+@Serializable
+data class ContentReportDto(
+    val id: String,
+    @SerialName("created_at") val createdAt: String,
+)

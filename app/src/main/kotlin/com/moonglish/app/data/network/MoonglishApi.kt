@@ -6,7 +6,10 @@ import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 
-/** As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas e conclusões. */
+/**
+ * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
+ * conclusões e o Reporte.
+ */
 interface MoonglishApi {
     /** Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. */
     @POST("v1/learners/anonymous")
@@ -58,4 +61,15 @@ interface MoonglishApi {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: LessonCompletionRequestDto,
     ): LessonCompletionDto
+
+    /**
+     * Registra o Reporte da S-12 (`createContentReport`): 201 no primeiro envio, 200 no reenvio com o
+     * mesmo `Idempotency-Key` ("Tentar de novo" depois de uma resposta perdida), sem duplicar.
+     */
+    @POST("v1/content-reports")
+    suspend fun createContentReport(
+        @Header("Authorization") authorization: String,
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body request: ContentReportRequestDto,
+    ): ContentReportDto
 }

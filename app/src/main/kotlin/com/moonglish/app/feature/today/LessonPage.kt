@@ -166,12 +166,14 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ClipStatus
+import com.moonglish.app.feature.lesson.ContentReportState
 import com.moonglish.app.feature.lesson.Countdown
 import com.moonglish.app.feature.lesson.CountdownTarget
 import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonStageState
+import com.moonglish.app.feature.lesson.ReportSource
 import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
 import com.moonglish.app.feature.lesson.pageClipStatus
@@ -225,6 +227,7 @@ object LessonTestTags {
 
     /** A linha da obra (P41a) usa a tag [TodayTestTags.LESSON_INFO], a mesma da obra até a versão 2.10. */
     const val MORE_OPTIONS = "lesson_more_options"
+    const val MENU_REPORT = "lesson_menu_report"
     const val MENU_CREDITS = "lesson_menu_credits"
     const val MENU_NEXT = "lesson_menu_next"
     const val MENU_PREVIOUS = "lesson_menu_previous"
@@ -280,6 +283,10 @@ object LessonTestTags {
  * Depois de uma resposta errada, a Explicação do erro (S-10, [ErrorExplanationSheet]) abre sobre a
  * página com [explanationMedia] (as ocorrências e o "Ouvir a 0,75x"); [explanationSurface] é o player
  * da ocorrência em tela cheia e [explanationPosition], a posição da mídia da S-10.
+ *
+ * "Reportar problema" (S-12, [ReportProblemSheet]) abre pelo menu "Mais opções" ou pelo link da S-10,
+ * por cima dela, com [report]; fechar devolve o foco a quem abriu. O envio confirmado aparece num
+ * Snackbar no pé da página ("Reporte enviado. Obrigado por avisar.", 4 s, mensagem de status).
  */
 @Composable
 fun LessonPage(
@@ -305,6 +312,7 @@ fun LessonPage(
     explanationMedia: ExplanationMediaState = ExplanationMediaState(),
     explanationPosition: () -> Long = { 0L },
     explanationSurface: Player? = null,
+    report: ContentReportState = ContentReportState(),
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -346,7 +354,10 @@ fun LessonPage(
             gapAnswer = gapAnswer,
             playReaction = playReaction,
             offline = offline && ready,
+            canReport = isActive && clip != null,
         )
+    // Fechar a S-12 devolve o foco a quem a abriu: "Mais opções" ou o link da S-10.
+    val reportFocus = rememberReportFocusReturns(report.form?.source)
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     BoxWithConstraints(
         modifier =
@@ -424,6 +435,7 @@ fun LessonPage(
         if (exerciseArrangement || result == null) {
             MoreOptions(
                 content = content,
+                reportFocusRequests = reportFocus.menu,
                 modifier =
                     Modifier
                         .align(Alignment.TopEnd)
@@ -431,6 +443,12 @@ fun LessonPage(
                         .padding(top = MoonglishSpacing.xs, end = MoonglishSpacing.xs),
             )
         }
+        // Confirmação do Reporte no pé da página, com o sheet já fechado (seção 13).
+        ReportSentSnackbar(
+            pending = report.confirmationPending,
+            actions = actions,
+            modifier = Modifier.align(Alignment.BottomCenter),
+        )
     }
     // S-10 sobre a página, 0,9 s depois da resposta errada (seção 11), com o trecho pausado.
     content.session?.explanation?.let { explanation ->
@@ -442,8 +460,11 @@ fun LessonPage(
             actions = actions,
             position = explanationPosition,
             surfacePlayer = explanationSurface,
+            reportFocusRequests = reportFocus.explanation,
         )
     }
+    // S-12 depois da S-10: aberta pelo link dela, fica por cima.
+    report.form?.let { form -> ReportProblemSheet(form = form, actions = actions) }
 }
 
 /** Tudo o que os dois arranjos da página (assistindo e exercício) usam. */
@@ -471,6 +492,8 @@ private class LessonPageContent(
     val playReaction: Boolean,
     /** Sem rede com o trecho já carregado: a faixa do D4. */
     val offline: Boolean,
+    /** A página encaixada tem a lição carregada: "Reportar problema" aparece no menu (S-12). */
+    val canReport: Boolean,
 )
 
 /**
@@ -1017,18 +1040,21 @@ private fun Modifier.leaveRoomBefore(room: Dp): Modifier =
 
 /**
  * "Mais opções" (seção 4.4, P41c): botão de 48 x 48 sobre o vídeo, com `more_vert`, e o menu com
- * "Créditos do trecho" (só quando a lição tem crédito de licença, P41-q4), "Próxima lição" e "Lição
- * anterior" (não aparece na primeira lição). "Reportar problema" entra com a S-12 (ticket 07).
+ * "Reportar problema" (S-12, ticket 07), "Créditos do trecho" (só quando a lição tem crédito de licença,
+ * P41-q4), "Próxima lição" e "Lição anterior" (não aparece na primeira lição).
  *
  * Enquanto o menu ou o sheet "Créditos do trecho" está aberto, o trecho e a contagem do círculo Seguir
  * ficam pausados ([LessonActions.onOptionsVisibilityChanged]); ao fechar, o trecho fica pausado no
  * mesmo ponto e a contagem retoma de onde parou (seção 5). Um sheet por vez: o menu fecha ao abrir os
- * créditos. Fechar o sheet devolve o foco a este botão.
+ * créditos ou a S-12; a S-12 segura o trecho pelo controlador ([LessonActions.onOpenReport]), já antes
+ * de o menu fechar. Fechar o sheet devolve o foco a este botão ([reportFocusRequests] sobe quando a S-12
+ * aberta daqui fecha).
  */
 @Composable
 private fun MoreOptions(
     content: LessonPageContent,
     modifier: Modifier = Modifier,
+    reportFocusRequests: Int = 0,
 ) {
     val actions = content.actions
     val credit = content.clip?.credit?.takeIf { it.attribution != null }
@@ -1042,7 +1068,9 @@ private fun MoreOptions(
         if (held) actions.onOptionsVisibilityChanged(true)
         onDispose { if (held) actions.onOptionsVisibilityChanged(false) }
     }
-    LaunchedEffect(focusReturns) { if (focusReturns > 0) buttonFocus.requestFocusAfterFrame() }
+    LaunchedEffect(focusReturns, reportFocusRequests) {
+        if (focusReturns > 0 || reportFocusRequests > 0) buttonFocus.requestFocusAfterFrame()
+    }
     val label = stringResource(R.string.lesson_more_a11y)
     Box(modifier.semantics { traversalIndex = TRAVERSAL_MORE }) {
         FilledIconButton(
@@ -1056,6 +1084,13 @@ private fun MoreOptions(
             colors = IconButtonDefaults.filledIconButtonColors(containerColor = media.mediaScrim, contentColor = media.onMedia),
         ) { Icon(painter = painterResource(R.drawable.ic_more_vert), contentDescription = null) }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            if (content.canReport) {
+                OptionsItem(R.string.lesson_menu_report, LessonTestTags.MENU_REPORT) {
+                    // Primeiro a S-12 segura o trecho; depois o menu fecha e solta o dele.
+                    actions.onOpenReport(ReportSource.MENU)
+                    expanded = false
+                }
+            }
             if (credit != null) {
                 OptionsItem(R.string.lesson_menu_credits, LessonTestTags.MENU_CREDITS) {
                     expanded = false

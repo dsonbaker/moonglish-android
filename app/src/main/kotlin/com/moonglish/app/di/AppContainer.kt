@@ -20,6 +20,8 @@ import com.moonglish.app.data.lessons.NetworkLessonsRepository
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.reports.ContentReportSender
+import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -105,5 +107,10 @@ class AppContainer(
             scope = appScope,
             isOnline = connectivity::isOnline,
         )
+    }
+
+    /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
+    val contentReportSender: ContentReportSender by lazy {
+        NetworkContentReportSender(api = api, learner = learnerRepository, json = NetworkModule.json)
     }
 }
