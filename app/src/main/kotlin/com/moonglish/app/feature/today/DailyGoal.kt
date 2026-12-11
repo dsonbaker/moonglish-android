@@ -80,6 +80,8 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.reminder.GoalPageReminderCard
+import com.moonglish.app.feature.reminder.ReminderCardSlot
 
 /** Tags estáveis da meta do dia em Hoje. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object DailyGoalTestTags {
@@ -416,6 +418,9 @@ internal fun GoalStripColumn(
  *
  * Com as lições novas esgotadas na mesma lição que cumpriu a meta ([newLessonsEnded]), a página de fim
  * não aparece: o apoio ganha a frase das lições refeitas e "Mais uma lição" leva à primeira refeita.
+ *
+ * Lembrete (ticket 04, Q7): para quem recusou o lembrete num dia anterior, a oferta única ([reminder]) no
+ * fim da página, uma vez.
  */
 @Composable
 internal fun GoalStopPageContent(
@@ -426,6 +431,7 @@ internal fun GoalStopPageContent(
     streak: StripStreak? = null,
     notice: NoticeSlot? = null,
     newLessonsEnded: Boolean = false,
+    reminder: ReminderCardSlot? = null,
 ) {
     val nextAction = stringResource(R.string.lesson_menu_next)
     GoalStripColumn(
@@ -447,7 +453,7 @@ internal fun GoalStopPageContent(
                         )
                 },
     ) {
-        GoalStopColumn(onMoreLesson, titleFocus, streak, newLessonsEnded)
+        GoalStopColumn(onMoreLesson, titleFocus, streak, newLessonsEnded, reminder)
     }
 }
 
@@ -458,6 +464,7 @@ private fun GoalStopColumn(
     titleFocus: FocusRequester,
     streak: StripStreak?,
     newLessonsEnded: Boolean,
+    reminder: ReminderCardSlot?,
 ) {
     BoxWithConstraints(
         Modifier
@@ -540,6 +547,8 @@ private fun GoalStopColumn(
                     Text(text = stringResource(R.string.today_goal_see_streak), style = MoonglishTypography.label)
                 }
             }
+            // A oferta única do lembrete para quem recusou num dia anterior (seção 7, Q7), no fim da página.
+            reminder?.let { GoalPageReminderCard(slot = it, modifier = Modifier.padding(top = MoonglishSpacing.sm)) }
         }
     }
 }

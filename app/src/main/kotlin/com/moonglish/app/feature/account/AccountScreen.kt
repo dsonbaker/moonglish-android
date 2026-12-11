@@ -20,6 +20,8 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -55,6 +58,9 @@ import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.comingsoon.ComingSoonNotice
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
+import com.moonglish.app.feature.reminder.NotificationsValue
+import com.moonglish.app.feature.reminder.ReminderTestTags
+import com.moonglish.app.feature.reminder.notificationsValueText
 import com.moonglish.app.navigation.TopLevelDestination
 import kotlinx.coroutines.launch
 
@@ -71,7 +77,8 @@ object AccountGoalTestTags {
 /**
  * S-08 Conta (estados.md do Progresso diário, seção 10; Q8): o título, o grupo "Prática diária" no topo
  * com a "Meta diária", o grupo "Privacidade" sem mudança e, no fim da lista, o aviso "Conta chega em
- * breve" com o mesmo texto. "Notificações" entra com o ticket 04.
+ * breve" com o mesmo texto. "Notificações" (ticket 04) mostra o estado do lembrete ([notifications]) e
+ * abre a S-20 ([onOpenNotifications]).
  *
  * A Meta diária mostra o valor guardado no aparelho (aluno novo: 3); a linha abre um sheet com as 3
  * opções, e tocar numa aplica na hora e fecha ([onDailyGoalChange]), sem confirmação. Sem carregando nem
@@ -86,6 +93,8 @@ fun AccountScreen(
     onOpenPrivacyPolicy: () -> Unit,
     onSeeTodayLessons: () -> Unit,
     modifier: Modifier = Modifier,
+    notifications: NotificationsValue = NotificationsValue.Off,
+    onOpenNotifications: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -107,7 +116,12 @@ fun AccountScreen(
                     .padding(top = MoonglishSpacing.md, bottom = MoonglishSpacing.xs)
                     .semantics { heading() },
         )
-        DailyPracticeSection(dailyGoal = dailyGoal, onOpenGoal = { sheetOpen = true })
+        DailyPracticeSection(
+            dailyGoal = dailyGoal,
+            onOpenGoal = { sheetOpen = true },
+            notifications = notifications,
+            onOpenNotifications = onOpenNotifications,
+        )
         AccountPrivacySection(
             analyticsEnabled = analyticsEnabled,
             onAnalyticsToggle = onAnalyticsToggle,
@@ -128,11 +142,17 @@ fun AccountScreen(
     }
 }
 
-/** Grupo "Prática diária": a linha "Meta diária" com o valor embaixo (que desce com fonte grande). */
+/**
+ * Grupo "Prática diária": a linha "Meta diária" e a linha "Notificações" (ticket 04), cada uma com o valor
+ * embaixo do rótulo (que cabe com fonte grande). "Notificações" diz o estado do lembrete ("Desligadas",
+ * "Lembrete às 19:30" ou "Bloqueadas no celular") e abre a S-20.
+ */
 @Composable
 private fun DailyPracticeSection(
     dailyGoal: Int,
     onOpenGoal: () -> Unit,
+    notifications: NotificationsValue,
+    onOpenNotifications: () -> Unit,
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
@@ -144,25 +164,45 @@ private fun DailyPracticeSection(
                     .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
                     .semantics { heading() },
         )
-        ListItem(
-            headlineContent = {
-                Text(text = stringResource(R.string.account_goal_title), style = MoonglishTypography.itemTitle)
-            },
-            supportingContent = {
-                Text(
-                    text = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal),
-                    style = MoonglishTypography.supporting,
-                )
-            },
-            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MoonglishShapes.medium)
-                    .heightIn(min = MoonglishSize.touchMin)
-                    .clickable(role = Role.Button, onClick = onOpenGoal)
-                    .testTag(AccountGoalTestTags.GOAL_ROW),
-        )
+        Column(modifier = Modifier.fillMaxWidth().clip(MoonglishShapes.medium)) {
+            ListItem(
+                headlineContent = {
+                    Text(text = stringResource(R.string.account_goal_title), style = MoonglishTypography.itemTitle)
+                },
+                supportingContent = {
+                    Text(
+                        text = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal),
+                        style = MoonglishTypography.supporting,
+                    )
+                },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MoonglishSize.touchMin)
+                        .clickable(role = Role.Button, onClick = onOpenGoal)
+                        .testTag(AccountGoalTestTags.GOAL_ROW),
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            ListItem(
+                headlineContent = {
+                    Text(text = stringResource(R.string.account_notifications_title), style = MoonglishTypography.itemTitle)
+                },
+                supportingContent = {
+                    Text(text = notificationsValueText(notifications), style = MoonglishTypography.supporting)
+                },
+                trailingContent = {
+                    Icon(painter = painterResource(R.drawable.ic_chevron_right), contentDescription = null)
+                },
+                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = MoonglishSize.touchMin)
+                        .clickable(role = Role.Button, onClick = onOpenNotifications)
+                        .testTag(ReminderTestTags.ACCOUNT_ROW),
+            )
+        }
     }
 }
 

@@ -59,6 +59,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -74,6 +76,7 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
 import com.moonglish.app.R
+import com.moonglish.app.data.reminder.ReminderSource
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -83,6 +86,14 @@ import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
+import com.moonglish.app.feature.reminder.NotificationPermissionRequester
+import com.moonglish.app.feature.reminder.NotificationsScreen
+import com.moonglish.app.feature.reminder.ReminderCardSlot
+import com.moonglish.app.feature.reminder.ReminderSheet
+import com.moonglish.app.feature.reminder.ReminderViewModel
+import com.moonglish.app.feature.reminder.formatReminderTime
+import com.moonglish.app.feature.reminder.openNotificationSettings
+import com.moonglish.app.feature.reminder.rememberNotificationPermissionRequester
 import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
@@ -112,6 +123,11 @@ object MoonglishAppTestTags {
  * A S-40 aparece por cima de tudo na primeira abertura (seção 18). Links externos abrem pelo
  * [linkOpener] (Custom Tabs, S-29); sem app para o endereço, uma snackbar acima da barra de abas
  * diz o que fazer, e o app segue aberto.
+ *
+ * Lembrete diário (ticket 04): o card da S-11 e a oferta única da página da meta abrem a S-21
+ * ([reminderViewModel]); a Conta leva à S-20. [reminderOpens] sobe a cada toque na notificação do
+ * lembrete, que traz Hoje para a tela. [notificationPermission] pede a POST_NOTIFICATIONS (S-30) e
+ * [openNotificationSettings] abre os ajustes do celular (S-38).
  */
 @Composable
 fun MoonglishApp(
@@ -121,6 +137,11 @@ fun MoonglishApp(
     todayViewModel: TodayViewModel = viewModel(factory = TodayViewModel.Factory),
     consentViewModel: ConsentViewModel = viewModel(factory = ConsentViewModel.Factory),
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
+    reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
+    reminderOpens: Int = 0,
+    notificationPermission: NotificationPermissionRequester =
+        rememberNotificationPermissionRequester(onResult = reminderViewModel::onPermissionResult),
+    openNotificationSettings: () -> Unit = rememberNotificationSettingsOpener(),
 ) {
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
@@ -161,6 +182,7 @@ fun MoonglishApp(
     val explanationPosition = lessonViewModel.explanationPosition.collectAsStateWithLifecycle()
     val explanationSurface by lessonViewModel.explanationSurface.collectAsStateWithLifecycle()
     val firstFramePages by lessonViewModel.firstFramePages.collectAsStateWithLifecycle()
+    val reminderState by reminderViewModel.uiState.collectAsStateWithLifecycle()
     var todayReselectRequests by remember { mutableIntStateOf(0) }
     var todayFocusRequests by remember { mutableIntStateOf(0) }
     var consentSheetWasVisible by remember { mutableStateOf(false) }
@@ -184,6 +206,65 @@ fun MoonglishApp(
         // A volta ao app pode ter passado da meia-noite ou trocado o fuso: "hoje" é recalculado.
         todayViewModel.onForeground()
     }
+    // A volta dos ajustes do sistema (S-38) ou de outro app: a permissão de notificação é lida de novo.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reminderViewModel.refresh() }
+
+    // Lembrete diário (ticket 04). O pedido de POST_NOTIFICATIONS só sai depois do toque em "Ativar lembrete"
+    // na S-21, nunca na abertura (OB-02).
+    LaunchedEffect(reminderState.permissionRequest) {
+        if (reminderState.permissionRequest) {
+            reminderViewModel.onPermissionRequestLaunched()
+            notificationPermission.request()
+        }
+    }
+    val appContext = LocalContext.current
+    val resources = LocalResources.current
+    LaunchedEffect(reminderState.confirmation) {
+        val time = reminderState.confirmation ?: return@LaunchedEffect
+        val message = resources.getString(R.string.reminder_enabled_confirm, formatReminderTime(appContext, time))
+        scope.launch { snackbarHostState.showSnackbar(message) }
+        reminderViewModel.onConfirmationShown()
+    }
+    val scheduleErrorMessage = stringResource(R.string.notifications_schedule_error)
+    LaunchedEffect(reminderState.scheduleError) {
+        if (reminderState.scheduleError) {
+            scope.launch { snackbarHostState.showSnackbar(scheduleErrorMessage) }
+            reminderViewModel.onScheduleErrorShown()
+        }
+    }
+    // O toque na notificação abre Hoje, com a lição na tela: de outra aba, Hoje volta à página em que estava;
+    // já em Hoje, o feed vai para a próxima lição, como no toque na aba.
+    LaunchedEffect(reminderOpens) {
+        if (reminderOpens > 0) {
+            if (navigationState.currentDestination == TopLevelDestination.TODAY) {
+                todayReselectRequests++
+            } else {
+                navigator.selectTab(TopLevelDestination.TODAY)
+            }
+        }
+    }
+    val lessonReminder =
+        reminderState.cardTime?.let { time ->
+            remember(time, reminderViewModel) {
+                ReminderCardSlot(
+                    time = time,
+                    onEnable = { reminderViewModel.openSheet(ReminderSource.LESSON_CARD, time) },
+                    onLater = { reminderViewModel.onCardLater(ReminderSource.LESSON_CARD) },
+                    onLeave = reminderViewModel::onCardLeft,
+                )
+            }
+        }
+    val goalReminder =
+        reminderState.reofferTime?.let { time ->
+            remember(time, reminderViewModel) {
+                ReminderCardSlot(
+                    time = time,
+                    onEnable = { reminderViewModel.openSheet(ReminderSource.GOAL_PAGE, time) },
+                    onLater = { reminderViewModel.onCardLater(ReminderSource.GOAL_PAGE) },
+                    onShown = reminderViewModel::onReofferShown,
+                )
+            }
+        }
 
     LaunchedEffect(consentState.saveFailed) {
         if (consentState.saveFailed) {
@@ -219,6 +300,8 @@ fun MoonglishApp(
                     notice = streakNotice.takeIf { consentState.playbackAllowed && !consentState.sheetVisible },
                     onNoticeShown = todayViewModel::onNoticeShown,
                     onNoticeDismiss = todayViewModel::onNoticeDismissed,
+                    lessonReminder = lessonReminder,
+                    goalReminder = goalReminder,
                 )
             }
             listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
@@ -237,6 +320,17 @@ fun MoonglishApp(
                     onAnalyticsToggle = consentViewModel::onAnalyticsToggle,
                     onOpenPrivacyPolicy = openPrivacyPolicy,
                     onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                    notifications = reminderState.notificationsValue,
+                    onOpenNotifications = { navigator.navigate(NotificationsRoute) },
+                )
+            }
+            entry(NotificationsRoute) {
+                NotificationsScreen(
+                    state = reminderState,
+                    onBack = navigator::goBack,
+                    onToggle = reminderViewModel::onToggle,
+                    onTimeChange = reminderViewModel::onTimeChange,
+                    onOpenSettings = openNotificationSettings,
                 )
             }
         }
@@ -308,6 +402,16 @@ fun MoonglishApp(
             status = progressSync,
             onRetry = todayViewModel::onStreakRetry,
             onDismiss = { streakSheetOpen = false },
+        )
+    }
+
+    // S-21 Ativar lembrete, no tema do sistema, aberta pelo card da S-11, pela oferta única ou pela S-20.
+    reminderState.sheet?.let { sheet ->
+        ReminderSheet(
+            sheet = sheet,
+            onEnable = reminderViewModel::onSheetEnable,
+            onDismiss = reminderViewModel::onSheetDismiss,
+            onOpenSettings = openNotificationSettings,
         )
     }
 
@@ -490,3 +594,10 @@ fun navigationSuiteTypeFor(windowSizeClass: WindowSizeClass): NavigationSuiteTyp
     } else {
         NavigationSuiteType.ShortNavigationBarCompact
     }
+
+/** Abre as notificações do app nos ajustes do celular (S-38). */
+@Composable
+private fun rememberNotificationSettingsOpener(): () -> Unit {
+    val context = LocalContext.current
+    return remember(context) { { openNotificationSettings(context) } }
+}

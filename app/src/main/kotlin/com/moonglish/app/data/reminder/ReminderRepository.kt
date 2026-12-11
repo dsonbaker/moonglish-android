@@ -1,0 +1,283 @@
+package com.moonglish.app.data.reminder
+
+import com.moonglish.app.analytics.ReminderEventSink
+import com.moonglish.app.analytics.ReminderEvents
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Clock
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * O lembrete diário no aparelho (spec do Progresso diário H6 e H8; regras em [ReminderRules]).
+ *
+ * - Estado guardado em [store] na hora de cada mudança; [state] é o que as telas leem.
+ * - Agendamento local ([scheduler]): ligar agenda o próximo horário, mudar o horário reagenda, desligar
+ *   cancela. A abertura do app, o celular reiniciado e a hora ou o fuso mudados agendam de novo
+ *   ([reschedule]). Nada vai à rede: o lembrete sai sem internet.
+ * - O alarme ([onAlarm]) manda no máximo 1 notificação por dia e nenhuma no dia em que a meta já foi
+ *   cumprida ([goalMet], o progresso guardado no aparelho); em todo caso agenda o dia seguinte.
+ * - Eventos ([events]) só com o consentimento e sem dado pessoal.
+ *
+ * O dia é a data no fuso do celular ([zone], lido a cada vez, e [clock]). Tudo que grava roda em [scope].
+ */
+class ReminderRepository(
+    private val store: ReminderStore,
+    private val scheduler: ReminderScheduler,
+    private val notifier: ReminderNotifier,
+    private val access: NotificationAccess,
+    private val events: ReminderEventSink,
+    private val goalMet: suspend (LocalDate) -> Boolean,
+    private val scope: CoroutineScope,
+    private val clock: Clock = Clock.systemUTC(),
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+) {
+    private val lock = Any()
+    private val _state = MutableStateFlow(ReminderState())
+    val state: StateFlow<ReminderState> = _state.asStateFlow()
+
+    private val started = AtomicBoolean(false)
+    private val loaded = CompletableDeferred<Unit>()
+    private val writeLock = Mutex()
+
+    /** O que mudou antes de o arquivo ser lido: vale por cima do guardado. */
+    private val beforeLoad = mutableListOf<(ReminderState) -> ReminderState>()
+
+    /** Lê o que ficou guardado e agenda o lembrete de novo (uma vez por processo). */
+    fun start() {
+        if (!started.compareAndSet(false, true)) return
+        scope.launch {
+            load()
+            reschedule()
+        }
+    }
+
+    /** Hoje no fuso do celular. */
+    fun today(): LocalDate = clock.instant().atZone(zone()).toLocalDate()
+
+    private fun nowTime(): LocalTime = clock.instant().atZone(zone()).toLocalTime()
+
+    /**
+     * A hora que a S-21 e a S-20 propõem: a guardada, senão a sugerida da 2ª conclusão, senão a de agora
+     * arredondada ([ReminderRules.proposedTime]).
+     */
+    fun proposedTime(): LocalTime = ReminderRules.proposedTime(_state.value, nowTime())
+
+    /**
+     * Uma lição concluída (S-11): conta para o card da 2ª conclusão. Devolve a hora sugerida quando o card
+     * abre nesta conclusão, ou nula.
+     */
+    fun recordCompletion(): LocalTime? {
+        val now = nowTime()
+        val before = _state.value
+        val next = update { ReminderRules.onCompletion(it, now) }
+        return if (before.offer != OfferStage.CARD && next.offer == OfferStage.CARD) next.suggestedOrNull else null
+    }
+
+    /** "Agora não" no card ou a S-21 fechada sem ativar, vindo de [source] (só o card e a oferta única contam). */
+    fun decline(source: ReminderSource) {
+        if (source == ReminderSource.SETTINGS) return
+        val today = today()
+        update { ReminderRules.decline(it, today) }
+    }
+
+    /** O aluno saiu da S-11 com o card sem resposta: recusa, como "Agora não" (L28). */
+    fun onCardLeft() {
+        if (_state.value.offer != OfferStage.CARD) return
+        val today = today()
+        update { ReminderRules.leftCard(it, today) }
+    }
+
+    /** A oferta única apareceu na página "Meta do dia cumprida" de hoje. */
+    fun onReofferShown() {
+        val today = today()
+        update { ReminderRules.reofferShown(it, today) }
+    }
+
+    /** "Ativar lembrete" guardou a hora antes do pedido de permissão (estados.md seção 12). */
+    fun saveTime(time: LocalTime) {
+        update { it.copy(time = time.toStored()) }
+    }
+
+    /** O app vai pedir POST_NOTIFICATIONS: daí em diante, negado é bloqueado. */
+    fun onPermissionAsked() {
+        update { it.copy(permissionAsked = true) }
+    }
+
+    /**
+     * O toque em "Ativar lembrete" terminou com a permissão negada, com ou sem o pedido na tela (L5): as
+     * ofertas acabam (Q7) e `reminder_permission_denied` sai.
+     */
+    fun onPermissionDenied(source: ReminderSource) {
+        update { ReminderRules.permissionDenied(it) }
+        emit(ReminderEvents.REMINDER_PERMISSION_DENIED, mapOf(ReminderEvents.PROP_SOURCE to source.event))
+    }
+
+    /**
+     * Liga o lembrete às [time] e agenda o próximo horário. `false` se o sistema recusou o agendamento: o
+     * lembrete continua desligado e nada é gravado (S-20, estado de erro).
+     */
+    fun enable(
+        time: LocalTime,
+        source: ReminderSource,
+    ): Boolean {
+        val today = today()
+        val current = _state.value
+        val at = ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn)
+        if (!scheduler.schedule(at)) return false
+        update { ReminderRules.enable(it, time, today) }
+        emit(
+            ReminderEvents.REMINDER_ENABLED,
+            mapOf(ReminderEvents.PROP_SOURCE to source.event, ReminderEvents.PROP_TIME_BAND to ReminderRules.timeBand(time)),
+        )
+        return true
+    }
+
+    /** Desliga na hora, sem confirmação, e cancela o agendamento (S-20). */
+    fun disable() {
+        val current = _state.value
+        if (!current.enabled) return
+        val days = ReminderRules.daysEnabled(current, today())
+        scheduler.cancel()
+        update { it.copy(enabled = false) }
+        emit(ReminderEvents.REMINDER_DISABLED, mapOf(ReminderEvents.PROP_DAYS_ENABLED to days))
+    }
+
+    /** Muda o horário e reagenda na hora; `false` se o sistema recusou (o horário antigo continua). */
+    fun changeTime(time: LocalTime): Boolean {
+        val current = _state.value
+        if (!current.enabled) {
+            saveTime(time)
+            return true
+        }
+        val at = ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn)
+        if (!scheduler.schedule(at)) return false
+        update { it.copy(time = time.toStored()) }
+        return true
+    }
+
+    /** O toque na notificação abriu o app (`reminder_opened`, com a variação). */
+    fun onNotificationOpened(variation: Int) {
+        emit(ReminderEvents.REMINDER_OPENED, mapOf(ReminderEvents.PROP_VARIATION to variation))
+    }
+
+    /** A redução da próxima lição de Hoje, para a variação 2; nula quando o feed não sabe. */
+    fun rememberNextLesson(reduction: NextLessonReduction?) {
+        if (_state.value.nextReduction == reduction) return
+        update { it.copy(nextReduction = reduction) }
+    }
+
+    /** O alarme do recebedor: roda [onAlarm] e avisa [done] no fim, com sucesso ou não. */
+    fun handleAlarm(
+        scheduledAt: Instant?,
+        done: () -> Unit,
+    ) {
+        scope.launch {
+            try {
+                onAlarm(scheduledAt)
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Celular reiniciado, app atualizado, hora ou fuso mudados: agenda de novo e avisa [done]. */
+    fun handleReschedule(done: () -> Unit) {
+        scope.launch {
+            try {
+                start()
+                loaded.await()
+                reschedule()
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /**
+     * O alarme do dia de [scheduledAt] tocou: a notificação sai se o lembrete está ligado, nenhuma saiu hoje,
+     * a meta de hoje não foi cumprida e o celular deixa; depois o próximo dia fica agendado.
+     */
+    suspend fun onAlarm(scheduledAt: Instant?) {
+        start()
+        loaded.await()
+        val today = today()
+        val scheduledDate = scheduledAt?.atZone(zone())?.toLocalDate() ?: today
+        val current = _state.value
+        if (!current.enabled) return
+        val met =
+            try {
+                goalMet(today)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                // Sem saber, o aviso não sai: melhor nenhum do que um no dia já cumprido.
+                true
+            }
+        val decision = ReminderRules.decide(current, today, scheduledDate, met, access.allowed())
+        if (decision == AlarmDecision.SEND && notifier.post(ReminderRules.message(current))) {
+            update { ReminderRules.sent(it, today) }
+        }
+        reschedule()
+    }
+
+    /** Agenda o próximo horário do lembrete ligado, ou cancela o desligado. */
+    suspend fun reschedule() {
+        loaded.await()
+        val current = _state.value
+        val time = current.timeOrNull
+        if (!current.enabled || time == null) {
+            scheduler.cancel()
+            return
+        }
+        scheduler.schedule(ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn))
+    }
+
+    private suspend fun load() {
+        val stored = store.read()
+        val pending: List<(ReminderState) -> ReminderState>
+        synchronized(lock) {
+            pending = beforeLoad.toList()
+            beforeLoad.clear()
+            _state.value = pending.fold(stored) { state, change -> change(state) }
+            loaded.complete(Unit)
+        }
+        if (pending.isNotEmpty()) persist()
+    }
+
+    private fun update(change: (ReminderState) -> ReminderState): ReminderState {
+        val next =
+            synchronized(lock) {
+                if (!loaded.isCompleted) beforeLoad += change
+                val changed = change(_state.value)
+                _state.value = changed
+                changed
+            }
+        persist()
+        return next
+    }
+
+    private fun persist() {
+        scope.launch {
+            if (!loaded.isCompleted) return@launch
+            writeLock.withLock { store.write(_state.value) }
+        }
+    }
+
+    private fun emit(
+        event: String,
+        properties: Map<String, Any>,
+    ) {
+        scope.launch { events.capture(event, properties) }
+    }
+}

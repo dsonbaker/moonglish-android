@@ -3,7 +3,9 @@ package com.moonglish.app.analytics
 /**
  * Eventos do Progresso diário enviados ao PostHog (spec H8, estados.md seção 16), só com o
  * consentimento (ADR-0001) e sem dado pessoal: nada de fuso, data local, hora, token ou
- * `installation_id`. Só números da meta e da sequência e um valor fixo de origem.
+ * `installation_id`. Só números da meta e da sequência e um valor fixo de origem. A única hora que sai é a
+ * faixa de meia hora do horário do lembrete em `reminder_enabled` ([ReminderEvents.PROP_TIME_BAND], L27):
+ * é o horário do lembrete, não um horário de uso.
  */
 object ProgressEvents {
     /**

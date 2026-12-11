@@ -5,6 +5,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Saber se há rede: Hoje mostra "Sem internet" e tenta de novo quando a rede volta (H1). Sem pedido ao aluno. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Lembrete diário (S-21, S-30): pedida só quando o aluno toca em "Ativar lembrete", no Android 13+.
+         Sem alarme exato: o lembrete usa a janela de até 15 min do AlarmManager (spec, seção 11). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- O lembrete agendado volta depois de o celular reiniciar. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
     <!-- Visibilidade de pacotes (Android 11+): achar o navegador com Custom Tabs (S-29). -->
     <queries>
@@ -37,6 +42,24 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Alarme do lembrete diário: só o próprio app agenda (PendingIntent), então não é exportado. -->
+        <receiver
+            android:name=".data.reminder.ReminderAlarmReceiver"
+            android:exported="false" />
+
+        <!-- Reagenda o lembrete com o celular reiniciado, o app atualizado e a hora ou o fuso mudados.
+             Ações protegidas: só o sistema envia. -->
+        <receiver
+            android:name=".data.reminder.ReminderRescheduleReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.analytics.ReminderEventSink
 import com.moonglish.app.data.attempts.AttemptQueue
 import com.moonglish.app.data.attempts.CorrectExercises
 import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
@@ -22,9 +23,15 @@ import com.moonglish.app.data.lessons.NetworkLessonsRepository
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
 import com.moonglish.app.data.progress.NetworkProgressRemote
+import com.moonglish.app.data.reminder.AlarmReminderScheduler
+import com.moonglish.app.data.reminder.DataStoreReminderStore
+import com.moonglish.app.data.reminder.NotificationAccess
+import com.moonglish.app.data.reminder.ReminderRepository
+import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
@@ -55,6 +62,10 @@ private val Context.completionQueueDataStore: DataStore<Preferences> by preferen
 
 private val Context.dailyProgressDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreDailyProgressStore.FILE_NAME,
+)
+
+private val Context.reminderDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreReminderStore.FILE_NAME,
 )
 
 /**
@@ -122,6 +133,9 @@ class AppContainer(
         )
     }
 
+    /** A meta diária guardada no aparelho; o lembrete lê dela se a meta de hoje já foi cumprida. */
+    private val dailyProgressStore by lazy { DataStoreDailyProgressStore(appContext.dailyProgressDataStore, NetworkModule.json) }
+
     /**
      * Meta diária e dia do aluno (Progresso diário): calcula no aparelho, guarda no DataStore e conversa
      * com `/v1/progress`. Recebe a resposta de cada conclusão da [completionQueue]. [events] é o envio de
@@ -129,7 +143,7 @@ class AppContainer(
      */
     fun createDailyProgress(events: AnalyticsEvents): DailyProgressRepository =
         DailyProgressRepository(
-            store = DataStoreDailyProgressStore(appContext.dailyProgressDataStore, NetworkModule.json),
+            store = dailyProgressStore,
             remote = NetworkProgressRemote(api = api, learner = learnerRepository, json = NetworkModule.json),
             events = events,
             scope = appScope,
@@ -137,6 +151,34 @@ class AppContainer(
             queuedCompletionKeys = { completionQueue.pending().mapTo(HashSet()) { it.idempotencyKey } },
             online = connectivity.online,
         ).also { completionQueue.listener = it }
+
+    /** A notificação do lembrete e o que o celular deixa sair (permissão, app e canal). */
+    private val reminderNotifier by lazy { SystemReminderNotifier(appContext) }
+
+    /** Se o celular deixa o lembrete sair e se falta o pedido do Android 13+ (S-20, S-21). */
+    val notificationAccess: NotificationAccess get() = reminderNotifier
+
+    /**
+     * Lembrete diário (ticket 04): agendado no celular pelo `AlarmManager`, sem rede; não sai no dia em que
+     * a meta já foi cumprida, pelo que [dailyProgress] tem na memória ou guardou no aparelho. [events] só
+     * envia com consentimento. Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
+     */
+    fun createReminder(
+        events: ReminderEventSink,
+        dailyProgress: DailyProgressRepository,
+    ): ReminderRepository =
+        ReminderRepository(
+            store = DataStoreReminderStore(appContext.reminderDataStore, NetworkModule.json),
+            scheduler = AlarmReminderScheduler(appContext),
+            notifier = reminderNotifier,
+            access = reminderNotifier,
+            events = events,
+            goalMet = { date ->
+                DailyGoalRules.dayProgress(dailyProgress.current, date).dayMet ||
+                    DailyGoalRules.dayProgress(dailyProgressStore.read(), date).dayMet
+            },
+            scope = appScope,
+        )
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

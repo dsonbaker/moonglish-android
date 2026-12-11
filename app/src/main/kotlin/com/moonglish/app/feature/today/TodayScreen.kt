@@ -93,6 +93,7 @@ import com.moonglish.app.feature.lesson.LessonArrival
 import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
 import com.moonglish.app.feature.lesson.LessonTiming
+import com.moonglish.app.feature.reminder.ReminderCardSlot
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -150,6 +151,9 @@ private const val REDO_KEY_PREFIX = "today_redo_"
  * aviso da abertura ([notice]) aparece abaixo da faixa na página que estava na tela quando ele chegou;
  * [onNoticeShown] avisa que ele apareceu, e fechar, "Ver sequência" ou trocar de página chamam
  * [onNoticeDismiss].
+ *
+ * Lembrete diário (ticket 04): [lessonReminder] é o card "Ativar lembrete" da S-11 da 2ª conclusão, e
+ * [goalReminder], a oferta única na página "Meta do dia cumprida" de outro dia, para quem recusou.
  */
 @Composable
 fun TodayScreen(
@@ -174,6 +178,8 @@ fun TodayScreen(
     notice: StreakNotice? = null,
     onNoticeShown: (StreakNotice) -> Unit = {},
     onNoticeDismiss: () -> Unit = {},
+    lessonReminder: ReminderCardSlot? = null,
+    goalReminder: ReminderCardSlot? = null,
 ) {
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
@@ -225,6 +231,8 @@ fun TodayScreen(
                         streak = stripStreak,
                         notice = noticeSlot,
                         onNoticeDismiss = onNoticeDismiss,
+                        lessonReminder = lessonReminder,
+                        goalReminder = goalReminder,
                     )
                 // Nos estados de Hoje, a faixa da meta com os números da última vez, e o estado abaixo dela
                 // (no feed, cada página tem a sua).
@@ -305,6 +313,8 @@ private fun TodayFeed(
     streak: StripStreak?,
     notice: NoticeSlot?,
     onNoticeDismiss: () -> Unit,
+    lessonReminder: ReminderCardSlot?,
+    goalReminder: ReminderCardSlot?,
     modifier: Modifier = Modifier,
 ) {
     // A página encaixada é uma lição refeita: decide onde fica a página da meta que aparecer agora.
@@ -435,6 +445,11 @@ private fun TodayFeed(
     // do Progresso diário, seção 5).
     val onGoalStop = pages.isGoalStop(settledPage.intValue)
     LaunchedEffect(onGoalStop) { if (onGoalStop) goalTitleFocus.requestFocusAfterFrame() }
+    // A oferta única do lembrete conta como mostrada quando a página da meta encaixa com ela (Q7), não quando
+    // a página é só preparada ao lado.
+    val latestGoalReminder by rememberUpdatedState(goalReminder)
+    val goalReminderShown = goalReminder != null
+    LaunchedEffect(onGoalStop, goalReminderShown) { if (onGoalStop && goalReminderShown) latestGoalReminder?.onShown?.invoke() }
     val onEnd = pages.isEnd(settledPage.intValue)
     LaunchedEffect(onEnd) { if (onEnd) endTitleFocus.requestFocusAfterFrame() }
 
@@ -507,6 +522,7 @@ private fun TodayFeed(
                         }
                     },
                     titleFocus = goalTitleFocus,
+                    reminder = goalReminder,
                     modifier = Modifier.graphicsLayer(),
                 )
             } else if (index != null && lesson != null) {
@@ -549,6 +565,7 @@ private fun TodayFeed(
                     dailyGoal = dailyGoal,
                     streak = streak,
                     notice = notice.takeIf { page == noticePage },
+                    reminder = lessonReminder,
                 )
             } else {
                 FeedEndItem(

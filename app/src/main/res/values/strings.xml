@@ -253,6 +253,12 @@
     </plurals>
     <string name="done_goal_met_lesson">Lição concluída · Acertos: %1$d de %2$d · +%3$d XP</string>
     <string name="done_more">Mais uma lição</string>
+    <!-- Card "Ativar lembrete" na S-11 da 2ª conclusão e na oferta única da página "Meta do dia cumprida"
+         (progresso-diario/estados.md, seção 7). %1$s = hora sugerida, no formato do celular. -->
+    <string name="done_reminder_title">Lembrete diário</string>
+    <string name="done_reminder_body">Um aviso às %1$s com a sua próxima lição. Nos dias em que a meta já estiver cumprida, ele não chega.</string>
+    <string name="done_reminder_enable">Ativar lembrete</string>
+    <string name="done_reminder_later">Agora não</string>
     <string name="done_streak_label">Sequência</string>
     <plurals name="done_streak_value">
         <item quantity="one">%1$d dia</item>
@@ -342,6 +348,56 @@
     </plurals>
     <string name="account_goal_sheet_title">Meta diária</string>
     <string name="account_goal_help">Muda na hora. Se você já fez as lições da meta nova hoje, o dia conta.</string>
+    <!-- S-08 Conta: linha Notificações, com o estado do lembrete (progresso-diario/estados.md, seção 10).
+         %1$s = horário do lembrete, no formato do celular. -->
+    <string name="account_notifications_title">Notificações</string>
+    <string name="account_notifications_off">Desligadas</string>
+    <string name="account_notifications_on">Lembrete às %1$s</string>
+    <string name="account_notifications_blocked">Bloqueadas no celular</string>
+
+    <!-- S-20 Notificações (progresso-diario/estados.md, seção 11). notifications_back_a11y e os textos do
+         seletor de hora (notifications_time_dialog_title, _save, _cancel, _mode_*) são do Android e entram
+         no textos.md pelo PM. -->
+    <string name="notifications_title">Notificações</string>
+    <string name="notifications_back_a11y">Voltar</string>
+    <string name="notifications_reminder_title">Lembrete diário</string>
+    <string name="notifications_reminder_body">Um aviso por dia com a sua próxima lição. Ele não chega nos dias em que a meta já foi cumprida.</string>
+    <string name="notifications_time_title">Horário</string>
+    <string name="notifications_delay_note">O aviso pode chegar alguns minutos depois do horário, no máximo 15.</string>
+    <string name="notifications_blocked_title">Notificações desligadas no celular</string>
+    <string name="notifications_blocked_body">Para receber o lembrete, permita as notificações do Moonglish nos ajustes do celular.</string>
+    <string name="notifications_open_settings">Abrir ajustes</string>
+    <string name="notifications_schedule_error">Não deu para agendar o lembrete. Tente de novo.</string>
+    <string name="notifications_time_dialog_title">Horário do lembrete</string>
+    <string name="notifications_time_save">Salvar horário</string>
+    <string name="notifications_time_cancel">Cancelar</string>
+    <string name="notifications_time_mode_keyboard">Digitar a hora</string>
+    <string name="notifications_time_mode_clock">Escolher no relógio</string>
+    <!-- Nome do canal da notificação, que o celular mostra nos ajustes do app (Android 8+). -->
+    <string name="notifications_channel_name">Lembrete diário</string>
+
+    <!-- S-21 Ativar lembrete, Android (progresso-diario/estados.md, seção 12). Os rótulos "hora" e "minuto"
+         são os do TimeInput do Material 3. %1$s = horário, no formato do celular. -->
+    <string name="reminder_title">Lembrete diário</string>
+    <string name="reminder_body">Escolha a hora do aviso. Ele traz a sua próxima lição e não chega nos dias em que a meta já foi cumprida.</string>
+    <string name="reminder_enable">Ativar lembrete</string>
+    <string name="reminder_later">Agora não</string>
+    <string name="reminder_denied_body">O lembrete não foi ativado porque o celular não permitiu notificações. Você pode permitir nos ajustes.</string>
+    <string name="reminder_enabled_confirm">Lembrete ativado para as %1$s.</string>
+
+    <!-- Lembrete diário, a notificação local (progresso-diario/textos.md; marketing/lifecycle/push/
+         lembrete-diario-01 a 04). Uma variação por dia, em ordem. Na 2: %1$s = forma reduzida (gonna) e
+         %2$s = forma completa (going to); sem o dado da próxima lição, a versão _generic. -->
+    <string name="reminder_notification_1_title">Primeiro, sem legenda</string>
+    <string name="reminder_notification_1_body">Sua próxima lição começa com um trecho curto. Ouça e veja quanto você pega.</string>
+    <string name="reminder_notification_2_title">Hoje tem %1$s</string>
+    <string name="reminder_notification_2_body">Ouça como %2$s vira %1$s num trecho curto.</string>
+    <string name="reminder_notification_2_title_generic">Hoje tem uma redução</string>
+    <string name="reminder_notification_2_body_generic">Ouça como o inglês falado encurta as palavras num trecho curto.</string>
+    <string name="reminder_notification_3_title">Uma cena de verdade para hoje</string>
+    <string name="reminder_notification_3_body">Ouça a cena e veja a fala explicada em português.</string>
+    <string name="reminder_notification_4_title">Uma cena, uma pergunta</string>
+    <string name="reminder_notification_4_body">Ouça um trecho de até 15 segundos e responda o que entendeu.</string>
 
     <!-- S-08 Conta: grupo Privacidade com o interruptor "Análise de uso" (Q3) e o link da Política (D6) -->
     <string name="account_privacy_section">Privacidade</string>

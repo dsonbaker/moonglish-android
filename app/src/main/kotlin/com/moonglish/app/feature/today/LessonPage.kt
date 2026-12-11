@@ -178,6 +178,8 @@ import com.moonglish.app.feature.lesson.ReportSource
 import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
 import com.moonglish.app.feature.lesson.pageClipStatus
+import com.moonglish.app.feature.reminder.ReminderCardLeaveEffect
+import com.moonglish.app.feature.reminder.ReminderCardSlot
 import com.moonglish.app.media.ClipFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -296,7 +298,7 @@ object LessonTestTags {
  * [dailyGoal] é a faixa da meta do dia no topo (Progresso diário, [DailyGoalStrip]): assistindo e atrás do
  * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
  * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
- * estiver aberto.
+ * estiver aberto. [reminder] é o card "Ativar lembrete" da S-11, que só aparece na conclusão que o abriu.
  */
 @Composable
 fun LessonPage(
@@ -327,6 +329,7 @@ fun LessonPage(
     dailyGoal: DailyGoalProgress? = null,
     streak: StripStreak? = null,
     notice: NoticeSlot? = null,
+    reminder: ReminderCardSlot? = null,
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -431,6 +434,8 @@ fun LessonPage(
                 },
         )
         val result = session?.result
+        // O card só na S-11 da conclusão que o abriu, enquanto ele não teve resposta.
+        val reminderCard = reminder?.takeIf { session?.dailyGoal?.reminderOffer != null }
         when {
             exerciseArrangement && session != null -> ExerciseLayout(content, session, topHeight, panelState)
             // S-11 sobre a página, depois que o painel do exercício desceu (seção 12).
@@ -448,7 +453,11 @@ fun LessonPage(
                     goal = session?.dailyGoal,
                     goalStrip = dailyGoal,
                     stripStreak = streak?.days,
+                    reminder = reminderCard,
                 )
+                // Sair da S-11 com o card na tela, sem responder, é recusa (L28). A página inativa perde a
+                // sessão, então deslizar, "Próxima lição", "Mais uma lição" e outra aba tiram o card daqui.
+                reminderCard?.let { ReminderCardLeaveEffect(onLeave = it.onLeave) }
             }
             else -> WatchLayout(content)
         }

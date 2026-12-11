@@ -18,6 +18,10 @@ data object ProgressRoute : NavKey
 @Serializable
 data object AccountRoute : NavKey
 
+/** S-20 Notificações, empilhada na aba Conta (Progresso diário, ticket 04). */
+@Serializable
+data object NotificationsRoute : NavKey
+
 /**
  * As 4 abas da barra (S-05 a S-08), na ordem em que aparecem. Hoje abre por padrão.
  *

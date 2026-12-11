@@ -18,6 +18,7 @@ import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.progress.DailyGoalRecorder
+import com.moonglish.app.data.reminder.ReminderAwareGoalRecorder
 import com.moonglish.app.data.reports.ContentReportCategory
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.media.ClipPlayer
@@ -748,7 +749,8 @@ class LessonFeedViewModel(
                         completions = app.container.completionQueue,
                         explanationPlayer = Media3ExplanationPlayer(app),
                         reports = app.container.contentReportSender,
-                        dailyGoal = app.dailyProgress,
+                        // A conclusão conta para a meta e para o card do lembrete (ticket 04).
+                        dailyGoal = ReminderAwareGoalRecorder(app.dailyProgress, app.reminder),
                         correctExercises = app.container.correctExercises,
                         gradedAttempts = app.container.attemptQueue.graded,
                     )

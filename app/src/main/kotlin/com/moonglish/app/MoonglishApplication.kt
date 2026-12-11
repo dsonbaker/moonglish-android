@@ -3,10 +3,12 @@ package com.moonglish.app
 import android.app.Application
 import android.util.Log
 import com.moonglish.app.analytics.AnalyticsSettings
+import com.moonglish.app.analytics.ConsentAwareReminderEvents
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.PostHogSdk
 import com.moonglish.app.analytics.bindAnalyticsToConsent
 import com.moonglish.app.data.progress.DailyProgressRepository
+import com.moonglish.app.data.reminder.ReminderRepository
 import com.moonglish.app.di.ApiSettings
 import com.moonglish.app.di.AppContainer
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -41,6 +43,13 @@ class MoonglishApplication : Application() {
     lateinit var dailyProgress: DailyProgressRepository
         private set
 
+    /**
+     * Lembrete diário (ticket 04), um por processo: agenda de novo na abertura e recebe os alarmes. O setter é do
+     * módulo só para os testes trocarem por um com relógio falso.
+     */
+    lateinit var reminder: ReminderRepository
+        internal set
+
     override fun onCreate() {
         super.onCreate()
         container =
@@ -70,6 +79,13 @@ class MoonglishApplication : Application() {
         // A meta diária lê o que ficou guardado e conversa com o servidor na abertura e a cada volta da rede,
         // antes de a fila de conclusões começar a enviar (ela avisa a meta de cada conclusão confirmada).
         dailyProgress = container.createDailyProgress(analytics).also { it.start() }
+        // O lembrete lê o que ficou guardado e agenda de novo (o celular pode ter reiniciado ou mudado de fuso).
+        reminder =
+            container
+                .createReminder(
+                    events = ConsentAwareReminderEvents(container.consentRepository, analytics),
+                    dailyProgress = dailyProgress,
+                ).also { it.start() }
         // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
         container.attemptQueue.keepSending(container.connectivity.online)
         // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.

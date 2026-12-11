@@ -1,0 +1,70 @@
+package com.moonglish.app.analytics
+
+import com.moonglish.app.data.consent.ConsentRepository
+import kotlinx.coroutines.flow.first
+
+/**
+ * Eventos do lembrete diário (spec H8, estados.md seção 16, L5, L11 e L27), só com o consentimento de
+ * análise (ADR-0001) e sem dado pessoal: nada de fuso, data, hora de uso ou texto da notificação. Só a
+ * origem (valor fixo), a faixa de meia hora do horário do lembrete em `reminder_enabled`, a variação do
+ * texto (1 a 4) e os dias ligado.
+ */
+object ReminderEvents {
+    /** O lembrete ligou (S-21 ou S-20). */
+    const val REMINDER_ENABLED = "reminder_enabled"
+
+    /** O lembrete foi desligado na S-20. Permissão revogada nos ajustes não conta (L11). */
+    const val REMINDER_DISABLED = "reminder_disabled"
+
+    /** O toque na notificação abriu Hoje. */
+    const val REMINDER_OPENED = "reminder_opened"
+
+    /**
+     * O toque em "Ativar lembrete" terminou com a permissão negada, com ou sem o pedido do sistema na tela
+     * (L5).
+     */
+    const val REMINDER_PERMISSION_DENIED = "reminder_permission_denied"
+
+    /** De onde: card da S-11, oferta única na página da meta ou S-20 ([com.moonglish.app.data.reminder.ReminderSource]). */
+    const val PROP_SOURCE = "source"
+
+    /**
+     * A faixa de meia hora do horário escolhido para o lembrete ("19:00", "19:30"), só em `reminder_enabled`
+     * (L27). É o horário do lembrete, não a hora em que o aluno usou o app.
+     */
+    const val PROP_TIME_BAND = "time_band"
+
+    /** Quantos dias o lembrete ficou ligado. */
+    const val PROP_DAYS_ENABLED = "days_enabled"
+
+    /** A variação do texto da notificação tocada (1 a 4). */
+    const val PROP_VARIATION = "variation"
+}
+
+/** Por onde o lembrete manda os eventos. */
+fun interface ReminderEventSink {
+    suspend fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    )
+}
+
+/**
+ * Envia os eventos do lembrete só com a escolha `granted` guardada agora. O toque na notificação pode
+ * abrir o app do zero, antes de a escolha guardada chegar ao [analytics]: por isso a escolha é lida aqui e,
+ * com `granted`, a análise é ligada antes do envio (o mesmo que a abertura faria logo depois). Sem
+ * consentimento, nada sai e nada é iniciado.
+ */
+class ConsentAwareReminderEvents(
+    private val consent: ConsentRepository,
+    private val analytics: ConsentGatedAnalyticsController,
+) : ReminderEventSink {
+    override suspend fun capture(
+        event: String,
+        properties: Map<String, Any>,
+    ) {
+        if (!consent.preferences.first().analyticsEnabled) return
+        analytics.setEnabled(true)
+        analytics.capture(event, properties)
+    }
+}

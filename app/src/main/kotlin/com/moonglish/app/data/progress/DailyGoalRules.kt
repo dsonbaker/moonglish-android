@@ -4,6 +4,7 @@ import kotlinx.serialization.Serializable
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
@@ -238,6 +239,11 @@ data class DailyGoalOutcome(
     val streak: Int? = null,
     /** A sequência antes da conclusão: na lição que cumpre a meta, o número sobe deste para [streak]. */
     val streakBefore: Int? = null,
+    /**
+     * Esta conclusão abriu o card "Ativar lembrete" (a 2ª depois da atualização, ticket 04): a hora sugerida
+     * que ele mostra. Nula nas outras.
+     */
+    val reminderOffer: LocalTime? = null,
 )
 
 /** O que o aparelho guarda da meta diária, entre aberturas do app (DataStore). Datas em ISO 8601. */

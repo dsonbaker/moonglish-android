@@ -1,16 +1,24 @@
 package com.moonglish.app
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.moonglish.app.data.reminder.ReminderLaunch
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.navigation.MoonglishApp
 
 class MainActivity : ComponentActivity() {
+    /** Sobe a cada toque na notificação do lembrete: a casca vai para Hoje, com a lição na tela. */
+    private var reminderOpens by mutableIntStateOf(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Splash do sistema (S-01). Nada a esperar aqui, então ela sai no primeiro quadro.
         installSplashScreen()
@@ -19,10 +27,26 @@ class MainActivity : ComponentActivity() {
         // status segue o conteúdo (MoonglishApp).
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // Recriada (processo restaurado), a mesma intenção não conta como outro toque na notificação.
+        if (savedInstanceState == null) onReminderTap(intent)
         setContent {
             MoonglishTheme {
-                MoonglishApp(privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL)
+                MoonglishApp(privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL, reminderOpens = reminderOpens)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        onReminderTap(intent)
+    }
+
+    /** O toque na notificação do lembrete: `reminder_opened` com a variação, e Hoje na tela. */
+    private fun onReminderTap(intent: Intent?) {
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        val variation = ReminderLaunch.variationFrom(intent) ?: return
+        (application as MoonglishApplication).reminder.onNotificationOpened(variation)
+        reminderOpens++
     }
 }

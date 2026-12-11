@@ -71,7 +71,10 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.LessonResult
+import com.moonglish.app.feature.reminder.ReminderCardSlot
+import com.moonglish.app.feature.reminder.ReminderOfferCard
 import kotlinx.coroutines.delay
+import java.time.LocalTime
 
 /** Tags estáveis da S-11. */
 object LessonCompletedTestTags {
@@ -113,8 +116,7 @@ object LessonCompletedTestTags {
 /**
  * S-11 Lição concluída (estados.md seção 12): confirmação curta sobre a parte de baixo da página, com o
  * vídeo pausado e escurecido por trás (`scrim`). Não é modal: nada aqui recebe o arrasto, então o feed
- * continua deslizando e o cartão some com a página (a lição recomeça na volta, H9). Sem lembrete nem
- * pedido de avaliação (ticket 04 do Progresso diário).
+ * continua deslizando e o cartão some com a página (a lição recomeça na volta, H9). Sem pedido de avaliação.
  *
  * O cartão traz o Lumi comemorando à esquerda do título (a comemoração toca uma vez, decorativa, sem
  * receber toque), "Lição concluída" com os acertos da primeira tentativa (D5), a redução entendida e
@@ -128,6 +130,10 @@ object LessonCompletedTestTags {
  * "Mais uma lição" (em [onNextLesson]), sem "Ou deslize para cima." (deslizar para na página da meta).
  * O cartão não muda enquanto está na tela: [goal] é o cálculo do aparelho no fim da lição. Atrás do
  * `scrim`, a faixa do topo ([goalStrip], com a sequência [stripStreak]), com o selo "Concluída" logo abaixo.
+ *
+ * Lembrete diário (ticket 04, estados.md seção 7): na 2ª conclusão depois da atualização, o card "Ativar
+ * lembrete" ([reminder]) entra abaixo da redução e antes do botão; na lição que cumpre a meta, abaixo de
+ * "Meta do dia cumprida" (L9).
  *
  * Lição refeita (Progresso diário H5): o XP é o que veio, inclusive "+0 XP" quando nenhum exercício era novo,
  * sem destaque. Sem [lastLessonNote], a última refeita não diz que era a última lição nova nem convida a
@@ -149,6 +155,7 @@ internal fun LessonCompletedLayout(
     goalStrip: DailyGoalProgress? = null,
     stripStreak: Int? = null,
     lastLessonNote: Boolean = true,
+    reminder: ReminderCardSlot? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     Box(modifier.fillMaxSize()) {
@@ -192,6 +199,7 @@ internal fun LessonCompletedLayout(
                 xpEarned = xpEarned,
                 goal = goal,
                 lastLessonNote = lastLessonNote,
+                reminder = reminder,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.padding(MoonglishSpacing.md),
             )
@@ -210,6 +218,7 @@ private fun LessonCompletedCard(
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
     lastLessonNote: Boolean = true,
+    reminder: ReminderCardSlot? = null,
 ) {
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
@@ -234,6 +243,9 @@ private fun LessonCompletedCard(
                 goal?.let { GoalAndStreakBlocks(it) }
             }
             reduction?.let { ReductionUnderstood(it) }
+            // Card do lembrete na 2ª conclusão (seção 7): abaixo de "Meta do dia cumprida" quando os dois
+            // aparecem (L9), antes do botão.
+            reminder?.let { ReminderOfferCard(slot = it) }
             // A nota e o botão juntos, sem espaço entre eles: a região vazia da nota não ocupa nada, e com
             // a nota traz o mesmo espaço de antes.
             Column(Modifier.fillMaxWidth()) {
@@ -617,6 +629,25 @@ private fun LessonCompletedGoalMetPreview() {
             xpEarned = 20,
             goal = DailyGoalOutcome(completedToday = 3, goal = 3, metNow = true, streak = 5, streakBefore = 4),
             reducedMotion = true,
+        )
+    }
+}
+
+/** S-11 da 2ª conclusão que cumpre a meta: "Meta do dia cumprida" e, embaixo, o card do lembrete (L9). */
+@Preview(name = "S-11 meta cumprida com lembrete", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "S-11 meta cumprida com lembrete, fonte 200%", uiMode = Configuration.UI_MODE_NIGHT_YES, fontScale = 2f)
+@Composable
+private fun LessonCompletedReminderPreview() {
+    MoonglishTheme(darkTheme = true) {
+        LessonCompletedCard(
+            result = previewResult,
+            delivery = CompletionDelivery.SENT,
+            reduction = previewReduction,
+            onNextLesson = {},
+            xpEarned = 20,
+            goal = DailyGoalOutcome(completedToday = 2, goal = 2, metNow = true, streak = 1, streakBefore = 0),
+            reducedMotion = true,
+            reminder = ReminderCardSlot(LocalTime.of(19, 30), onEnable = {}, onLater = {}),
         )
     }
 }

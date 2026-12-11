@@ -19,6 +19,7 @@ import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.RedoLessonRules
 import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.data.progress.StreakSummary
+import com.moonglish.app.data.reminder.NextLessonReduction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -98,6 +99,8 @@ class TodayViewModel(
     private val connectivity: ConnectivityMonitor,
     completedOnDevice: Flow<Set<String>> = emptyFlow(),
     private val progress: DailyProgressSource = DailyProgressSource.None,
+    /** A redução da próxima lição do feed, para o texto do lembrete diário (variação 2, ticket 04). */
+    private val nextLesson: (NextLessonReduction?) -> Unit = {},
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<TodayUiState>(TodayUiState.Loading)
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
@@ -138,6 +141,14 @@ class TodayViewModel(
             connectivity.online
                 .filter { online -> online && _uiState.value == TodayUiState.Offline }
                 .collect { load() }
+        }
+        // O lembrete diário fala da próxima lição: a primeira não concluída do feed ou, sem lição nova, a
+        // primeira refeita. Sem o feed carregado, fica a última conhecida.
+        viewModelScope.launch {
+            _uiState.collect { state ->
+                val lessons = serverLessons
+                if (state is TodayUiState.Feed && lessons != null) nextLesson(nextReductionOf(lessons, completedHere))
+            }
         }
         viewModelScope.launch {
             completedOnDevice.collect { ids ->
@@ -258,6 +269,7 @@ class TodayViewModel(
                         connectivity = app.container.connectivity,
                         completedOnDevice = app.container.completionQueue.completedLessonIds,
                         progress = app.dailyProgress,
+                        nextLesson = app.reminder::rememberNextLesson,
                     )
                 }
             }
@@ -285,6 +297,22 @@ fun feedStateOf(
         redo = RedoLessonRules.redoQueue(lessons).map { it.toTodayLesson() },
         redoStarted = redoStarted,
     )
+}
+
+/**
+ * A redução foco da próxima lição do feed (lembrete diário, variação 2): a próxima não concluída, com as
+ * concluídas no aparelho ([completedOnDevice]); sem lição nova, a primeira da fila de refazer.
+ */
+internal fun nextReductionOf(
+    serverLessons: List<LessonSummary>,
+    completedOnDevice: Set<String>,
+): NextLessonReduction? {
+    val lessons = serverLessons.withCompletedOnDevice(completedOnDevice)
+    val next =
+        lessons.firstOrNull { it.status == LessonStatus.NEXT }
+            ?: lessons.firstOrNull { it.status != LessonStatus.COMPLETED }
+            ?: RedoLessonRules.redoQueue(lessons).firstOrNull()
+    return next?.focusReduction?.let { NextLessonReduction(form = it.form, fullForm = it.fullForm) }
 }
 
 private fun LessonSummary.toTodayLesson(): TodayLesson =
