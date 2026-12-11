@@ -14,9 +14,12 @@
     <string name="today_empty_title">Nenhuma lição ainda</string>
     <string name="today_empty_body">As lições aparecem aqui assim que forem publicadas.</string>
     <string name="today_empty_action">Atualizar</string>
-    <string name="today_end_title">Você fez todas as lições disponíveis</string>
-    <string name="today_end_body">Novas lições chegam em breve. Deslize para baixo para refazer uma lição.</string>
-    <string name="today_end_action">Refazer a última lição</string>
+    <!-- Página "Você fez todas as lições novas", com as lições refeitas depois dela (progresso-diario/estados.md,
+         seção 5; textos em progresso-diario/textos.md). today_end_a11y é o anúncio do ponto de parada. -->
+    <string name="today_end_title">Você fez todas as lições novas</string>
+    <string name="today_end_body">Refaça as que você já fez, começando pelas que tiveram erro. Lição refeita conta para a meta do dia. As novas aparecem aqui assim que chegarem.</string>
+    <string name="today_end_action">Refazer lições</string>
+    <string name="today_end_a11y">Fim das lições novas. Para seguir, toque em Refazer lições.</string>
     <string name="today_loading_a11y">Carregando as lições</string>
     <string name="today_error_title">Não deu para carregar as lições</string>
     <string name="today_error_body">Confira a conexão e tente de novo.</string>
@@ -46,6 +49,8 @@
     </plurals>
     <string name="today_goal_title">Meta do dia cumprida</string>
     <string name="today_goal_body">Hoje já conta na sua sequência. Você pode parar aqui ou fazer mais uma lição.</string>
+    <!-- Só quando as lições novas acabaram na lição que cumpriu a meta -->
+    <string name="today_goal_body_redo">As lições novas acabaram por enquanto. Daqui em diante vêm as lições refeitas, primeiro as que tiveram erro.</string>
     <string name="today_goal_more">Mais uma lição</string>
     <string name="today_goal_end_a11y">Fim da meta de hoje. Para seguir, toque em Mais uma lição.</string>
     <plurals name="today_goal_streak">
@@ -231,7 +236,7 @@
     <string name="done_reduction_phrase">“%1$s”</string>
     <string name="done_next">Próxima lição</string>
     <string name="done_swipe_hint">Ou deslize para cima.</string>
-    <string name="done_last_lesson">Essa era a última lição disponível por enquanto.</string>
+    <string name="done_last_lesson">Essa foi a última lição nova por enquanto. A seguir, você pode refazer as que já fez.</string>
     <string name="done_sync_offline">Sem internet. A conclusão vai ser enviada quando a conexão voltar.</string>
     <string name="done_sync_error">A conclusão ainda não foi enviada. O app tenta de novo sozinho.</string>
 

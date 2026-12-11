@@ -212,6 +212,7 @@ fun MoonglishApp(
                     dailyGoal = dailyGoal,
                     goalStop = goalStop,
                     onMoreLesson = todayViewModel::onMoreLesson,
+                    onRedoLessons = todayViewModel::onRedoLessons,
                     streak = streak.current,
                     onOpenStreak = openStreak,
                     // A S-40 vem antes: o aviso aparece depois da resposta a ela (seção 6).

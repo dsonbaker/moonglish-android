@@ -8,6 +8,10 @@ import com.moonglish.app.data.sync.OutboxQueue
 import com.moonglish.app.data.sync.OutboxRetryPolicy
 import com.moonglish.app.data.sync.OutboxSubmission
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.serialization.json.Json
 
 /** Uma chamada a `POST /v1/lessons/{id}/attempts`, já convertida em [ApiResult]. */
@@ -39,17 +43,40 @@ typealias AttemptRetryPolicy = OutboxRetryPolicy
  * recusa de vez (4xx definitivo). Sem rede, 408, 429, 5xx ou falha da cifra do token: fica e é
  * reenviada com a mesma chave e o mesmo corpo, ao abrir o app, quando a rede volta e, com rede, depois
  * de uma falha passageira.
+ *
+ * Cada correção do servidor, a tempo ou depois (reenvio da fila), vai para [correct] e sai em [graded]:
+ * a lição na tela troca o XP do aparelho pelo `xp_earned` dela (Progresso diário H2).
  */
 class AttemptQueue(
     store: AttemptQueueStore,
     sender: AttemptSender,
     scope: CoroutineScope,
     retry: AttemptRetryPolicy = AttemptRetryPolicy(),
+    private val correct: CorrectExercises = CorrectExercises(),
 ) : OutboxQueue<PendingAttempt, AttemptResult>(store, sender::send, scope, retry),
     AttemptRecorder {
+    private val _graded =
+        MutableSharedFlow<GradedAttempt>(extraBufferCapacity = GRADED_BUFFER, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** As Tentativas que o servidor corrigiu neste processo, na ordem em que saíram da fila. */
+    val graded: SharedFlow<GradedAttempt> = _graded.asSharedFlow()
+
+    override fun onSettled(
+        item: PendingAttempt,
+        outcome: OutboxSubmission<AttemptResult>,
+    ) {
+        if (outcome !is OutboxSubmission.Sent) return
+        val graded = GradedAttempt(item.idempotencyKey, item.exerciseId, outcome.result)
+        correct.onGraded(graded)
+        _graded.tryEmit(graded)
+    }
+
     /**
      * Grava [attempt] e tenta enviá-la na hora. Devolve a correção do servidor, ou `null` se ficou na
      * fila ou foi recusada. Quem espera pode desistir (cancelar) sem perder a Tentativa.
      */
     override suspend fun record(attempt: PendingAttempt): AttemptResult? = (submit(attempt) as? OutboxSubmission.Sent)?.result
 }
+
+/** Quantas correções esperam quem ainda não leu; uma lição tem no máximo 4 Tentativas. */
+private const val GRADED_BUFFER = 16

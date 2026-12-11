@@ -16,6 +16,7 @@ import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.DailyProgressSource
 import com.moonglish.app.data.progress.GoalStopPage
 import com.moonglish.app.data.progress.ProgressSyncState
+import com.moonglish.app.data.progress.RedoLessonRules
 import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.data.progress.StreakSummary
 import kotlinx.coroutines.Job
@@ -56,10 +57,16 @@ sealed interface TodayUiState {
     /**
      * Feed vertical: as lições na ordem fixa e, depois delas, o item de fim. [initialPage] é a
      * primeira lição não concluída ou, com todas concluídas, o item de fim (F3).
+     *
+     * Lições refeitas (Progresso diário H5): [redo] é a fila de refazer, na ordem da API (primeiro as que
+     * tiveram erro), e [redoStarted] diz que o aluno tocou em "Refazer lições" (ou em "Mais uma lição" com
+     * as novas esgotadas): as refeitas entram no feed depois da página de fim.
      */
     data class Feed(
         val lessons: List<TodayLesson>,
         val initialPage: Int,
+        val redo: List<TodayLesson> = emptyList(),
+        val redoStarted: Boolean = false,
     ) : TodayUiState {
         val pageCount: Int get() = lessons.size + 1
         val endPage: Int get() = lessons.size
@@ -81,6 +88,10 @@ sealed interface TodayUiState {
  * (congelamento usado ou sequência recomeçada), que aparece uma vez; [syncState] diz à S-16 se os números
  * são da última vez. Abrir a S-16 ([onOpenStreak]) busca o progresso de novo; cada volta do app para a
  * frente, depois da primeira, é uma abertura nova ([onForeground]).
+ *
+ * Lições refeitas (ticket 05): "Refazer lições" ([onRedoLessons]) põe a fila de refazer depois da página
+ * de fim. A ordem é a da API (`lesson_redo`); se a lista guardada foi pedida antes de as lições novas
+ * acabarem (sem `lesson_redo`), o app pede a lista de novo antes, com rede.
  */
 class TodayViewModel(
     private val lessonsRepository: LessonsRepository,
@@ -115,6 +126,10 @@ class TodayViewModel(
     private var serverLessons: List<LessonSummary>? = null
     private var completedHere: Set<String> = emptySet()
 
+    /** "Refazer lições" já foi tocado: as refeitas ficam no feed até o fim desta tela. */
+    private var redoStarted = false
+    private var redoJob: Job? = null
+
     init {
         progress.start()
         load()
@@ -128,7 +143,7 @@ class TodayViewModel(
             completedOnDevice.collect { ids ->
                 completedHere = ids
                 val lessons = serverLessons
-                if (lessons != null && _uiState.value is TodayUiState.Feed) _uiState.value = feedStateOf(lessons, ids)
+                if (lessons != null && _uiState.value is TodayUiState.Feed) _uiState.value = feedStateOf(lessons, ids, redoStarted)
             }
         }
     }
@@ -141,6 +156,40 @@ class TodayViewModel(
     /** "Mais uma lição" na página "Meta do dia cumprida" ou na S-11 que cumpriu a meta: o feed segue (Q2). */
     fun onMoreLesson() {
         progress.releaseGoalStop()
+    }
+
+    /**
+     * "Refazer lições" na página de fim, ou "Mais uma lição" com as lições novas esgotadas: a fila de
+     * refazer entra no feed. Sem a ordem da API na lista guardada, pede a lista de novo (com rede); sem
+     * ela, a fila fica com as concluídas na ordem do catálogo. Lista vazia na volta vira o estado vazio; uma
+     * lição nova na volta entra no feed no lugar das refeitas.
+     */
+    fun onRedoLessons() {
+        if (redoStarted || redoJob?.isActive == true) return
+        val lessons = serverLessons ?: return
+        if (RedoLessonRules.hasApiOrder(lessons) || !connectivity.isOnline()) {
+            startRedo()
+            return
+        }
+        redoJob =
+            viewModelScope.launch {
+                val result = lessonsRepository.lessons()
+                val fresh = (result as? ApiResult.Success)?.value
+                if (fresh != null) serverLessons = fresh
+                // Chegou lição nova enquanto isso: ela entra no feed antes da página de fim, sem as refeitas.
+                val known = lessons.mapTo(HashSet()) { it.id }
+                if (fresh != null && fresh.any { it.id !in known }) {
+                    _uiState.value = feedStateOf(fresh, completedHere, redoStarted)
+                } else {
+                    startRedo()
+                }
+            }
+    }
+
+    private fun startRedo() {
+        redoStarted = true
+        val lessons = serverLessons ?: return
+        if (_uiState.value is TodayUiState.Feed) _uiState.value = feedStateOf(lessons, completedHere, redoStarted = true)
     }
 
     /** "Meta diária" em Conta (S-08): vale na hora, com ou sem rede. */
@@ -189,7 +238,7 @@ class TodayViewModel(
                     when (val result = lessonsRepository.lessons()) {
                         is ApiResult.Success -> {
                             serverLessons = result.value
-                            feedStateOf(result.value, completedHere)
+                            feedStateOf(result.value, completedHere, redoStarted)
                         }
                         is ApiResult.Failure -> failureStateOf(result.error)
                     }
@@ -217,31 +266,35 @@ class TodayViewModel(
 
 /**
  * Lista da API para o estado do feed: vazia vira [TodayUiState.Empty]. As lições de [completedOnDevice]
- * contam como concluídas ([withCompletedOnDevice]).
+ * contam como concluídas ([withCompletedOnDevice]). A fila de refazer ([TodayUiState.Feed.redo]) segue o
+ * `lesson_redo` da API ([RedoLessonRules.redoQueue]); [redoStarted] a põe no feed.
  */
 fun feedStateOf(
     serverLessons: List<LessonSummary>,
     completedOnDevice: Set<String> = emptySet(),
+    redoStarted: Boolean = false,
 ): TodayUiState {
     if (serverLessons.isEmpty()) return TodayUiState.Empty
     val lessons = serverLessons.withCompletedOnDevice(completedOnDevice)
-    val pages =
-        lessons.map {
-            TodayLesson(
-                id = it.id,
-                workTitle = it.workTitle,
-                cefrLevel = it.cefrLevel,
-                completed = it.status == LessonStatus.COMPLETED,
-                posterBlurHash = it.posterBlurHash,
-            )
-        }
+    val pages = lessons.map { it.toTodayLesson() }
     val next = lessons.indexOfFirst { it.status == LessonStatus.NEXT }
     val firstUnfinished = if (next >= 0) next else lessons.indexOfFirst { it.status != LessonStatus.COMPLETED }
     return TodayUiState.Feed(
         lessons = pages,
         initialPage = if (firstUnfinished >= 0) firstUnfinished else pages.size,
+        redo = RedoLessonRules.redoQueue(lessons).map { it.toTodayLesson() },
+        redoStarted = redoStarted,
     )
 }
+
+private fun LessonSummary.toTodayLesson(): TodayLesson =
+    TodayLesson(
+        id = id,
+        workTitle = workTitle,
+        cefrLevel = cefrLevel,
+        completed = status == LessonStatus.COMPLETED,
+        posterBlurHash = posterBlurHash,
+    )
 
 /**
  * Marca como concluídas as lições de [ids], concluídas neste aparelho. Se a próxima da lista

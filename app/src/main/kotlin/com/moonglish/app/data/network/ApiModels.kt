@@ -34,9 +34,20 @@ data class ReductionSummaryDto(
 )
 
 /**
+ * `LessonRedo` (Progresso diário H5): a lição está na fila de refazer do fim do feed. [position] é a
+ * ordem dessa fila (primeiro as que tiveram erro, [hadErrors]), diferente da ordem do catálogo.
+ */
+@Serializable
+data class LessonRedoDto(
+    val position: Int,
+    @SerialName("had_errors") val hadErrors: Boolean,
+)
+
+/**
  * `LessonSummary`. `cefr_level` e `status` ficam como texto para valores novos não quebrarem a lista.
  * `poster_blurhash` é o BlurHash do primeiro quadro do trecho (P31), opcional e nulo enquanto o
- * trecho não tem o valor; o formato é conferido só ao decodificar.
+ * trecho não tem o valor; o formato é conferido só ao decodificar. `lesson_redo` só vem quando não há
+ * lição `next` (as lições novas acabaram), em toda lição concluída; opcional para um servidor antigo.
  */
 @Serializable
 data class LessonSummaryDto(
@@ -48,6 +59,7 @@ data class LessonSummaryDto(
     @SerialName("focus_reduction") val focusReduction: ReductionSummaryDto,
     @SerialName("poster_blurhash") val posterBlurHash: String? = null,
     val status: String,
+    @SerialName("lesson_redo") val lessonRedo: LessonRedoDto? = null,
 )
 
 /** `LessonList`. */
@@ -185,7 +197,8 @@ data class GapDto(
 /**
  * `Exercise`: `MeaningChoiceExercise` ou `ListenGapExercise`, escolhido por `type`. Um modelo só, com
  * os campos dos dois tipos opcionais, para um tipo novo do contrato ser ignorado sem quebrar a lição.
- * Traz a resposta esperada (o app corrige sem rede, D4).
+ * Traz a resposta esperada (o app corrige sem rede, D4). `already_correct` (decisão L10) diz se o aluno
+ * já acertou o exercício, para o XP sem rede; sem o campo (servidor ou mock antigos), vale `false`.
  */
 @Serializable
 data class ExerciseDto(
@@ -198,6 +211,7 @@ data class ExerciseDto(
     val gap: GapDto? = null,
     @SerialName("expected_answer") val expectedAnswer: String? = null,
     @SerialName("accepted_answers") val acceptedAnswers: List<String> = emptyList(),
+    @SerialName("already_correct") val alreadyCorrect: Boolean = false,
 )
 
 /**

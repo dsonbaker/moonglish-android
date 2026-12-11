@@ -33,6 +33,15 @@ data class FocusReduction(
 )
 
 /**
+ * Lição refeita (`lesson_redo`, Progresso diário H5): o lugar da lição na fila de refazer do fim do feed
+ * ([position], começando em 1, primeiro as que tiveram erro) e se a última conclusão dela teve erro.
+ */
+data class LessonRedo(
+    val position: Int,
+    val hadErrors: Boolean,
+)
+
+/**
  * Uma Lição da lista de Hoje (`LessonSummary`), na ordem fixa do catálogo. [posterBlurHash] é o
  * BlurHash do primeiro quadro do trecho (P31): a imagem borrada da página até o vídeo mostrar esse
  * quadro; nulo quando o trecho ainda não tem o valor.
@@ -46,6 +55,7 @@ data class LessonSummary(
     val focusReduction: FocusReduction,
     val status: LessonStatus,
     val posterBlurHash: String? = null,
+    val redo: LessonRedo? = null,
 )
 
 interface LessonsRepository {
@@ -91,6 +101,7 @@ fun LessonSummaryDto.toLessonSummary(): LessonSummary =
         focusReduction = FocusReduction(focusReduction.id, focusReduction.form, focusReduction.fullForm),
         status = lessonStatusOf(status),
         posterBlurHash = posterBlurHash,
+        redo = lessonRedo?.let { LessonRedo(position = it.position, hadErrors = it.hadErrors) },
     )
 
 /** Estado desconhecido (campo novo do contrato) vira "disponível": a lição continua na lista. */

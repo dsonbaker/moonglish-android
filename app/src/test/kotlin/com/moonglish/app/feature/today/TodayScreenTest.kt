@@ -1,6 +1,9 @@
 package com.moonglish.app.feature.today
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
@@ -92,22 +95,35 @@ class TodayScreenTest {
     }
 
     @Test
-    fun afterTheLastLessonComesTheEndItemAndItLeadsBack() {
-        setScreen(feed)
+    fun afterTheLastLessonComesTheEndItemAndRedoGoesToTheRedoneLessons() {
+        // Progresso diário, ticket 05: "Refazer lições" põe as refeitas depois do fim, em vez de voltar uma página.
+        var state by mutableStateOf<TodayUiState>(feed)
+        composeRule.setContent {
+            MoonglishTheme {
+                TodayScreen(
+                    state = state,
+                    onRetry = { retries++ },
+                    onRedoLessons = { state = feed.copy(redoStarted = true) },
+                )
+            }
+        }
 
         composeRule.onNodeWithTag(TodayTestTags.FEED).performTouchInput { swipeUp() }
         composeRule.onNodeWithTag(TodayTestTags.FEED).performTouchInput { swipeUp() }
 
         composeRule.onNodeWithText(text(R.string.today_end_title)).assertIsDisplayed().assert(isHeading())
         composeRule.onNodeWithText(text(R.string.today_end_body)).assertIsDisplayed()
-        announcement().assert(hasContentDescription(text(R.string.today_end_title)))
+        // O fim é um ponto de parada, anunciado como tal.
+        announcement().assert(hasContentDescription(text(R.string.today_end_a11y)))
 
         // Sem rolagem infinita: depois do fim o feed não segue.
         composeRule.onNodeWithTag(TodayTestTags.FEED).performTouchInput { swipeUp() }
         composeRule.onNodeWithTag(TodayTestTags.END_ITEM).assertIsDisplayed()
 
         composeRule.onNodeWithTag(TodayTestTags.END_ACTION).assert(hasText(text(R.string.today_end_action))).performClick()
-        lessonInfo(3).assertIsDisplayed()
+        composeRule.waitForIdle()
+        // Sem a ordem da API, as concluídas na ordem do catálogo, depois do fim.
+        lessonInfo(lessons.size).assertIsDisplayed().assert(hasText(work(0)))
     }
 
     @Test

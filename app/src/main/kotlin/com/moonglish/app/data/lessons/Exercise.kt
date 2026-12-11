@@ -4,12 +4,15 @@ import com.moonglish.app.data.network.ExerciseDto
 
 /**
  * Exercício da lição (`exercise`, CONTEXT.md). O enunciado vem da API e é o texto da tela (pergunta 1
- * do contrato); a resposta esperada também vem, para o app corrigir sem rede (D4).
+ * do contrato); a resposta esperada também vem, para o app corrigir sem rede (D4). [alreadyCorrect] é o
+ * `already_correct` do detalhe (decisão L10): o servidor já tem um acerto do aluno neste exercício, e
+ * acertar de novo rende 0 XP (L26).
  */
 sealed interface Exercise {
     val id: String
     val position: Int
     val prompt: String
+    val alreadyCorrect: Boolean
 
     /** "O que ele quis dizer?": escolha do sentido entre as opções (H5). */
     data class MeaningChoice(
@@ -18,6 +21,7 @@ sealed interface Exercise {
         override val prompt: String,
         val options: List<ChoiceOption>,
         val correctOptionId: String,
+        override val alreadyCorrect: Boolean = false,
     ) : Exercise {
         val correctOption: ChoiceOption get() = options.first { it.id == correctOptionId }
     }
@@ -33,6 +37,7 @@ sealed interface Exercise {
         val expectedAnswer: String,
         /** As respostas aceitas, com a esperada e as variantes ("going to"). */
         val acceptedAnswers: List<String>,
+        override val alreadyCorrect: Boolean = false,
     ) : Exercise
 }
 
@@ -65,7 +70,7 @@ private fun ExerciseDto.toExercise(): Exercise? =
             if (correct == null || choices.size < 2) {
                 null
             } else {
-                Exercise.MeaningChoice(id, position, prompt, choices, correct)
+                Exercise.MeaningChoice(id, position, prompt, choices, correct, alreadyCorrect)
             }
         }
         TYPE_LISTEN_GAP -> {
@@ -82,6 +87,7 @@ private fun ExerciseDto.toExercise(): Exercise? =
                     expectedAnswer = expected,
                     // O contrato inclui a esperada nas aceitas; se faltar, ela vale do mesmo jeito.
                     acceptedAnswers = (acceptedAnswers + expected).distinct(),
+                    alreadyCorrect = alreadyCorrect,
                 )
             }
         }

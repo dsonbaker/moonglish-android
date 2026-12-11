@@ -4,6 +4,8 @@ import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.analytics.LessonEvents
 import com.moonglish.app.data.attempts.AttemptRecorder
 import com.moonglish.app.data.attempts.AttemptResult
+import com.moonglish.app.data.attempts.CorrectExercises
+import com.moonglish.app.data.attempts.GradedAttempt
 import com.moonglish.app.data.attempts.PendingAttempt
 import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.completions.CompletionRecorder
@@ -15,6 +17,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.progress.DailyGoalRecorder
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DayCompletion
+import com.moonglish.app.data.progress.RedoLessonRules
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
 import com.moonglish.app.media.ClipReadiness
@@ -22,9 +25,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
@@ -126,6 +131,11 @@ private val EXPLANATION_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIO
  * Progresso diário (H2, H3): cada resposta mostra o XP na hora ([DailyGoalRules.xpFor], ou o `xp_earned`
  * do servidor quando ele corrigiu a tempo) e a S-11 soma o XP da lição. A conclusão leva a data no fuso
  * do celular ([zone], `local_date`) e passa por [dailyGoal], que devolve na hora a meta do dia para a S-11.
+ *
+ * Lição refeita (H5, L10, L26): exercício já acertado rende 0 XP, pelo `already_correct` do detalhe ou
+ * por um acerto feito neste aparelho ([correctExercises], que cada acerto atualiza). Quando o servidor
+ * corrige uma Tentativa desta visita depois de a tela mostrar o XP do aparelho ([gradedAttempts], a fila
+ * sem rede que entregou), o `xp_earned` dele troca o da resposta e o total da S-11, sem animação de perda.
  */
 class LessonStageController(
     lessonId: String,
@@ -145,6 +155,8 @@ class LessonStageController(
     newCompletionKey: () -> String = { UUID.randomUUID().toString() },
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
+    private val correctExercises: CorrectExercises = CorrectExercises(),
+    private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
 ) {
     /** `Idempotency-Key` da conclusão desta execução da lição, do início até a S-11. */
     private val completionKey: String = newCompletionKey()
@@ -231,6 +243,12 @@ class LessonStageController(
     /** Muda a cada S-10 aberta, para a tela e o player da S-10 saberem que é outra explicação. */
     private var explanationCount = 0
 
+    /** O XP que a tela contou para cada Tentativa desta visita, pela chave: o servidor pode trocá-lo depois. */
+    private val xpByAttempt = mutableMapOf<String, Int>()
+
+    /** A Tentativa cujo resultado está na tela (a faixa de acerto com o XP). */
+    private var shownAttemptKey: String? = null
+
     /** Começa a visita: carrega o trecho e, depois do encaixe, toca sozinho quando puder. */
     fun start(
         arrival: LessonArrival,
@@ -245,6 +263,7 @@ class LessonStageController(
         scope.launch {
             player.events.collect { event -> if (event.clipId == clip.id) onPlayerEvent(event) }
         }
+        scope.launch { gradedAttempts.collect(::applyServerXp) }
         scope.launch {
             delay(timing.settleMillis + if (screenReader) timing.screenReaderAnnouncementMillis else 0L)
             settled = true
@@ -555,6 +574,8 @@ class LessonStageController(
                 answeredAt = now().truncatedTo(ChronoUnit.MILLIS).toString(),
             )
         lastTypedAnswer = answer.takeIf { exercise is Exercise.ListenGap }
+        // Antes desta resposta: um acerto agora não faz o próprio exercício valer 0.
+        val alreadyCorrect = RedoLessonRules.alreadyCorrect(exercise.alreadyCorrect, correctExercises.isCorrect(exercise.id))
         val local = AnswerGrader.grade(exercise, answer)
         val online = isOnline()
         _state.update { it.copy(exercise = progress.copy(phase = ExercisePhase.CHECKING)) }
@@ -570,8 +591,12 @@ class LessonStageController(
                         null
                     }
                 val outcome = outcomeOf(server, local)
-                // O XP aparece na hora: o do servidor quando ele corrigiu a tempo; sem ele, a regra do aparelho.
-                val xp = server?.xpEarned ?: DailyGoalRules.xpFor(attempt.attemptNumber, outcome.correct)
+                // O XP aparece na hora: o do servidor quando ele corrigiu a tempo; sem ele, a regra do aparelho,
+                // com 0 no exercício já acertado.
+                val deviceXp = RedoLessonRules.xpFor(attempt.attemptNumber, outcome.correct, alreadyCorrect)
+                val xp = RedoLessonRules.xpShown(deviceXp, server?.xpEarned)
+                // Acerto, com ou sem rede: o exercício conta como já acertado no aparelho até o servidor responder.
+                if (outcome.correct) correctExercises.onAnsweredCorrect(exercise.id, attempt.idempotencyKey)
                 showOutcome(exercise, attempt, outcome, xp)
             }
     }
@@ -639,6 +664,8 @@ class LessonStageController(
         xp: Int,
     ) {
         val first = attempt.attemptNumber == 1
+        xpByAttempt[attempt.idempotencyKey] = xp
+        shownAttemptKey = attempt.idempotencyKey
         _state.update { current ->
             val progress = current.exercise ?: return@update current
             current.copy(
@@ -684,6 +711,28 @@ class LessonStageController(
             openExplanation(exercise, attempt, outcome)
         } else if (firstAnswer) {
             changeStage(SubtitleStage.PORTUGUESE, StageTrigger.AUTOMATIC)
+        }
+    }
+
+    /**
+     * O servidor corrigiu uma Tentativa desta visita depois de a tela mostrar o XP do aparelho (H2): o
+     * `xp_earned` dele vale. A resposta na tela e o total da S-11 trocam na hora, sem animação de perda.
+     */
+    private fun applyServerXp(graded: GradedAttempt) {
+        val key = graded.idempotencyKey
+        val shown = xpByAttempt[key] ?: return
+        val server = graded.result.xpEarned ?: return
+        if (server == shown) return
+        xpByAttempt[key] = server
+        _state.update { current ->
+            val progress = current.exercise ?: return@update current
+            current.copy(
+                exercise =
+                    progress.copy(
+                        xpEarned = (progress.xpEarned + server - shown).coerceAtLeast(0),
+                        outcomeXp = if (shownAttemptKey == key && progress.outcomeXp != null) server else progress.outcomeXp,
+                    ),
+            )
         }
     }
 

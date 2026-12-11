@@ -46,6 +46,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -62,10 +63,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -115,6 +119,9 @@ private const val BEYOND_VIEWPORT_PAGES = 2
 private const val END_ITEM_KEY = "today_end_item"
 private const val GOAL_STOP_KEY = "today_goal_stop"
 
+/** As lições refeitas repetem lições do feed: a chave delas leva este prefixo. */
+private const val REDO_KEY_PREFIX = "today_redo_"
+
 /**
  * S-05 Hoje (estados.md, seção 8): feed vertical em tela cheia, sempre escuro (F2), com a barra
  * de abas da casca por baixo. Cada página é uma Lição; depois da última vem o item de fim.
@@ -133,6 +140,11 @@ private const val GOAL_STOP_KEY = "today_goal_stop"
  * Com [goalStop] ainda não liberada, o feed termina na página "Meta do dia cumprida", logo depois da lição
  * que cumpriu a meta (Q2); "Mais uma lição" ([onMoreLesson]) libera o resto e segue para a próxima lição.
  * Liberada, a página continua no mesmo lugar, entre a lição que cumpriu a meta e as seguintes.
+ *
+ * Lições refeitas (ticket 05): depois das lições novas vem a página "Você fez todas as lições novas", um
+ * ponto de parada; "Refazer lições" ([onRedoLessons]) põe as refeitas depois dela, na ordem da API, cada uma
+ * com o selo "Concluída". Se as novas acabaram na lição que cumpriu a meta, a página da meta faz o papel da
+ * de fim: ganha a frase das refeitas e "Mais uma lição" leva à primeira refeita.
  *
  * Sequência (ticket 03): [streak] entra na faixa do topo, que vira o botão da S-16 ([onOpenStreak]). O
  * aviso da abertura ([notice]) aparece abaixo da faixa na página que estava na tela quando ele chegou;
@@ -156,6 +168,7 @@ fun TodayScreen(
     dailyGoal: DailyGoalProgress? = null,
     goalStop: GoalStopPage? = null,
     onMoreLesson: () -> Unit = {},
+    onRedoLessons: () -> Unit = {},
     streak: Int? = null,
     onOpenStreak: (() -> Unit)? = null,
     notice: StreakNotice? = null,
@@ -208,6 +221,7 @@ fun TodayScreen(
                         dailyGoal = dailyGoal,
                         goalStop = goalStop,
                         onMoreLesson = onMoreLesson,
+                        onRedoLessons = onRedoLessons,
                         streak = stripStreak,
                         notice = noticeSlot,
                         onNoticeDismiss = onNoticeDismiss,
@@ -287,15 +301,23 @@ private fun TodayFeed(
     dailyGoal: DailyGoalProgress?,
     goalStop: GoalStopPage?,
     onMoreLesson: () -> Unit,
+    onRedoLessons: () -> Unit,
     streak: StripStreak?,
     notice: NoticeSlot?,
     onNoticeDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    // A página encaixada é uma lição refeita: decide onde fica a página da meta que aparecer agora.
+    var onRedoPage by rememberSaveable { mutableStateOf(false) }
+    // Onde a página da meta fica é decidido quando ela aparece e não muda mais (as páginas de antes dela
+    // nunca mudam de lugar), nem depois de "Mais uma lição" pôr as lições refeitas no feed.
+    val stopPlacement by rememberSaveable(goalStop?.lessonId) {
+        mutableStateOf(goalStop?.let { stopPlacementOf(feed, it, onRedoPage) })
+    }
     // Até "Mais uma lição", o feed termina na página "Meta do dia cumprida", logo depois da lição que
     // cumpriu a meta (Q2). Liberada, ela fica no mesmo lugar e as lições seguintes e o item de fim
     // voltam depois dela: as páginas de antes não mudam, e o pager não sai do lugar.
-    val pages = remember(feed, goalStop) { FeedPages.of(feed, goalStop) }
+    val pages = remember(feed, goalStop, stopPlacement) { FeedPages.of(feed, goalStop, stopPlacement) }
     val pagerState = rememberPagerState(initialPage = pages.clamp(pages.pageOf(feed.initialPage))) { pages.count }
     val scope = rememberCoroutineScope()
     // O mesmo limite de troca de página no pager e no gesto que começa no painel do exercício (P29b).
@@ -307,18 +329,26 @@ private fun TodayFeed(
         if (page != pagerState.currentPage) pendingArrival = arrival
         scope.launch { pagerState.animateScrollToPage(page) }
     }
-    // "Mais uma lição": o feed é liberado e segue para [page], que só existe depois que as páginas
-    // seguintes voltam (a rolagem espera a próxima composição). Limpar o pedido não corta a rolagem.
-    var pendingPage by remember { mutableStateOf<Int?>(null) }
-    val moreLesson: (Int) -> Unit = { page ->
+    // "Mais uma lição" e "Refazer lições": o feed ganha páginas e segue para a de [pendingTarget], que só
+    // existe depois que elas entram (a rolagem espera a próxima composição). Limpar o pedido não corta a rolagem.
+    var pendingTarget by remember { mutableStateOf<FeedTarget?>(null) }
+    val goToTarget: (FeedTarget) -> Unit = { target ->
         pendingArrival = LessonArrival.BUTTON
-        pendingPage = page
+        pendingTarget = target
+    }
+    val moreLesson: (FeedTarget?) -> Unit = { target ->
+        target?.let(goToTarget)
         onMoreLesson()
+    }
+    // As lições refeitas entram depois da página de fim (ou da página da meta, com as novas esgotadas nela).
+    val redoLessons: () -> Unit = {
+        goToTarget(FeedTarget.FirstRedo)
+        onRedoLessons()
     }
     val latestPages by rememberUpdatedState(pages)
     LaunchedEffect(pagerState) {
-        snapshotFlow { pendingPage?.takeIf { it < latestPages.count } }.filterNotNull().collect { page ->
-            pendingPage = null
+        snapshotFlow { pendingTarget?.let { latestPages.resolve(it) }?.takeIf { it < latestPages.count } }.filterNotNull().collect { page ->
+            pendingTarget = null
             pagerState.animateScrollToPage(page)
         }
     }
@@ -351,30 +381,36 @@ private fun TodayFeed(
             }
         }
     }
-    val lessonIds = feed.lessons.map { it.id }
+    val lessonIds = pages.lessonIds
     val latestActions by rememberUpdatedState(lessonActions)
     // Arrastar o feed pausa a contagem do círculo Seguir; se a mesma lição volta ao lugar, ela retoma
     // de onde parou (seção 5, P39). O trecho continua tocando (P29a).
     LaunchedEffect(pagerState) {
         snapshotFlow { pagerState.isScrollInProgress }.collect { latestActions.onFeedDragChanged(it) }
     }
+    // A última página avisada, entre as voltas do efeito abaixo: quando as lições do feed mudam (as refeitas
+    // entram), a mesma página é avisada de novo e não gasta o "como chegou" da página para onde o feed vai.
+    val lastSettledPage = remember { mutableIntStateOf(-1) }
     LaunchedEffect(pagerState, lessonIds) {
         var previous = -1
-        // A página da meta conta como outra página; as outras avisam o índice da lição (ou o do fim).
+        // As páginas da meta e de fim com lições refeitas depois contam como paradas; as outras avisam o
+        // índice da lição (ou o do fim).
         snapshotFlow {
             val page = settledPage.intValue
-            Triple(page, latestPages.isGoalStop(page), latestPages.feedIndex(page))
-        }.collect { (page, goalStopPage, index) ->
+            Triple(page, latestPages.stopAfter(page), latestPages.feedIndex(page))
+        }.collect { (page, stopAfter, index) ->
             val arrival =
                 pendingArrival ?: when {
                     previous < 0 -> LessonArrival.OPEN
                     page > previous -> LessonArrival.SWIPE_UP
                     else -> LessonArrival.SWIPE_DOWN
                 }
-            pendingArrival = null
+            if (page != lastSettledPage.intValue) pendingArrival = null
+            lastSettledPage.intValue = page
             previous = page
-            if (goalStopPage) {
-                latestActions.onStopPageSettled(index, lessonIds)
+            onRedoPage = latestPages.isRedo(page)
+            if (stopAfter != null) {
+                latestActions.onStopPageSettled(stopAfter, lessonIds)
             } else {
                 latestActions.onPageSettled(index, lessonIds, arrival)
             }
@@ -395,9 +431,12 @@ private fun TodayFeed(
             }
         }
     }
-    // Chegando à página da meta, o foco vai para o título (estados.md do Progresso diário, seção 5).
+    // Chegando a uma página de fim (a da meta ou a das lições novas), o foco vai para o título (estados.md
+    // do Progresso diário, seção 5).
     val onGoalStop = pages.isGoalStop(settledPage.intValue)
     LaunchedEffect(onGoalStop) { if (onGoalStop) goalTitleFocus.requestFocusAfterFrame() }
+    val onEnd = pages.isEnd(settledPage.intValue)
+    LaunchedEffect(onEnd) { if (onEnd) endTitleFocus.requestFocusAfterFrame() }
 
     // Os sons de acerto e de conclusão, carregados uma vez para todas as páginas do feed.
     val reactionSounds = rememberReactionSounds()
@@ -405,19 +444,25 @@ private fun TodayFeed(
     val feedLabel = stringResource(R.string.today_feed_a11y)
     val settled = settledPage.intValue
     val settledLesson = pages.lessonAt(settled)
+    val feedLessons = pages.lessons
 
     // Imagens borradas da página encaixada e das 3 de cada lado (P31c), decodificadas fora da
     // thread principal.
     val posters = rememberLessonPosters()
     val settledIndex = pages.feedIndex(settled)
-    LaunchedEffect(posters, settledIndex, feed.lessons) { posters.keepAround(settledIndex, feed.lessons) }
+    LaunchedEffect(posters, settledIndex, feedLessons) { posters.keepAround(settledIndex, feedLessons) }
     val posterImages by posters.images.collectAsStateWithLifecycle()
     val announcement =
         when {
             // Liberada, a página da meta não é mais o fim: o anúncio é o título dela.
             pages.isGoalStop(settled) ->
                 stringResource(if (pages.stopReleased) R.string.today_goal_title else R.string.today_goal_end_a11y)
-            settledLesson != null -> stringResource(R.string.today_page_a11y, settledLesson + 1, feed.lessons.size)
+            settledLesson != null -> {
+                val (number, total) = pages.lessonNumber(settledLesson)
+                stringResource(R.string.today_page_a11y, number, total)
+            }
+            // Sem as lições refeitas depois dela, a página de fim é um ponto de parada, anunciado como tal.
+            pages.endIsStop -> stringResource(R.string.today_end_a11y)
             else -> stringResource(R.string.today_end_title)
         }
 
@@ -437,16 +482,29 @@ private fun TodayFeed(
                     .testTag(TodayTestTags.FEED),
         ) { page ->
             val index = pages.lessonAt(page)
-            val lesson = index?.let { feed.lessons[it] }
+            val lesson = index?.let { feedLessons[it] }
             if (pages.isGoalStop(page)) {
                 val stopLesson = pages.feedIndex(page)
                 GoalStopPageContent(
                     progress = dailyGoal,
                     streak = streak,
                     notice = notice.takeIf { page == noticePage },
+                    newLessonsEnded = pages.stopEndsNewLessons,
                     onMoreLesson = {
-                        val next = nextLessonPage(feed, stopLesson, lessonState.details[feed.lessons[stopLesson].id]) ?: (stopLesson + 1)
-                        moreLesson(pages.pageOf(next))
+                        when {
+                            // As lições novas acabaram com a meta: "Mais uma lição" leva à primeira refeita.
+                            pages.stopEndsNewLessons -> {
+                                moreLesson(FeedTarget.FirstRedo)
+                                onRedoLessons()
+                            }
+                            // Na fila de refazer, a refeita seguinte; depois da última, o feed só fica liberado.
+                            pages.isRedo(page - 1) ->
+                                moreLesson((stopLesson + 1).takeIf { it < feedLessons.size }?.let { FeedTarget.Page(page + 1) })
+                            else -> {
+                                val next = nextLessonPage(feed, stopLesson, lessonState.details[feedLessons[stopLesson].id])
+                                moreLesson(FeedTarget.Page(next?.let(pages::pageOf) ?: (page + 1)))
+                            }
+                        }
                     },
                     titleFocus = goalTitleFocus,
                     modifier = Modifier.graphicsLayer(),
@@ -473,11 +531,16 @@ private fun TodayFeed(
                     exerciseGesture = exerciseGesture,
                     offline = lessonState.offline,
                     onNextLesson =
-                        nextLessonPage(feed, index, lessonState.details[lesson.id])?.let { next ->
-                            val nextPage = pages.pageOf(next)
-                            // Na lição que cumpriu a meta, "Mais uma lição" libera o resto do feed.
-                            if (pages.stopsAfter(index)) ({ moreLesson(nextPage) }) else ({ goTo(nextPage, LessonArrival.BUTTON) })
+                        nextLessonTarget(feed, pages, index, lessonState.details[lesson.id])?.let { target ->
+                            {
+                                // Na lição que cumpriu a meta, "Mais uma lição" libera o resto do feed; com as
+                                // lições novas esgotadas nela, também põe as refeitas.
+                                val stops = pages.stopsAfter(index)
+                                if (stops) moreLesson(target) else goToTarget(target)
+                                if (stops && pages.stopEndsNewLessons) onRedoLessons()
+                            }
                         },
+                    lastLessonNote = !pages.isRedo(page),
                     sounds = reactionSounds,
                     explanationMedia = if (active) lessonState.explanationMedia else ExplanationMediaState(),
                     explanationPosition = explanationPositionMs,
@@ -489,7 +552,7 @@ private fun TodayFeed(
                 )
             } else {
                 FeedEndItem(
-                    onRedoLastLesson = { goTo(pages.pageOf(feed.lessons.lastIndex), LessonArrival.BUTTON) },
+                    onRedoLessons = redoLessons,
                     titleFocus = endTitleFocus,
                     dailyGoal = dailyGoal,
                     streak = streak,
@@ -512,70 +575,217 @@ private fun TodayFeed(
     }
 }
 
+/** Para onde o feed vai quando as páginas pedidas entrarem. */
+internal sealed interface FeedTarget {
+    /** A página [page] do feed, como ele fica depois de liberado. */
+    data class Page(
+        val page: Int,
+    ) : FeedTarget
+
+    /** A primeira lição refeita, que só entra no feed depois de "Refazer lições". */
+    data object FirstRedo : FeedTarget
+}
+
 /**
- * As páginas do feed de Hoje: as lições, na ordem, e o item de fim. Com a meta do dia cumprida numa lição
- * ([GoalStopPage]), a página "Meta do dia cumprida" logo depois dela: até "Mais uma lição", é a última
- * página (Q2); liberada, fica no mesmo lugar, com as lições seguintes e o item de fim depois dela
- * (estados.md do Progresso diário, seção 5). As páginas até a da meta nunca mudam de índice nem de chave.
- *
- * O índice da lição (na lista de Hoje, o que a lição e o player usam) é o da página até a lição que
- * cumpriu a meta, e um a menos depois da página da meta ([lessonAt], [pageOf]).
+ * Onde fica a página "Meta do dia cumprida", decidido quando ela aparece: depois da lição na ordem do
+ * catálogo ou depois da mesma lição na fila de refazer.
  */
-internal class FeedPages private constructor(
-    private val lessonIds: List<String>,
-    /** O índice da lição que cumpriu a meta, com a página da meta logo depois; nulo sem a página. */
-    private val stopAfter: Int?,
-    /** "Mais uma lição" já liberou o resto do feed. */
-    val stopReleased: Boolean,
-) {
-    /** A página da meta; nula sem ela. */
-    private val stopPage: Int? = stopAfter?.plus(1)
-
-    /** Lições no feed agora: até a da meta, enquanto o feed não foi liberado. */
-    private val lessonCount: Int = if (stopAfter != null && !stopReleased) stopAfter + 1 else lessonIds.size
-
-    /** As lições, a página da meta (se houver) e o item de fim (que some enquanto a meta para o feed). */
-    val count: Int = lessonCount + 1 + if (stopPage != null && stopReleased) 1 else 0
-
-    fun isGoalStop(page: Int): Boolean = page == stopPage
+internal enum class StopPlacement {
+    /** Depois da lição na ordem do catálogo, com lições novas (ou a página de fim) depois dela. */
+    CATALOG,
 
     /**
-     * O índice na lista de Hoje do que está em [page]: a lição, o fim (o tamanho da lista) ou, na página
-     * da meta, a lição que cumpriu a meta.
+     * Depois da última lição nova, com a página de fim ainda não passada: as lições novas acabaram junto
+     * com a meta. A página de fim não aparece; a da meta ganha a frase das refeitas, e "Mais uma lição"
+     * leva à primeira lição refeita (estados.md do Progresso diário, seção 5).
+     */
+    ENDS_NEW_LESSONS,
+
+    /** Depois da lição na fila de refazer. */
+    REDO,
+}
+
+/** Onde a página da meta de [goalStop] fica no [feed], com o aluno numa lição refeita ([onRedoPage]) ou não. */
+internal fun stopPlacementOf(
+    feed: TodayUiState.Feed,
+    goalStop: GoalStopPage,
+    onRedoPage: Boolean,
+): StopPlacement =
+    when {
+        onRedoPage && feed.redoStarted && feed.redo.any { it.id == goalStop.lessonId } -> StopPlacement.REDO
+        !feed.redoStarted && feed.lessons.lastOrNull()?.id == goalStop.lessonId -> StopPlacement.ENDS_NEW_LESSONS
+        else -> StopPlacement.CATALOG
+    }
+
+/**
+ * As páginas do feed de Hoje: as lições novas, na ordem do catálogo, a página de fim e, depois de
+ * "Refazer lições", as lições refeitas, na ordem da API (Progresso diário H5). Com a meta do dia cumprida
+ * numa lição ([GoalStopPage]), a página "Meta do dia cumprida" logo depois dela: até "Mais uma lição", é a
+ * última página (Q2); liberada, fica no mesmo lugar, com as páginas seguintes depois dela (estados.md do
+ * Progresso diário, seção 5). As páginas até a da meta nunca mudam de índice nem de chave.
+ *
+ * O índice da lição (o que a lição e o player usam) é o da lista [lessons]: as novas e, depois delas, as
+ * refeitas que já entraram no feed. A mesma lição pode estar nas duas partes, com chaves diferentes.
+ */
+internal class FeedPages private constructor(
+    /** As lições do feed: as novas e as refeitas que já entraram. */
+    val lessons: List<TodayLesson>,
+    private val newCount: Int,
+    private val entries: List<Entry>,
+    /** As páginas na tela agora: até a da meta, enquanto ela não foi liberada. */
+    val count: Int,
+    /** "Mais uma lição" já liberou o resto do feed. */
+    val stopReleased: Boolean,
+    /** A página da meta vem com as lições novas esgotadas nela ([StopPlacement.ENDS_NEW_LESSONS]). */
+    val stopEndsNewLessons: Boolean,
+) {
+    private sealed interface Entry {
+        data class Lesson(
+            val index: Int,
+        ) : Entry
+
+        data class GoalStop(
+            val afterIndex: Int,
+        ) : Entry
+
+        data object End : Entry
+    }
+
+    /** Os ids das lições do feed, para a lição e a pré-carga. */
+    val lessonIds: List<String> = lessons.map { it.id }
+
+    private val endPage: Int? = entries.indexOf(Entry.End).takeIf { it >= 0 }
+
+    /** A página de fim é a última do feed: ponto de parada (as refeitas ainda não entraram). */
+    val endIsStop: Boolean get() = endPage != null && endPage == count - 1
+
+    /** A primeira lição refeita no feed; nula antes de "Refazer lições". */
+    val firstRedoPage: Int? = entries.indexOfFirst { it is Entry.Lesson && it.index >= newCount }.takeIf { it >= 0 }
+
+    private fun entry(page: Int): Entry? = entries.getOrNull(page)?.takeIf { page < count }
+
+    fun isGoalStop(page: Int): Boolean = entry(page) is Entry.GoalStop
+
+    fun isEnd(page: Int): Boolean = entry(page) == Entry.End
+
+    /** A página [page] é de uma lição refeita. */
+    fun isRedo(page: Int): Boolean = (entry(page) as? Entry.Lesson)?.let { it.index >= newCount } == true
+
+    /**
+     * O índice na lista do feed do que está em [page]: a lição, o fim (o número de lições novas) ou, na
+     * página da meta, a lição que cumpriu a meta.
      */
     fun feedIndex(page: Int): Int =
-        when {
-            stopPage == null || page < stopPage -> page
-            page == stopPage -> stopPage - 1
-            else -> page - 1
+        when (val entry = entry(page)) {
+            is Entry.Lesson -> entry.index
+            is Entry.GoalStop -> entry.afterIndex
+            Entry.End, null -> newCount
         }
 
-    /** O índice da lição da página [page]; nulo na página da meta e no item de fim. */
-    fun lessonAt(page: Int): Int? = feedIndex(page).takeIf { !isGoalStop(page) && it < lessonCount }
+    /**
+     * A lição antes de uma página de parada que não é lição: a da meta, ou a última nova quando as
+     * refeitas já vêm depois da página de fim. Nula nas outras páginas.
+     */
+    fun stopAfter(page: Int): Int? =
+        when (val entry = entry(page)) {
+            is Entry.GoalStop -> entry.afterIndex
+            Entry.End -> if (firstRedoPage != null) newCount - 1 else null
+            else -> null
+        }
 
-    /** A página da lição de índice [index] (ou do item de fim, com o tamanho da lista). */
-    fun pageOf(index: Int): Int = if (stopPage != null && index >= stopPage) index + 1 else index
+    /** O índice da lição da página [page]; nulo nas páginas da meta e de fim. */
+    fun lessonAt(page: Int): Int? = (entry(page) as? Entry.Lesson)?.index
+
+    /**
+     * A página da lição de índice [index], como o feed fica depois de liberado. O índice do número de lições
+     * novas ([TodayUiState.Feed.initialPage] com todas concluídas) é a página de fim, se ela existir.
+     */
+    fun pageOf(index: Int): Int {
+        if (index == newCount && endPage != null) return endPage
+        val lesson = entries.indexOf(Entry.Lesson(index))
+        return if (lesson >= 0) lesson else entries.size
+    }
+
+    /** Para onde ir: a página pedida ou a primeira lição refeita, quando ela existir. */
+    fun resolve(target: FeedTarget): Int? =
+        when (target) {
+            is FeedTarget.Page -> target.page
+            FeedTarget.FirstRedo -> firstRedoPage
+        }
+
+    /** O número da lição [index] e o total da parte dela (novas ou refeitas), para "Lição 3 de 10". */
+    fun lessonNumber(index: Int): Pair<Int, Int> =
+        if (index < newCount) index + 1 to newCount else index - newCount + 1 to lessons.size - newCount
 
     /** A lição [index] é a que cumpriu a meta, com o feed ainda parado na página da meta. */
-    fun stopsAfter(index: Int): Boolean = !stopReleased && stopAfter == index
+    fun stopsAfter(index: Int): Boolean = !stopReleased && entries.getOrNull(count - 1) == Entry.GoalStop(index)
 
     fun clamp(page: Int): Int = page.coerceIn(0, count - 1)
 
     fun key(page: Int): String =
-        when {
-            isGoalStop(page) -> GOAL_STOP_KEY
-            else -> lessonAt(page)?.let { lessonIds[it] } ?: END_ITEM_KEY
+        when (val entry = entry(page)) {
+            is Entry.GoalStop -> GOAL_STOP_KEY
+            is Entry.Lesson -> if (entry.index < newCount) lessonIds[entry.index] else REDO_KEY_PREFIX + lessonIds[entry.index]
+            Entry.End, null -> END_ITEM_KEY
         }
 
     companion object {
         fun of(
             feed: TodayUiState.Feed,
             goalStop: GoalStopPage?,
+            placement: StopPlacement? = goalStop?.let { stopPlacementOf(feed, it, onRedoPage = false) },
         ): FeedPages {
-            val ids = feed.lessons.map { it.id }
-            val stopAfter = goalStop?.let { ids.indexOf(it.lessonId) }?.takeIf { it >= 0 }
-            return FeedPages(lessonIds = ids, stopAfter = stopAfter, stopReleased = stopAfter != null && goalStop?.released == true)
+            val newLessons = feed.lessons
+            val redo = if (feed.redoStarted) feed.redo else emptyList()
+            val newCount = newLessons.size
+            val stopAfter =
+                when {
+                    goalStop == null || placement == null -> null
+                    placement == StopPlacement.REDO ->
+                        redo.indexOfFirst { it.id == goalStop.lessonId }.takeIf { it >= 0 }?.plus(newCount)
+                    else -> newLessons.indexOfFirst { it.id == goalStop.lessonId }.takeIf { it >= 0 }
+                }
+            val endsNewLessons = stopAfter != null && placement == StopPlacement.ENDS_NEW_LESSONS
+            val entries = mutableListOf<Entry>()
+
+            fun addLesson(index: Int) {
+                entries += Entry.Lesson(index)
+                if (index == stopAfter) entries += Entry.GoalStop(index)
+            }
+            newLessons.indices.forEach(::addLesson)
+            // Com as lições novas esgotadas junto com a meta, a página da meta faz o papel da de fim.
+            if (!endsNewLessons) entries += Entry.End
+            redo.indices.forEach { addLesson(newCount + it) }
+            val released = stopAfter != null && goalStop?.released == true
+            val stopPage = stopAfter?.let { entries.indexOf(Entry.GoalStop(it)) }
+            return FeedPages(
+                lessons = newLessons + redo,
+                newCount = newCount,
+                entries = entries,
+                count = if (stopPage != null && !released) stopPage + 1 else entries.size,
+                stopReleased = released,
+                stopEndsNewLessons = endsNewLessons,
+            )
         }
+    }
+}
+
+/**
+ * Para onde vai "Próxima lição" (ou "Mais uma lição") na S-11 da lição [index]. Nas lições novas, a
+ * `next_lesson_id` do detalhe ([nextLessonPage]); na última, só "Mais uma lição" (a que cumpriu a meta com
+ * as novas esgotadas), que leva à primeira refeita. Nas refeitas, a seguinte da fila. Nula sem destino.
+ */
+internal fun nextLessonTarget(
+    feed: TodayUiState.Feed,
+    pages: FeedPages,
+    index: Int,
+    detail: LessonDetailState?,
+): FeedTarget? {
+    val newCount = feed.lessons.size
+    return when {
+        index >= newCount -> (index + 1).takeIf { it < pages.lessons.size }?.let { FeedTarget.Page(pages.pageOf(it)) }
+        pages.stopsAfter(index) && pages.stopEndsNewLessons -> FeedTarget.FirstRedo
+        else -> nextLessonPage(feed, index, detail)?.let { FeedTarget.Page(pages.pageOf(it)) }
     }
 }
 
@@ -647,24 +857,44 @@ private fun Modifier.trackFingerDown(fingerDown: MutableState<Boolean>): Modifie
         }
     }
 
-/** Item de fim do feed: não há rolagem infinita (estados.md, seções 4.1 e 8). */
+/**
+ * Página "Você fez todas as lições novas" (estados.md do Progresso diário, seção 5), no lugar do item de
+ * fim: não há rolagem infinita. É um ponto de parada: deslizar para cima não passa dela; "Refazer lições"
+ * ([onRedoLessons], ou a ação "Próxima lição" do leitor de tela) põe as lições refeitas depois dela e vai
+ * para a primeira.
+ */
 @Composable
-private fun FeedEndItem(
-    onRedoLastLesson: () -> Unit,
+internal fun FeedEndItem(
+    onRedoLessons: () -> Unit,
     titleFocus: FocusRequester,
     dailyGoal: DailyGoalProgress?,
-    streak: StripStreak?,
-    notice: NoticeSlot?,
     modifier: Modifier = Modifier,
+    streak: StripStreak? = null,
+    notice: NoticeSlot? = null,
 ) {
-    GoalStripColumn(dailyGoal, modifier, streak = streak, notice = notice) {
-        FeedEndContent(onRedoLastLesson, titleFocus, Modifier.windowInsetsPadding(WindowInsets.statusBars))
+    val nextAction = stringResource(R.string.lesson_menu_next)
+    GoalStripColumn(
+        dailyGoal,
+        modifier.semantics {
+            isTraversalGroup = true
+            customActions =
+                listOf(
+                    CustomAccessibilityAction(nextAction) {
+                        onRedoLessons()
+                        true
+                    },
+                )
+        },
+        streak = streak,
+        notice = notice,
+    ) {
+        FeedEndContent(onRedoLessons, titleFocus, Modifier.windowInsetsPadding(WindowInsets.statusBars))
     }
 }
 
 @Composable
 private fun FeedEndContent(
-    onRedoLastLesson: () -> Unit,
+    onRedoLessons: () -> Unit,
     titleFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
@@ -694,7 +924,7 @@ private fun FeedEndContent(
             modifier = Modifier.padding(bottom = MoonglishSpacing.sm),
         )
         Button(
-            onClick = onRedoLastLesson,
+            onClick = onRedoLessons,
             modifier =
                 Modifier
                     .heightIn(min = MoonglishSize.touchMin)
@@ -919,6 +1149,11 @@ private val previewLessons =
         TodayLesson(id = "4", workTitle = "Curta de exemplo 4", cefrLevel = "B1", completed = false),
     )
 
+private val previewDoneLessons = previewLessons.map { it.copy(completed = true) }
+
+/** A fila de refazer na ordem da API: a lição com erro primeiro. */
+private val previewRedo = listOf(previewDoneLessons[1], previewDoneLessons[0], previewDoneLessons[2], previewDoneLessons[3])
+
 @Preview(name = "Feed, claro", showBackground = true)
 @Preview(name = "Feed, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
 @Preview(name = "Feed, fonte 200%", fontScale = 2f, showBackground = true)
@@ -937,12 +1172,34 @@ private fun TodayDoneLessonPreview() {
     }
 }
 
-@Preview(name = "Item de fim", showBackground = true)
-@Preview(name = "Item de fim, fonte 200%", fontScale = 2f, showBackground = true)
+/** Página "Você fez todas as lições novas", o ponto de parada com "Refazer lições". */
+@Preview(name = "Lições novas esgotadas", showBackground = true)
+@Preview(name = "Lições novas esgotadas, fonte 200%", fontScale = 2f, showBackground = true)
 @Composable
 private fun TodayEndPreview() {
     MoonglishTheme {
-        TodayScreen(state = TodayUiState.Feed(previewLessons, initialPage = previewLessons.size), onRetry = {})
+        TodayScreen(
+            state = TodayUiState.Feed(previewDoneLessons, initialPage = previewDoneLessons.size, redo = previewRedo),
+            onRetry = {},
+            dailyGoal = DailyGoalProgress(completed = 2, goal = 3, dayMet = false),
+            streak = 5,
+        )
+    }
+}
+
+/** Lição refeita depois de "Refazer lições": a página da lição com o selo "Concluída". */
+@Preview(name = "Lição refeita", showBackground = true)
+@Preview(name = "Lição refeita, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun TodayRedoLessonPreview() {
+    MoonglishTheme(darkTheme = true) {
+        LessonPage(
+            lesson = previewRedo.first(),
+            onNext = {},
+            onPrevious = {},
+            dailyGoal = DailyGoalProgress(completed = 2, goal = 3, dayMet = false),
+            streak = StripStreak(5),
+        )
     }
 }
 

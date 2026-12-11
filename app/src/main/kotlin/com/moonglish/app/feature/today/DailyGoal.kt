@@ -102,6 +102,9 @@ object DailyGoalTestTags {
 
     /** "Ver sequência" na página da meta, que abre a S-16. */
     const val STOP_SEE_STREAK = "today_goal_page_see_streak"
+
+    /** A frase das lições refeitas na página da meta, quando as lições novas acabaram junto com ela. */
+    const val STOP_REDO = "today_goal_page_redo"
 }
 
 /**
@@ -410,6 +413,9 @@ internal fun GoalStripColumn(
  * o apoio e "Mais uma lição". É um ponto de parada (Q2): deslizar para cima não passa dela; só o botão (ou
  * a ação "Próxima lição" do leitor de tela) segue para a próxima lição. Com a sequência ([streak]), a
  * linha "Sequência: 5 dias" e "Ver sequência", que abre a S-16.
+ *
+ * Com as lições novas esgotadas na mesma lição que cumpriu a meta ([newLessonsEnded]), a página de fim
+ * não aparece: o apoio ganha a frase das lições refeitas e "Mais uma lição" leva à primeira refeita.
  */
 @Composable
 internal fun GoalStopPageContent(
@@ -419,6 +425,7 @@ internal fun GoalStopPageContent(
     modifier: Modifier = Modifier,
     streak: StripStreak? = null,
     notice: NoticeSlot? = null,
+    newLessonsEnded: Boolean = false,
 ) {
     val nextAction = stringResource(R.string.lesson_menu_next)
     GoalStripColumn(
@@ -440,7 +447,7 @@ internal fun GoalStopPageContent(
                         )
                 },
     ) {
-        GoalStopColumn(onMoreLesson, titleFocus, streak)
+        GoalStopColumn(onMoreLesson, titleFocus, streak, newLessonsEnded)
     }
 }
 
@@ -450,6 +457,7 @@ private fun GoalStopColumn(
     onMoreLesson: () -> Unit,
     titleFocus: FocusRequester,
     streak: StripStreak?,
+    newLessonsEnded: Boolean,
 ) {
     BoxWithConstraints(
         Modifier
@@ -489,8 +497,20 @@ private fun GoalStopColumn(
                 style = MoonglishTypography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = if (streak == null) Modifier.padding(bottom = MoonglishSpacing.sm) else Modifier,
+                modifier = if (streak == null && !newLessonsEnded) Modifier.padding(bottom = MoonglishSpacing.sm) else Modifier,
             )
+            if (newLessonsEnded) {
+                Text(
+                    text = stringResource(R.string.today_goal_body_redo),
+                    style = MoonglishTypography.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier =
+                        Modifier
+                            .then(if (streak == null) Modifier.padding(bottom = MoonglishSpacing.sm) else Modifier)
+                            .testTag(DailyGoalTestTags.STOP_REDO),
+                )
+            }
             if (streak != null) {
                 Text(
                     text = pluralStringResource(R.plurals.today_goal_streak, pluralQuantity(streak.days), streak.days),
@@ -585,6 +605,21 @@ private fun GoalStopPagePreview() {
             progress = DailyGoalProgress(completed = 3, goal = 3, dayMet = true),
             onMoreLesson = {},
             titleFocus = remember { FocusRequester() },
+        )
+    }
+}
+
+@Preview(name = "Meta do dia cumprida com as lições novas esgotadas", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "Meta do dia cumprida com as lições novas esgotadas, fonte 200%", fontScale = 2f)
+@Composable
+private fun GoalStopPageRedoPreview() {
+    MoonglishTheme(darkTheme = true) {
+        GoalStopPageContent(
+            progress = DailyGoalProgress(completed = 3, goal = 3, dayMet = true),
+            onMoreLesson = {},
+            titleFocus = remember { FocusRequester() },
+            streak = StripStreak(5, onOpen = {}),
+            newLessonsEnded = true,
         )
     }
 }

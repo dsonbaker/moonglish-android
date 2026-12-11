@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.data.attempts.AttemptQueue
+import com.moonglish.app.data.attempts.CorrectExercises
 import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
 import com.moonglish.app.data.attempts.NetworkAttemptSender
 import com.moonglish.app.data.completions.DataStoreCompletionQueueStore
@@ -98,12 +99,16 @@ class AppContainer(
         NetworkLessonsRepository(api = api, learner = learnerRepository, json = NetworkModule.json)
     }
 
+    /** Os exercícios acertados neste aparelho, para o XP da lição refeita (Progresso diário, L10 e L26). */
+    val correctExercises: CorrectExercises by lazy { CorrectExercises() }
+
     /** Tentativas guardadas no aparelho até o servidor confirmar (D4, Q6). */
     val attemptQueue: AttemptQueue by lazy {
         AttemptQueue(
             store = DataStoreAttemptQueueStore(appContext.attemptQueueDataStore, NetworkModule.json),
             sender = NetworkAttemptSender(api = api, learner = learnerRepository, json = NetworkModule.json),
             scope = appScope,
+            correct = correctExercises,
         )
     }
 

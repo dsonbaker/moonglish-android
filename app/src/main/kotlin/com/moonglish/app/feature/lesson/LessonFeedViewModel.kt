@@ -9,6 +9,8 @@ import androidx.media3.common.Player
 import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.data.attempts.AttemptRecorder
+import com.moonglish.app.data.attempts.CorrectExercises
+import com.moonglish.app.data.attempts.GradedAttempt
 import com.moonglish.app.data.completions.CompletionRecorder
 import com.moonglish.app.data.lessons.LessonDetail
 import com.moonglish.app.data.lessons.LessonsRepository
@@ -28,9 +30,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -254,6 +258,8 @@ interface LessonActions {
  *   execução (H8); deslizar para fora da S-11 não cancela o envio.
  * - "Reportar problema" (S-12) envia por [reports] o Reporte da lição em andamento ([ContentReportController]).
  * - A conclusão passa por [dailyGoal] (a meta do dia da S-11), com o dia no fuso [zone] do celular.
+ * - Lição refeita (Progresso diário H5): [correctExercises] guarda os acertos feitos no aparelho (0 XP ao
+ *   refazer) e [gradedAttempts] traz as correções do servidor que chegam depois, com o `xp_earned` que vale.
  */
 class LessonFeedViewModel(
     private val repository: LessonsRepository,
@@ -268,6 +274,8 @@ class LessonFeedViewModel(
     private val reports: ContentReportSender = ContentReportSender.None,
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
+    private val correctExercises: CorrectExercises = CorrectExercises(),
+    private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
@@ -585,6 +593,8 @@ class LessonFeedViewModel(
                 recordCompletion = completions,
                 zone = zone,
                 dailyGoal = dailyGoal,
+                correctExercises = correctExercises,
+                gradedAttempts = gradedAttempts,
             )
         val media =
             ExplanationMediaController(
@@ -739,6 +749,8 @@ class LessonFeedViewModel(
                         explanationPlayer = Media3ExplanationPlayer(app),
                         reports = app.container.contentReportSender,
                         dailyGoal = app.dailyProgress,
+                        correctExercises = app.container.correctExercises,
+                        gradedAttempts = app.container.attemptQueue.graded,
                     )
                 }
             }

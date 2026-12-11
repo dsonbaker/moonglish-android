@@ -129,6 +129,10 @@ object LessonCompletedTestTags {
  * O cartão não muda enquanto está na tela: [goal] é o cálculo do aparelho no fim da lição. Atrás do
  * `scrim`, a faixa do topo ([goalStrip], com a sequência [stripStreak]), com o selo "Concluída" logo abaixo.
  *
+ * Lição refeita (Progresso diário H5): o XP é o que veio, inclusive "+0 XP" quando nenhum exercício era novo,
+ * sem destaque. Sem [lastLessonNote], a última refeita não diz que era a última lição nova nem convida a
+ * deslizar: depois dela o feed acaba.
+ *
  * Entrada: sobe em 350 ms; com "Remover animações", esmaece em 200 ms. O foco vai para o título, lido
  * com os acertos.
  */
@@ -144,6 +148,7 @@ internal fun LessonCompletedLayout(
     goal: DailyGoalOutcome? = null,
     goalStrip: DailyGoalProgress? = null,
     stripStreak: Int? = null,
+    lastLessonNote: Boolean = true,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     Box(modifier.fillMaxSize()) {
@@ -186,6 +191,7 @@ internal fun LessonCompletedLayout(
                 onNextLesson = onNextLesson,
                 xpEarned = xpEarned,
                 goal = goal,
+                lastLessonNote = lastLessonNote,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.padding(MoonglishSpacing.md),
             )
@@ -203,6 +209,7 @@ private fun LessonCompletedCard(
     goal: DailyGoalOutcome?,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
+    lastLessonNote: Boolean = true,
 ) {
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
@@ -245,7 +252,7 @@ private fun LessonCompletedCard(
                             style = MoonglishTypography.label,
                         )
                     }
-                } else {
+                } else if (lastLessonNote) {
                     Text(
                         text = stringResource(R.string.done_last_lesson),
                         style = MoonglishTypography.body,
@@ -253,8 +260,9 @@ private fun LessonCompletedCard(
                     )
                 }
             }
-            // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica.
-            if (!goalMet) {
+            // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Depois
+            // da última refeita não há página: também sem a dica.
+            if (!goalMet && (onNextLesson != null || lastLessonNote)) {
                 Text(
                     text = stringResource(R.string.done_swipe_hint),
                     style = MoonglishTypography.supporting,
@@ -608,6 +616,24 @@ private fun LessonCompletedGoalMetPreview() {
             onNextLesson = {},
             xpEarned = 20,
             goal = DailyGoalOutcome(completedToday = 3, goal = 3, metNow = true, streak = 5, streakBefore = 4),
+            reducedMotion = true,
+        )
+    }
+}
+
+/** S-11 de uma lição refeita sem exercício novo: "+0 XP", sem destaque, e a meta do dia que ela contou. */
+@Preview(name = "S-11 lição refeita, +0 XP", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "S-11 lição refeita, +0 XP, fonte 200%", uiMode = Configuration.UI_MODE_NIGHT_YES, fontScale = 2f)
+@Composable
+private fun LessonCompletedRedoPreview() {
+    MoonglishTheme(darkTheme = true) {
+        LessonCompletedCard(
+            result = previewResult,
+            delivery = CompletionDelivery.SENT,
+            reduction = previewReduction,
+            onNextLesson = {},
+            xpEarned = 0,
+            goal = DailyGoalOutcome(completedToday = 2, goal = 3, metNow = false, streak = 4, streakBefore = 4),
             reducedMotion = true,
         )
     }

@@ -2,6 +2,8 @@ package com.moonglish.app.feature.lesson
 
 import com.moonglish.app.data.attempts.AttemptRecorder
 import com.moonglish.app.data.attempts.AttemptResult
+import com.moonglish.app.data.attempts.CorrectExercises
+import com.moonglish.app.data.attempts.GradedAttempt
 import com.moonglish.app.data.attempts.PendingAttempt
 import com.moonglish.app.data.completions.CompletionRecorder
 import com.moonglish.app.data.lessons.Exercise
@@ -16,6 +18,8 @@ import com.moonglish.app.testing.RecordingAnalyticsEvents
 import com.moonglish.app.testing.TEST_NOW
 import com.moonglish.app.testing.lessonDetail
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -29,6 +33,8 @@ import java.util.UUID
  * correção do servidor (por padrão, a mesma regra do aparelho; `null` é Tentativa na fila).
  * [recordCompletion] e [newCompletionKey] recebem a conclusão da S-11 (05g); por padrão, nada é guardado.
  * [zone] é o fuso do celular e [dailyGoal] recebe a conclusão para a meta do dia (Progresso diário).
+ * [correctExercises] e [gradedAttempts] são os acertos do aparelho e as correções que o servidor manda
+ * depois (lição refeita, ticket 05); [keyPrefix] separa as chaves das Tentativas de duas visitas.
  */
 internal class ExerciseFlowHarness(
     private val scope: TestScope,
@@ -37,6 +43,9 @@ internal class ExerciseFlowHarness(
     newCompletionKey: () -> String = { UUID.randomUUID().toString() },
     zone: () -> ZoneId = { ZoneOffset.UTC },
     dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
+    correctExercises: CorrectExercises = CorrectExercises(),
+    gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
+    private val keyPrefix: String = "chave",
 ) {
     val player = FakeClipPlayer()
     val events = RecordingAnalyticsEvents()
@@ -71,11 +80,13 @@ internal class ExerciseFlowHarness(
                     delay(serverDelayMillis)
                     server(attempt)
                 },
-            newAttemptKey = { "chave-${++keys}" },
+            newAttemptKey = { "$keyPrefix-${++keys}" },
             recordCompletion = recordCompletion,
             newCompletionKey = newCompletionKey,
             zone = zone,
             dailyGoal = dailyGoal,
+            correctExercises = correctExercises,
+            gradedAttempts = gradedAttempts,
         )
 
     val state: LessonStageState get() = controller.state.value
