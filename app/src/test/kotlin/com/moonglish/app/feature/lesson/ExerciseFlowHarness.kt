@@ -6,6 +6,7 @@ import com.moonglish.app.data.attempts.PendingAttempt
 import com.moonglish.app.data.completions.CompletionRecorder
 import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.lessons.LessonDetail
+import com.moonglish.app.data.progress.DailyGoalRecorder
 import com.moonglish.app.media.ClipPlayerEvent
 import com.moonglish.app.testing.CHOICE_EXERCISE
 import com.moonglish.app.testing.FakeClipPlayer
@@ -18,6 +19,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.UUID
 
 /**
@@ -25,12 +28,15 @@ import java.util.UUID
  * virtual e uma fila de Tentativas falsa: [recorded] guarda o que a lição entregou e [server] decide a
  * correção do servidor (por padrão, a mesma regra do aparelho; `null` é Tentativa na fila).
  * [recordCompletion] e [newCompletionKey] recebem a conclusão da S-11 (05g); por padrão, nada é guardado.
+ * [zone] é o fuso do celular e [dailyGoal] recebe a conclusão para a meta do dia (Progresso diário).
  */
 internal class ExerciseFlowHarness(
     private val scope: TestScope,
     val detail: LessonDetail = lessonDetail(),
     recordCompletion: CompletionRecorder = CompletionRecorder.None,
     newCompletionKey: () -> String = { UUID.randomUUID().toString() },
+    zone: () -> ZoneId = { ZoneOffset.UTC },
+    dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
 ) {
     val player = FakeClipPlayer()
     val events = RecordingAnalyticsEvents()
@@ -68,6 +74,8 @@ internal class ExerciseFlowHarness(
             newAttemptKey = { "chave-${++keys}" },
             recordCompletion = recordCompletion,
             newCompletionKey = newCompletionKey,
+            zone = zone,
+            dailyGoal = dailyGoal,
         )
 
     val state: LessonStageState get() = controller.state.value

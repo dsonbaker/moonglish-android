@@ -143,7 +143,7 @@ class LessonCompletedTest {
         }
 
     @Test
-    fun theS11ShowsTheScoreTheReductionAndNextLessonWithoutXpStreakOrRating() {
+    fun theS11ShowsTheScoreTheXpTheReductionAndNextLessonWithoutStreakOrRating() {
         var next = 0
         showS11(onNextLesson = { next++ })
 
@@ -156,7 +156,9 @@ class LessonCompletedTest {
         composeRule.onNodeWithTag(LessonCompletedTestTags.NEXT).assert(hasText(text(R.string.done_next))).performClick()
         assertEquals(1, next)
 
-        // Confirmação curta: sem XP, sequência, meta, lembrete ou pedido de avaliação.
+        // O XP da lição entra com o Progresso diário (estados.md da feature, seção 7): "+0 XP" sem lamento.
+        composeRule.onNodeWithTag(LessonCompletedTestTags.XP, useUnmergedTree = true).assert(hasText(text(R.string.done_xp, 0)))
+        // Confirmação curta: sem sequência, lembrete ou pedido de avaliação; sem meta quando não há meta.
         val shown =
             composeRule
                 .onAllNodes(hasAnyAncestor(hasTestTag(LessonCompletedTestTags.CARD)), useUnmergedTree = true)
@@ -164,7 +166,7 @@ class LessonCompletedTest {
                 .flatMap { it.config.getOrElse(SemanticsProperties.Text) { emptyList() } }
                 .joinToString(" ") { it.text }
                 .lowercase()
-        listOf("xp", "sequência", "meta", "lembrete", "avalie", "estrela").forEach { word ->
+        listOf("sequência", "meta", "lembrete", "avalie", "estrela").forEach { word ->
             assertTrue("\"$word\" não aparece na S-11: $shown", word !in shown.split(" ", ".", ":"))
         }
         // Não é modal: o fundo escurecido não recebe toque.

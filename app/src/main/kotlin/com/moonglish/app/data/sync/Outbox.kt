@@ -295,7 +295,7 @@ open class OutboxQueue<T : OutboxItem, R>(
         // Saiu da fila enquanto esperava a vez (outra entrega da mesma chave): não envia de novo, só
         // confirma a remoção do arquivo.
         val outcome = sending.withLock { settled[key] ?: outcomeOf(send(item)) }
-        if (outcome !is OutboxSubmission.Kept) leave(key, outcome)
+        if (outcome !is OutboxSubmission.Kept) leave(item, outcome)
         return outcome
     }
 
@@ -306,12 +306,23 @@ open class OutboxQueue<T : OutboxItem, R>(
                 if (result.error.isPermanent()) OutboxSubmission.Dropped(result.error) else OutboxSubmission.Kept(result.error)
         }
 
+    /**
+     * O registro [item] saiu da fila: confirmado pelo servidor ([OutboxSubmission.Sent]) ou recusado de
+     * vez ([OutboxSubmission.Dropped]). Chamado uma vez por registro, antes de ele sair do arquivo, para
+     * quem precisa da resposta do servidor (a meta do dia, na fila das conclusões).
+     */
+    protected open fun onSettled(
+        item: T,
+        outcome: OutboxSubmission<R>,
+    ) = Unit
+
     /** Fora da trava de envio: a remoção do arquivo não atrasa o próximo envio. */
     private suspend fun leave(
-        key: String,
+        item: T,
         outcome: OutboxSubmission<R>,
     ) {
-        settled[key] = outcome
+        val key = item.idempotencyKey
+        if (settled.putIfAbsent(key, outcome) == null) onSettled(item, outcome)
         _pendingKeys.update { it - key }
         store.remove(key)
     }

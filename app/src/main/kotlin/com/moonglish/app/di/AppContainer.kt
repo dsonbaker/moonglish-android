@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.data.attempts.AttemptQueue
 import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
 import com.moonglish.app.data.attempts.NetworkAttemptSender
@@ -20,6 +21,9 @@ import com.moonglish.app.data.lessons.NetworkLessonsRepository
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.progress.DailyProgressRepository
+import com.moonglish.app.data.progress.DataStoreDailyProgressStore
+import com.moonglish.app.data.progress.NetworkProgressRemote
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
@@ -46,6 +50,10 @@ private val Context.attemptQueueDataStore: DataStore<Preferences> by preferences
 
 private val Context.completionQueueDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreCompletionQueueStore.FILE_NAME,
+)
+
+private val Context.dailyProgressDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreDailyProgressStore.FILE_NAME,
 )
 
 /**
@@ -108,6 +116,21 @@ class AppContainer(
             isOnline = connectivity::isOnline,
         )
     }
+
+    /**
+     * Meta diária e dia do aluno (Progresso diário): calcula no aparelho, guarda no DataStore e conversa
+     * com `/v1/progress`. Recebe a resposta de cada conclusão da [completionQueue]. [events] é o envio de
+     * eventos que só sai com consentimento. Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
+     */
+    fun createDailyProgress(events: AnalyticsEvents): DailyProgressRepository =
+        DailyProgressRepository(
+            store = DataStoreDailyProgressStore(appContext.dailyProgressDataStore, NetworkModule.json),
+            remote = NetworkProgressRemote(api = api, learner = learnerRepository, json = NetworkModule.json),
+            events = events,
+            scope = appScope,
+            isOnline = connectivity::isOnline,
+            online = connectivity.online,
+        ).also { completionQueue.listener = it }
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

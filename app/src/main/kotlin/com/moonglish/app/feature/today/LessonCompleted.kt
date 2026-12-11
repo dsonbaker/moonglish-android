@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -31,9 +32,12 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
@@ -43,9 +47,12 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
+import androidx.compose.ui.text.style.TextAlign
 import com.moonglish.app.R
 import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.FocusReduction
+import com.moonglish.app.data.progress.DailyGoalOutcome
+import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -67,18 +74,40 @@ object LessonCompletedTestTags {
     const val SYNC_NOTE_REGION = "lesson_done_sync_note_region"
 
     const val SCRIM = "lesson_done_scrim"
+
+    /** "+20 XP": o XP que a lição rendeu (Progresso diário H2). */
+    const val XP = "lesson_done_xp"
+
+    /** O bloco "Meta de hoje 2 de 3" da lição comum. */
+    const val GOAL = "lesson_done_goal"
+
+    /** A variação da lição que cumpre a meta: "3 de 3 lições hoje". */
+    const val GOAL_MET_COUNT = "lesson_done_goal_met_count"
+
+    /** A linha "Lição concluída · Acertos: 2 de 2 · +20 XP" da variação que cumpre a meta. */
+    const val GOAL_MET_LESSON = "lesson_done_goal_met_lesson"
+
+    /** "Mais uma lição", na lição que cumpre a meta. */
+    const val MORE = "lesson_done_more"
 }
 
 /**
  * S-11 Lição concluída (estados.md seção 12): confirmação curta sobre a parte de baixo da página, com o
  * vídeo pausado e escurecido por trás (`scrim`). Não é modal: nada aqui recebe o arrasto, então o feed
- * continua deslizando e o cartão some com a página (a lição recomeça na volta, H9). Sem XP, sequência,
- * meta, lembrete ou pedido de avaliação.
+ * continua deslizando e o cartão some com a página (a lição recomeça na volta, H9). Sem sequência,
+ * lembrete ou pedido de avaliação (tickets 03 e 04 do Progresso diário).
  *
  * O cartão traz o Lumi comemorando à esquerda do título (a comemoração toca uma vez, decorativa, sem
  * receber toque), "Lição concluída" com os acertos da primeira tentativa (D5), a redução entendida e
  * "Próxima lição" ([onNextLesson], a seguinte na ordem fixa, D5); na última lição, sem o botão, o aviso
  * de que era a última. Com a conclusão esperando a rede ou o reenvio, a nota discreta acima do botão.
+ *
+ * Progresso diário (estados.md seção 7): o título traz o XP da lição ([xpEarned], "+20 XP") e, com a meta
+ * ([goal]), o bloco "Meta de hoje 2 de 3". Na lição que cumpre a meta ([DailyGoalOutcome.metNow]), o cartão
+ * vira "Meta do dia cumprida": o Lumi maior e centralizado, "3 de 3 lições hoje", a linha da lição e
+ * "Mais uma lição" (em [onNextLesson]), sem "Ou deslize para cima." (deslizar para na página da meta).
+ * O cartão não muda enquanto está na tela: [goal] é o cálculo do aparelho no fim da lição. Atrás do
+ * `scrim`, a faixa da meta do topo ([goalStrip]), com o selo "Concluída" logo abaixo.
  *
  * Entrada: sobe em 350 ms; com "Remover animações", esmaece em 200 ms. O foco vai para o título, lido
  * com os acertos.
@@ -91,23 +120,32 @@ internal fun LessonCompletedLayout(
     onNextLesson: (() -> Unit)?,
     completedBadge: Boolean,
     modifier: Modifier = Modifier,
+    xpEarned: Int = 0,
+    goal: DailyGoalOutcome? = null,
+    goalStrip: DailyGoalProgress? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     Box(modifier.fillMaxSize()) {
+        // A faixa e o selo ficam atrás do scrim, como o vídeo: o cartão é o que importa agora.
+        if (goalStrip != null || completedBadge) {
+            Column(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(WindowInsets.statusBars)
+                        .padding(MoonglishSpacing.md),
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                goalStrip?.let { DailyGoalStrip(it, reducedMotion = reducedMotion) }
+                if (completedBadge) DoneBadge()
+            }
+        }
         Box(
             Modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.scrim)
                 .testTag(LessonCompletedTestTags.SCRIM),
         )
-        if (completedBadge) {
-            DoneBadge(
-                Modifier
-                    .align(Alignment.TopStart)
-                    .windowInsetsPadding(WindowInsets.statusBars)
-                    .padding(MoonglishSpacing.md),
-            )
-        }
         val visible = remember { MutableTransitionState(false).apply { targetState = true } }
         AnimatedVisibility(
             visibleState = visible,
@@ -124,6 +162,8 @@ internal fun LessonCompletedLayout(
                 delivery = delivery,
                 reduction = reduction,
                 onNextLesson = onNextLesson,
+                xpEarned = xpEarned,
+                goal = goal,
                 reducedMotion = reducedMotion,
                 modifier = Modifier.padding(MoonglishSpacing.md),
             )
@@ -137,11 +177,14 @@ private fun LessonCompletedCard(
     delivery: CompletionDelivery?,
     reduction: FocusReduction?,
     onNextLesson: (() -> Unit)?,
+    xpEarned: Int,
+    goal: DailyGoalOutcome?,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
+    val goalMet = goal?.metNow == true
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -155,27 +198,11 @@ private fun LessonCompletedCard(
                     .padding(MoonglishSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Mascot(expression = MascotExpression.CELEBRATING, play = true, reducedMotion = reducedMotion)
-                Column(
-                    modifier =
-                        Modifier
-                            .focusRequester(titleFocus)
-                            .focusable()
-                            .semantics(mergeDescendants = true) { heading() }
-                            .testTag(LessonCompletedTestTags.TITLE),
-                ) {
-                    Text(text = stringResource(R.string.done_title), style = MoonglishTypography.sectionTitle)
-                    Text(
-                        text = stringResource(R.string.done_score, result.correctCount, result.total),
-                        style = MoonglishTypography.body,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.testTag(LessonCompletedTestTags.SCORE),
-                    )
-                }
+            if (goal != null && goalMet) {
+                GoalMetHeader(goal = goal, result = result, xpEarned = xpEarned, titleFocus = titleFocus, reducedMotion = reducedMotion)
+            } else {
+                LessonHeader(result = result, xpEarned = xpEarned, titleFocus = titleFocus, reducedMotion = reducedMotion)
+                goal?.let { GoalBlock(it) }
             }
             reduction?.let { ReductionUnderstood(it) }
             // A nota e o botão juntos, sem espaço entre eles: a região vazia da nota não ocupa nada, e com
@@ -189,9 +216,12 @@ private fun LessonCompletedCard(
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = MoonglishSize.touchMin)
-                                .testTag(LessonCompletedTestTags.NEXT),
+                                .testTag(if (goalMet) LessonCompletedTestTags.MORE else LessonCompletedTestTags.NEXT),
                     ) {
-                        Text(text = stringResource(R.string.done_next), style = MoonglishTypography.label)
+                        Text(
+                            text = stringResource(if (goalMet) R.string.done_more else R.string.done_next),
+                            style = MoonglishTypography.label,
+                        )
                     }
                 } else {
                     Text(
@@ -201,13 +231,149 @@ private fun LessonCompletedCard(
                     )
                 }
             }
+            // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica.
+            if (!goalMet) {
+                Text(
+                    text = stringResource(R.string.done_swipe_hint),
+                    style = MoonglishTypography.supporting,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+/** Lição comum: o Lumi à esquerda de "Lição concluída", com os acertos e o XP, lidos juntos com o título. */
+@Composable
+private fun LessonHeader(
+    result: LessonResult,
+    xpEarned: Int,
+    titleFocus: FocusRequester,
+    reducedMotion: Boolean,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        Mascot(expression = MascotExpression.CELEBRATING, play = true, reducedMotion = reducedMotion)
+        Column(
+            modifier =
+                Modifier
+                    .focusRequester(titleFocus)
+                    .focusable()
+                    .semantics(mergeDescendants = true) { heading() }
+                    .testTag(LessonCompletedTestTags.TITLE),
+        ) {
+            Text(text = stringResource(R.string.done_title), style = MoonglishTypography.sectionTitle)
             Text(
-                text = stringResource(R.string.done_swipe_hint),
-                style = MoonglishTypography.supporting,
+                text = stringResource(R.string.done_score, result.correctCount, result.total),
+                style = MoonglishTypography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(LessonCompletedTestTags.SCORE),
+            )
+            // "+0 XP" sem destaque e sem lamento (lição sem acerto, ou refeita sem exercício novo).
+            Text(
+                text = stringResource(R.string.done_xp, xpEarned),
+                style = MoonglishTypography.body,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag(LessonCompletedTestTags.XP),
             )
         }
     }
+}
+
+/**
+ * "Meta de hoje" com os pontos e "2 de 3", em `surface-container-high` sobre o cartão. Um elemento só para
+ * o leitor de tela. O bloco da sequência, ao lado, entra com o ticket 03.
+ */
+@Composable
+private fun GoalBlock(goal: DailyGoalOutcome) {
+    val shown = goal.completedToday.coerceAtMost(goal.goal)
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clip(MoonglishShapes.medium)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .padding(MoonglishSpacing.sm)
+                .semantics(mergeDescendants = true) {}
+                .testTag(LessonCompletedTestTags.GOAL),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+    ) {
+        Text(
+            text = stringResource(R.string.done_goal_label),
+            style = MoonglishTypography.label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            GoalDots(done = shown, goal = goal.goal, todo = MaterialTheme.colorScheme.outline)
+            Text(
+                text = stringResource(R.string.done_goal_value, shown, goal.goal),
+                style = MoonglishTypography.itemTitle,
+            )
+        }
+    }
+}
+
+/**
+ * Lição que cumpre a meta: o Lumi comemorando centralizado e maior (96 dp; 64 com fonte grande),
+ * "Meta do dia cumprida" com "3 de 3 lições hoje" (o título recebe o foco), o divisor e a linha da lição.
+ * Com "Remover animações", o Lumi aparece por esmaecimento ([Mascot]).
+ */
+@Composable
+private fun GoalMetHeader(
+    goal: DailyGoalOutcome,
+    result: LessonResult,
+    xpEarned: Int,
+    titleFocus: FocusRequester,
+    reducedMotion: Boolean,
+) {
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val shown = goal.completedToday.coerceAtMost(goal.goal)
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        Mascot(
+            expression = MascotExpression.CELEBRATING,
+            play = true,
+            reducedMotion = reducedMotion,
+            size = if (largeFont) MoonglishSpacing.xl * 2 else MoonglishSize.touchMin * 2,
+        )
+        Column(
+            modifier =
+                Modifier
+                    .focusRequester(titleFocus)
+                    .focusable()
+                    .semantics(mergeDescendants = true) { heading() }
+                    .testTag(LessonCompletedTestTags.TITLE),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text(
+                text = stringResource(R.string.done_goal_met_title),
+                style = MoonglishTypography.sectionTitle,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = pluralStringResource(R.plurals.done_goal_met_count, goal.goal, shown, goal.goal),
+                style = MoonglishTypography.body,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.testTag(LessonCompletedTestTags.GOAL_MET_COUNT),
+            )
+        }
+    }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Text(
+        text = stringResource(R.string.done_goal_met_lesson, result.correctCount, result.total, xpEarned),
+        style = MoonglishTypography.body,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag(LessonCompletedTestTags.GOAL_MET_LESSON),
+    )
 }
 
 /**

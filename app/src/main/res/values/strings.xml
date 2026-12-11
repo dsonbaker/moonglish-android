@@ -24,6 +24,24 @@
     <string name="today_offline_body">As lições precisam de conexão. Elas aparecem aqui quando a internet voltar.</string>
     <string name="common_retry">Tentar de novo</string>
 
+    <!-- S-05 Hoje, topo e página "Meta do dia cumprida" (docs/design/progresso-diario/estados.md, seção 5;
+         textos em progresso-diario/textos.md). Até o ticket 03 o topo mostra só a meta, sem a sequência:
+         today_goal_progress_a11y e today_goal_progress_met_a11y são today_progress_a11y e
+         today_progress_a11y_met sem a frase da sequência. A quantidade do plural é a meta (%2$d). -->
+    <string name="today_progress_goal">%1$d de %2$d</string>
+    <plurals name="today_goal_progress_a11y">
+        <item quantity="one">Meta de hoje: %1$d de %2$d lição.</item>
+        <item quantity="other">Meta de hoje: %1$d de %2$d lições.</item>
+    </plurals>
+    <plurals name="today_goal_progress_met_a11y">
+        <item quantity="one">Meta de hoje cumprida, %1$d de %2$d lição.</item>
+        <item quantity="other">Meta de hoje cumprida, %1$d de %2$d lições.</item>
+    </plurals>
+    <string name="today_goal_title">Meta do dia cumprida</string>
+    <string name="today_goal_body">Hoje já conta na sua sequência. Você pode parar aqui ou fazer mais uma lição.</string>
+    <string name="today_goal_more">Mais uma lição</string>
+    <string name="today_goal_end_a11y">Fim da meta de hoje. Para seguir, toque em Mais uma lição.</string>
+
     <!-- S-09 Lição, página parada do feed (estados.md, seções 4.2, 4.4 e 10) -->
     <string name="lesson_done_badge">Concluída</string>
     <!-- Menu "Mais opções" (seção 4.4; "Créditos do trecho" só com crédito de licença, P41c) -->
@@ -173,6 +191,20 @@
     <string name="done_sync_offline">Sem internet. A conclusão vai ser enviada quando a conexão voltar.</string>
     <string name="done_sync_error">A conclusão ainda não foi enviada. O app tenta de novo sozinho.</string>
 
+    <!-- S-11 com XP e meta do dia (progresso-diario/estados.md, seção 7). done_xp também aparece na faixa de
+         acerto do exercício (S-09, seção 13 do estados.md do Progresso diário). -->
+    <string name="done_xp">+%1$d XP</string>
+    <string name="done_goal_label">Meta de hoje</string>
+    <string name="done_goal_value">%1$d de %2$d</string>
+    <string name="done_goal_met_title">Meta do dia cumprida</string>
+    <!-- A quantidade do plural é a meta (%2$d): "1 de 1 lição hoje" -->
+    <plurals name="done_goal_met_count">
+        <item quantity="one">%1$d de %2$d lição hoje</item>
+        <item quantity="other">%1$d de %2$d lições hoje</item>
+    </plurals>
+    <string name="done_goal_met_lesson">Lição concluída · Acertos: %1$d de %2$d · +%3$d XP</string>
+    <string name="done_more">Mais uma lição</string>
+
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>
     <string name="friends_soon_body">Aqui você vai ver os amigos que convidar e o ranking da semana.</string>
@@ -181,6 +213,16 @@
     <string name="account_soon_title">Conta chega em breve</string>
     <string name="account_soon_body">Aqui vão ficar seus dados, a assinatura e as configurações.</string>
     <string name="soon_action_today">Ver lições de hoje</string>
+
+    <!-- S-08 Conta: grupo Prática diária com a Meta diária (progresso-diario/estados.md, seção 10, Q8) -->
+    <string name="account_practice_section">Prática diária</string>
+    <string name="account_goal_title">Meta diária</string>
+    <plurals name="account_goal_value">
+        <item quantity="one">%1$d lição por dia</item>
+        <item quantity="other">%1$d lições por dia</item>
+    </plurals>
+    <string name="account_goal_sheet_title">Meta diária</string>
+    <string name="account_goal_help">Muda na hora. Se você já fez as lições da meta nova hoje, o dia conta.</string>
 
     <!-- S-08 Conta: grupo Privacidade com o interruptor "Análise de uso" (Q3) e o link da Política (D6) -->
     <string name="account_privacy_section">Privacidade</string>

@@ -96,8 +96,9 @@ fun ComingSoonScreen(
     }
 }
 
+/** O aviso "chega em breve": ícone, título, apoio e, quando cabe, "Ver lições de hoje". Também no fim da Conta. */
 @Composable
-private fun ComingSoonNotice(
+internal fun ComingSoonNotice(
     content: ComingSoonContent,
     onSeeTodayLessons: () -> Unit,
     modifier: Modifier = Modifier,

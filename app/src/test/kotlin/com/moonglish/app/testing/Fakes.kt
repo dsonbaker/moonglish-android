@@ -35,6 +35,8 @@ import com.moonglish.app.data.network.LessonDto
 import com.moonglish.app.data.network.LessonListDto
 import com.moonglish.app.data.network.MoonglishApi
 import com.moonglish.app.data.network.PlaybackDto
+import com.moonglish.app.data.network.ProgressDto
+import com.moonglish.app.data.network.ProgressSettingsRequestDto
 import com.moonglish.app.data.reports.ContentReport
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
@@ -181,6 +183,30 @@ class FakeMoonglishApi : MoonglishApi {
         val call = ReportCall(idempotencyKey, request)
         reportCalls += call
         return reportResponse(call)
+    }
+
+    /** Resposta de `getProgress`; sem valor, a chamada falha como 404. */
+    var progressResponse: () -> ProgressDto = { throw httpError(404) }
+    var progressCalls = 0
+
+    override suspend fun getProgress(authorization: String): ProgressDto {
+        authorizations += authorization
+        progressCalls++
+        return progressResponse()
+    }
+
+    val settingsCalls = mutableListOf<ProgressSettingsRequestDto>()
+
+    /** Resposta de `updateProgressSettings`; sem valor, a chamada falha como 404. */
+    var settingsResponse: (ProgressSettingsRequestDto) -> ProgressDto = { throw httpError(404) }
+
+    override suspend fun updateProgressSettings(
+        authorization: String,
+        request: ProgressSettingsRequestDto,
+    ): ProgressDto {
+        authorizations += authorization
+        settingsCalls += request
+        return settingsResponse(request)
     }
 }
 

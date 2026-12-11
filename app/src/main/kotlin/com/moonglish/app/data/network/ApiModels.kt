@@ -229,20 +229,32 @@ data class ExerciseAttemptResultDto(
     @SerialName("attempt_number") val attemptNumber: Int,
     val correct: Boolean,
     @SerialName("expected_answer") val expectedAnswer: String,
+    /**
+     * XP que a tentativa rendeu pela regra do servidor (Progresso diário H2): 10, 5 ou 0. Opcional para
+     * um servidor antigo não derrubar a correção: sem o campo, vale a regra do aparelho.
+     */
+    @SerialName("xp_earned") val xpEarned: Int? = null,
 )
 
 /**
  * `LessonCompletionRequest`. Sem valores padrão: com `encodeDefaults` desligado no [NetworkModule.json],
- * um padrão sumiria do corpo, e o contrato exige os 3 campos.
+ * um padrão sumiria do corpo, e o contrato exige os 3 primeiros campos. [localDate] é a data da conclusão
+ * no fuso do celular (`local_date`, decisão L3); nula (conclusão gravada por uma versão antiga do app),
+ * sai do corpo (`explicitNulls = false`) e o servidor usa o dia de `completed_at` no fuso do aluno.
  */
 @Serializable
 data class LessonCompletionRequestDto(
     @SerialName("correct_count") val correctCount: Int,
     val total: Int,
     @SerialName("completed_at") val completedAt: String,
+    @SerialName("local_date") val localDate: String?,
 )
 
-/** `LessonCompletion`: a conclusão registrada (201) ou a mesma de antes, num reenvio com a mesma chave (200). */
+/**
+ * `LessonCompletion`: a conclusão registrada (201) ou a mesma de antes, num reenvio com a mesma chave (200).
+ * [dailyGoal] e [day] (Progresso diário H3) são a meta e o dia da conclusão depois dela; opcionais para um
+ * servidor antigo. A `streak` também vem, mas o app só a usa a partir do ticket 03.
+ */
 @Serializable
 data class LessonCompletionDto(
     val id: String,
@@ -250,7 +262,47 @@ data class LessonCompletionDto(
     @SerialName("correct_count") val correctCount: Int,
     val total: Int,
     @SerialName("completed_at") val completedAt: String,
+    @SerialName("daily_goal") val dailyGoal: Int? = null,
+    val day: DayProgressDto? = null,
 )
+
+/** `DayProgress`: um dia local do aluno, para a meta diária (o "2" de "2 de 3"). */
+@Serializable
+data class DayProgressDto(
+    val date: String,
+    @SerialName("lessons_completed") val lessonsCompleted: Int,
+    @SerialName("goal_met") val goalMet: Boolean,
+)
+
+/**
+ * `Progress` (`getProgress` e a resposta de `updateProgressSettings`), só com o que o app usa neste
+ * ticket: a meta diária, o fuso que o servidor tem do aluno e o dia de hoje. Sequência, avisos, XP da
+ * semana e totais (tickets 03 e 06) são ignorados (`ignoreUnknownKeys`). [timezone] é dado pessoal
+ * (indica a região): nunca vai para log nem para evento.
+ */
+@Serializable
+data class ProgressDto(
+    @SerialName("daily_goal") val dailyGoal: Int,
+    val timezone: String,
+    val today: DayProgressDto,
+) {
+    override fun toString(): String = "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, today=$today)"
+}
+
+/**
+ * `ProgressSettingsRequest` (`PATCH /v1/progress/settings`). Campo nulo sai do corpo
+ * (`explicitNulls = false`) e fica como está no servidor; o corpo leva [dailyGoal] ou [timezone].
+ * [changedAt] só vai com a meta que ficou na fila sem rede (R4.1). [timezone] nunca vai para log.
+ */
+@Serializable
+data class ProgressSettingsRequestDto(
+    @SerialName("daily_goal") val dailyGoal: Int?,
+    val timezone: String?,
+    @SerialName("changed_at") val changedAt: String?,
+) {
+    override fun toString(): String =
+        "ProgressSettingsRequestDto(dailyGoal=$dailyGoal, timezone=${if (timezone == null) "null" else "<oculto>"}, changedAt=$changedAt)"
+}
 
 /**
  * `ContentReportRequest` (S-12). [exerciseId] e [text] são opcionais: nulos, saem do corpo

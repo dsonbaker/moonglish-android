@@ -158,6 +158,7 @@ import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.Exercise
+import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -215,6 +216,9 @@ object LessonTestTags {
     const val EXERCISE_CONTINUE = "lesson_exercise_continue"
     const val EXERCISE_REPEAT = "lesson_exercise_repeat"
     const val EXERCISE_FEEDBACK = "lesson_exercise_feedback"
+
+    /** O XP do acerto na faixa do resultado ("+10 XP", Progresso diário H2). */
+    const val EXERCISE_XP = "lesson_exercise_xp"
 
     /** A região do resultado antes da resposta: já na árvore, vazia, para o resultado ser anunciado. */
     const val EXERCISE_FEEDBACK_REGION = "lesson_exercise_feedback_region"
@@ -287,6 +291,9 @@ object LessonTestTags {
  * "Reportar problema" (S-12, [ReportProblemSheet]) abre pelo menu "Mais opções" ou pelo link da S-10,
  * por cima dela, com [report]; fechar devolve o foco a quem abriu. O envio confirmado aparece num
  * Snackbar no pé da página ("Reporte enviado. Obrigado por avisar.", 4 s, mensagem de status).
+ *
+ * [dailyGoal] é a faixa da meta do dia no topo (Progresso diário, [DailyGoalStrip]): assistindo e atrás do
+ * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje.
  */
 @Composable
 fun LessonPage(
@@ -313,6 +320,7 @@ fun LessonPage(
     explanationPosition: () -> Long = { 0L },
     explanationSurface: Player? = null,
     report: ContentReportState = ContentReportState(),
+    dailyGoal: DailyGoalProgress? = null,
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -355,6 +363,7 @@ fun LessonPage(
             playReaction = playReaction,
             offline = offline && ready,
             canReport = isActive && clip != null,
+            dailyGoal = dailyGoal,
         )
     // Fechar a S-12 devolve o foco a quem a abriu: "Mais opções" ou o link da S-10.
     val reportFocus = rememberReportFocusReturns(report.form?.source)
@@ -426,6 +435,9 @@ fun LessonPage(
                     reduction = loaded?.focusReduction,
                     onNextLesson = onNextLesson,
                     completedBadge = lesson.completed,
+                    xpEarned = session?.exercise?.xpEarned ?: 0,
+                    goal = session?.dailyGoal,
+                    goalStrip = dailyGoal,
                 )
             }
             else -> WatchLayout(content)
@@ -497,6 +509,8 @@ private class LessonPageContent(
     val offline: Boolean,
     /** A página encaixada tem a lição carregada: "Reportar problema" aparece no menu (S-12). */
     val canReport: Boolean,
+    /** A meta do dia no topo (Progresso diário); nula fora de Hoje. */
+    val dailyGoal: DailyGoalProgress?,
 )
 
 /**
@@ -536,6 +550,7 @@ private fun WatchLayout(content: LessonPageContent) {
                         ),
                 verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
             ) {
+                content.dailyGoal?.let { DailyGoalStrip(it) }
                 if (content.offline) OfflineBanner(media.mediaScrim, media.onMedia)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
@@ -2402,7 +2417,7 @@ private const val LOOP_ANNOUNCEMENT_MILLIS = 3_000L
 private const val FOLLOW_ANNOUNCEMENT_MILLIS = 3_000L
 
 /** Fonte grande (seção 10): rótulos da coluna viram dica e o seletor vira menu. */
-private const val LARGE_FONT_SCALE = 1.5f
+internal const val LARGE_FONT_SCALE = 1.5f
 
 /**
  * Exercício: a parte de cima (vídeo e controles) ocupa 45% da página; com fonte grande, 40%. O

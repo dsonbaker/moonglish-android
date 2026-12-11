@@ -69,7 +69,8 @@ import com.moonglish.app.feature.lesson.LessonActions
  * como cabeçalho e, na escolha, as opções numa lista de rádio; na lacuna, a frase com a lacuna e o
  * campo "Palavra que falta". Depois de conferir, a faixa "Você acertou." ou "Não era essa resposta."
  * (com a resposta certa na segunda tentativa errada), anunciada pelo leitor de tela; cor nunca é o
- * único sinal (ícone e texto). Na repetição do fim, o aviso "Este exercício volta uma vez".
+ * único sinal (ícone e texto). No acerto, a faixa traz o XP ganho ("+10 XP", "+5 XP" na volta; Progresso
+ * diário H2). Na repetição do fim, o aviso "Este exercício volta uma vez".
  *
  * [progress] nulo (prévias, testes de tela) mostra o primeiro exercício sem resposta. A cada exercício
  * novo o foco vai para o enunciado ([headingFocus]). [playReaction]: a reação do Lumi ao resultado
@@ -116,6 +117,7 @@ internal fun ExerciseContent(
                         Spacer(Modifier.height(MoonglishSpacing.sm))
                         FeedbackBanner(
                             correct = answered.correct,
+                            xp = current.outcomeXp?.takeIf { answered.correct && it > 0 },
                             expectedAnswer = answered.expectedAnswer.takeIf { current.showsExpectedAnswer },
                             expectedInEnglish = exercise is Exercise.ListenGap,
                             reaction = current.mascotReaction(),
@@ -395,6 +397,7 @@ private fun Gap(
 @Composable
 private fun FeedbackBanner(
     correct: Boolean,
+    xp: Int?,
     expectedAnswer: String?,
     expectedInEnglish: Boolean,
     reaction: MascotReaction?,
@@ -421,6 +424,15 @@ private fun FeedbackBanner(
                 style = MoonglishTypography.label,
                 color = content,
             )
+            if (xp != null) {
+                // "+10 XP" (ou "+5 XP" no acerto na volta), lido junto com o resultado. No erro, nada (H2).
+                Text(
+                    text = stringResource(R.string.done_xp, xp),
+                    style = MoonglishTypography.supporting,
+                    color = content,
+                    modifier = Modifier.testTag(LessonTestTags.EXERCISE_XP),
+                )
+            }
             if (expectedAnswer != null) {
                 val line = stringResource(R.string.exercise_answer_was, expectedAnswer)
                 val start = line.indexOf(expectedAnswer)

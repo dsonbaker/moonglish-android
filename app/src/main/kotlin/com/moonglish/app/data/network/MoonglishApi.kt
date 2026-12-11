@@ -3,12 +3,13 @@ package com.moonglish.app.data.network
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
+import retrofit2.http.PATCH
 import retrofit2.http.POST
 import retrofit2.http.Path
 
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
- * conclusões e o Reporte.
+ * conclusões, o Reporte e o progresso (meta diária e fuso).
  */
 interface MoonglishApi {
     /** Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. */
@@ -72,4 +73,20 @@ interface MoonglishApi {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: ContentReportRequestDto,
     ): ContentReportDto
+
+    /** Progresso do aluno (`getProgress`): meta diária, fuso guardado e o dia de hoje. */
+    @GET("v1/progress")
+    suspend fun getProgress(
+        @Header("Authorization") authorization: String,
+    ): ProgressDto
+
+    /**
+     * Muda a meta diária e o fuso do celular (`updateProgressSettings`); responde o progresso já com a
+     * mudança. Repetir o mesmo corpo dá o mesmo resultado.
+     */
+    @PATCH("v1/progress/settings")
+    suspend fun updateProgressSettings(
+        @Header("Authorization") authorization: String,
+        @Body request: ProgressSettingsRequestDto,
+    ): ProgressDto
 }

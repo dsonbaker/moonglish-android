@@ -12,6 +12,9 @@ import com.moonglish.app.data.lessons.LessonsRepository
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.data.progress.DailyProgressSource
+import com.moonglish.app.data.progress.GoalStopPage
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -65,14 +68,26 @@ sealed interface TodayUiState {
  * neste aparelho que a lista ainda pode não trazer como concluídas (conclusão na fila sem rede, ou a
  * lista carregada antes da S-11): Hoje as marca como concluídas na hora e passa o destaque para a
  * próxima (ticket 05, "volta a Hoje").
+ *
+ * Meta do dia (Progresso diário, H3): [dailyGoal] é o "1 de 3" do topo, com os números do aparelho até
+ * o servidor responder (também nos estados vazio, erro e offline, com os da última vez), e [goalStop] é a
+ * página "Meta do dia cumprida" depois da lição que cumpriu a meta. Abrir Hoje liga a conversa da meta
+ * com o servidor ([DailyProgressSource.start]).
  */
 class TodayViewModel(
     private val lessonsRepository: LessonsRepository,
     private val connectivity: ConnectivityMonitor,
     completedOnDevice: Flow<Set<String>> = emptyFlow(),
+    private val progress: DailyProgressSource = DailyProgressSource.None,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<TodayUiState>(TodayUiState.Loading)
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
+
+    /** A meta de hoje para o topo do feed. */
+    val dailyGoal: StateFlow<DailyGoalProgress> = progress.today
+
+    /** A página "Meta do dia cumprida" de hoje, quando a meta foi cumprida numa lição. */
+    val goalStop: StateFlow<GoalStopPage?> = progress.goalStop
 
     private var loadJob: Job? = null
 
@@ -81,6 +96,7 @@ class TodayViewModel(
     private var completedHere: Set<String> = emptySet()
 
     init {
+        progress.start()
         load()
         // H1: sem rede na primeira abertura, cria o aluno e carrega quando a rede voltar.
         viewModelScope.launch {
@@ -100,6 +116,21 @@ class TodayViewModel(
     /** "Tentar de novo" (erro e offline) e "Atualizar" (vazio). */
     fun retry() {
         load()
+    }
+
+    /** "Mais uma lição" na página "Meta do dia cumprida" ou na S-11 que cumpriu a meta: o feed segue (Q2). */
+    fun onMoreLesson() {
+        progress.releaseGoalStop()
+    }
+
+    /** "Meta diária" em Conta (S-08): vale na hora, com ou sem rede. */
+    fun setDailyGoal(goal: Int) {
+        progress.setDailyGoal(goal)
+    }
+
+    /** O app voltou para a frente: "hoje" pode ter mudado (meia-noite, fuso). */
+    fun onForeground() {
+        progress.refresh()
     }
 
     private fun load() {
@@ -134,6 +165,7 @@ class TodayViewModel(
                         lessonsRepository = app.container.lessonsRepository,
                         connectivity = app.container.connectivity,
                         completedOnDevice = app.container.completionQueue.completedLessonIds,
+                        progress = app.dailyProgress,
                     )
                 }
             }

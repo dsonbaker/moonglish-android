@@ -3,6 +3,7 @@ package com.moonglish.app.feature.lesson
 import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.TranscriptCue
+import com.moonglish.app.data.progress.DailyGoalOutcome
 
 /**
  * Etapa de legenda (`subtitle_stage`, CONTEXT.md): cada uma das 3 exibições do trecho. [number] é
@@ -257,6 +258,12 @@ data class LessonStageState(
      * pausado e o feed travado até "Continuar", arrastar para fechar ou o voltar do sistema.
      */
     val explanation: ErrorExplanation? = null,
+    /**
+     * A meta do dia na S-11 (Progresso diário H3), calculada no aparelho quando a lição terminou e fixa
+     * enquanto a S-11 está na tela: "Meta de hoje 2 de 3" ou, na lição que cumpre a meta, "Meta do dia
+     * cumprida". Nula antes da S-11 e sem meta (prévias e testes de tela).
+     */
+    val dailyGoal: DailyGoalOutcome? = null,
 ) {
     /** A lição terminou ("Ver resultado"): o que a S-11 mostra. */
     val result: LessonResult? get() = exercise?.result
@@ -423,6 +430,13 @@ data class ExerciseProgress(
     /** Muda a cada exercício aberto, para a tela recomeçar o campo e levar o foco ao enunciado. */
     val openCount: Int = 0,
     val result: LessonResult? = null,
+    /**
+     * XP da resposta na tela (H2): 10 no acerto de primeira, 5 no acerto na volta, 0 no erro, o do
+     * servidor (`xp_earned`) quando ele respondeu a tempo. Nulo sem resposta na tela.
+     */
+    val outcomeXp: Int? = null,
+    /** XP que a lição rendeu até aqui, somando as respostas (o "+20 XP" da S-11). */
+    val xpEarned: Int = 0,
 ) {
     /** Ainda há um exercício da primeira passada depois deste, ou uma repetição esperando. */
     val hasMore: Boolean get() = (attemptNumber == 1 && index < total - 1) || pendingRetries.isNotEmpty()

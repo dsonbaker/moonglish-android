@@ -56,10 +56,18 @@ data class AttemptResult(
     val correct: Boolean,
     /** A resposta certa para exibir; na escolha, o texto da opção certa. */
     val expectedAnswer: String,
+    /** XP da tentativa pela regra do servidor (`xp_earned`); nulo quando o servidor não mandou. */
+    val xpEarned: Int? = null,
 )
 
 fun ExerciseAttemptResultDto.toAttemptResult(): AttemptResult =
-    AttemptResult(exerciseId = exerciseId, attemptNumber = attemptNumber, correct = correct, expectedAnswer = expectedAnswer)
+    AttemptResult(
+        exerciseId = exerciseId,
+        attemptNumber = attemptNumber,
+        correct = correct,
+        expectedAnswer = expectedAnswer,
+        xpEarned = xpEarned,
+    )
 
 /**
  * Onde a lição entrega cada Tentativa: guarda no aparelho e tenta enviar. Devolve a correção do

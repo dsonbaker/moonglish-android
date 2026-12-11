@@ -15,6 +15,7 @@ import com.moonglish.app.data.lessons.LessonsRepository
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.ConnectivityMonitor
+import com.moonglish.app.data.progress.DailyGoalRecorder
 import com.moonglish.app.data.reports.ContentReportCategory
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.media.ClipPlayer
@@ -33,6 +34,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 
 /** Detalhe de uma lição do feed (`getLesson`): carregando, pronto ou com falha. */
 sealed interface LessonDetailState {
@@ -98,6 +100,16 @@ interface LessonActions {
         index: Int,
         lessonIds: List<String>,
         arrival: LessonArrival,
+    ) = Unit
+
+    /**
+     * A página "Meta do dia cumprida" encaixou logo depois da lição [afterIndex] de [lessonIds]: a lição
+     * sai como ao deslizar para outra página, e a janela de pré-carga continua em volta dela, para a
+     * próxima lição começar pronta em "Mais uma lição" (Progresso diário, Q2).
+     */
+    fun onStopPageSettled(
+        afterIndex: Int,
+        lessonIds: List<String>,
     ) = Unit
 
     fun onTogglePlay() = Unit
@@ -241,6 +253,7 @@ interface LessonActions {
  * - A lição concluída (S-11) vai para [completions], a fila de conclusões do processo, com a chave da
  *   execução (H8); deslizar para fora da S-11 não cancela o envio.
  * - "Reportar problema" (S-12) envia por [reports] o Reporte da lição em andamento ([ContentReportController]).
+ * - A conclusão passa por [dailyGoal] (a meta do dia da S-11), com o dia no fuso [zone] do celular.
  */
 class LessonFeedViewModel(
     private val repository: LessonsRepository,
@@ -253,6 +266,8 @@ class LessonFeedViewModel(
     private val completions: CompletionRecorder = CompletionRecorder.None,
     private val explanationPlayer: ExplanationPlayer = ExplanationPlayer.None,
     private val reports: ContentReportSender = ContentReportSender.None,
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
@@ -286,6 +301,9 @@ class LessonFeedViewModel(
 
     private var lessonIds: List<String> = emptyList()
     private var currentIndex = -1
+
+    /** A página encaixada é a "Meta do dia cumprida": voltar para a aba não começa lição nenhuma. */
+    private var onGoalStopPage = false
     private var todayVisible = true
     private var playbackAllowed = false
     private var screenReader = false
@@ -306,6 +324,7 @@ class LessonFeedViewModel(
         arrival: LessonArrival,
     ) {
         this.lessonIds = lessonIds
+        onGoalStopPage = false
         val lessonId = lessonIds.getOrNull(index)
         if (index == currentIndex && lessonId == _state.value.activeLessonId) return
         currentIndex = index
@@ -317,13 +336,25 @@ class LessonFeedViewModel(
         if (lessonId != null && todayVisible) startLesson(lessonId, arrival)
     }
 
+    override fun onStopPageSettled(
+        afterIndex: Int,
+        lessonIds: List<String>,
+    ) {
+        this.lessonIds = lessonIds
+        onGoalStopPage = true
+        exitActive(LessonExitReason.SWIPE)
+        currentIndex = afterIndex
+        loadDetailsAround(afterIndex)
+        refreshPreload()
+    }
+
     /** Trocar de aba sai da lição; voltar para Hoje recomeça a lição da página da etapa 1. */
     fun onTodayVisibilityChanged(visible: Boolean) {
         if (visible == todayVisible) return
         todayVisible = visible
         if (!visible) {
             exitActive(LessonExitReason.TAB)
-        } else {
+        } else if (!onGoalStopPage) {
             lessonIds.getOrNull(currentIndex)?.let { startLesson(it, LessonArrival.OPEN) }
         }
     }
@@ -552,6 +583,8 @@ class LessonFeedViewModel(
                 exercises = detail.exercises,
                 recordAttempt = attempts,
                 recordCompletion = completions,
+                zone = zone,
+                dailyGoal = dailyGoal,
             )
         val media =
             ExplanationMediaController(
@@ -705,6 +738,7 @@ class LessonFeedViewModel(
                         completions = app.container.completionQueue,
                         explanationPlayer = Media3ExplanationPlayer(app),
                         reports = app.container.contentReportSender,
+                        dailyGoal = app.dailyProgress,
                     )
                 }
             }

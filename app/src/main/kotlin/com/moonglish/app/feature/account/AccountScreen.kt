@@ -1,0 +1,286 @@
+package com.moonglish.app.feature.account
+
+import android.content.res.Configuration
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.tooling.preview.Preview
+import com.moonglish.app.R
+import com.moonglish.app.data.progress.DailyGoalRules
+import com.moonglish.app.designsystem.generated.MoonglishShapes
+import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.generated.MoonglishSpacing
+import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.comingsoon.ComingSoonNotice
+import com.moonglish.app.feature.comingsoon.comingSoonContentFor
+import com.moonglish.app.navigation.TopLevelDestination
+import kotlinx.coroutines.launch
+
+/** Tags estáveis da Meta diária em Conta. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
+object AccountGoalTestTags {
+    /** A linha "Meta diária", que abre o sheet. */
+    const val GOAL_ROW = "account_daily_goal"
+    const val GOAL_SHEET = "account_daily_goal_sheet"
+
+    /** A opção de [goal] lições no sheet. */
+    fun option(goal: Int): String = "account_daily_goal_option_$goal"
+}
+
+/**
+ * S-08 Conta (estados.md do Progresso diário, seção 10; Q8): o título, o grupo "Prática diária" no topo
+ * com a "Meta diária", o grupo "Privacidade" sem mudança e, no fim da lista, o aviso "Conta chega em
+ * breve" com o mesmo texto. "Notificações" entra com o ticket 04.
+ *
+ * A Meta diária mostra o valor guardado no aparelho (aluno novo: 3); a linha abre um sheet com as 3
+ * opções, e tocar numa aplica na hora e fecha ([onDailyGoalChange]), sem confirmação. Sem carregando nem
+ * erro: a meta vale no aparelho e vai ao servidor em segundo plano.
+ */
+@Composable
+fun AccountScreen(
+    dailyGoal: Int,
+    onDailyGoalChange: (Int) -> Unit,
+    analyticsEnabled: Boolean,
+    onAnalyticsToggle: (Boolean) -> Unit,
+    onOpenPrivacyPolicy: () -> Unit,
+    onSeeTodayLessons: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var sheetOpen by rememberSaveable { mutableStateOf(false) }
+    Column(
+        modifier =
+            modifier
+                .fillMaxSize()
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = MoonglishSpacing.md),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    ) {
+        val content = comingSoonContentFor(TopLevelDestination.ACCOUNT)
+        Text(
+            text = stringResource(content.screenTitleRes),
+            style = MoonglishTypography.screenTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier =
+                Modifier
+                    .padding(top = MoonglishSpacing.md, bottom = MoonglishSpacing.xs)
+                    .semantics { heading() },
+        )
+        DailyPracticeSection(dailyGoal = dailyGoal, onOpenGoal = { sheetOpen = true })
+        AccountPrivacySection(
+            analyticsEnabled = analyticsEnabled,
+            onAnalyticsToggle = onAnalyticsToggle,
+            onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+        )
+        ComingSoonNotice(
+            content = content,
+            onSeeTodayLessons = onSeeTodayLessons,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    if (sheetOpen) {
+        DailyGoalSheet(
+            selected = dailyGoal,
+            onSelect = onDailyGoalChange,
+            onDismiss = { sheetOpen = false },
+        )
+    }
+}
+
+/** Grupo "Prática diária": a linha "Meta diária" com o valor embaixo (que desce com fonte grande). */
+@Composable
+private fun DailyPracticeSection(
+    dailyGoal: Int,
+    onOpenGoal: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.account_practice_section),
+            style = MoonglishTypography.label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier =
+                Modifier
+                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
+                    .semantics { heading() },
+        )
+        ListItem(
+            headlineContent = {
+                Text(text = stringResource(R.string.account_goal_title), style = MoonglishTypography.itemTitle)
+            },
+            supportingContent = {
+                Text(
+                    text = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal),
+                    style = MoonglishTypography.supporting,
+                )
+            },
+            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .clip(MoonglishShapes.medium)
+                    .heightIn(min = MoonglishSize.touchMin)
+                    .clickable(role = Role.Button, onClick = onOpenGoal)
+                    .testTag(AccountGoalTestTags.GOAL_ROW),
+        )
+    }
+}
+
+/**
+ * Sheet "Meta diária": o título, o apoio e as 3 opções como botões de opção num grupo; tocar numa aplica e
+ * fecha. Leitor de tela: "3 lições por dia, botão de opção, selecionado".
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun DailyGoalSheet(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        dragHandle = { BottomSheetDefaults.DragHandle() },
+        // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
+        modifier =
+            Modifier
+                .semantics { testTagsAsResourceId = true }
+                .testTag(AccountGoalTestTags.GOAL_SHEET),
+    ) {
+        DailyGoalSheetContent(
+            selected = selected,
+            onSelect = { goal ->
+                onSelect(goal)
+                scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun DailyGoalSheetContent(
+    selected: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val title = stringResource(R.string.account_goal_sheet_title)
+    Column(
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .navigationBarsPadding()
+                .padding(bottom = MoonglishSpacing.md)
+                .semantics { paneTitle = title },
+    ) {
+        Text(
+            text = title,
+            style = MoonglishTypography.sectionTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier =
+                Modifier
+                    .padding(horizontal = MoonglishSpacing.lg)
+                    .semantics { heading() },
+        )
+        Text(
+            text = stringResource(R.string.account_goal_help),
+            style = MoonglishTypography.supporting,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
+        )
+        Column(Modifier.selectableGroup()) {
+            DailyGoalRules.GOAL_OPTIONS.forEach { goal ->
+                Row(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = MoonglishSize.touchMin)
+                            .selectable(selected = goal == selected, role = Role.RadioButton, onClick = { onSelect(goal) })
+                            .padding(horizontal = MoonglishSpacing.lg)
+                            .testTag(AccountGoalTestTags.option(goal)),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
+                ) {
+                    RadioButton(selected = goal == selected, onClick = null)
+                    Text(
+                        text = pluralStringResource(R.plurals.account_goal_value, goal, goal),
+                        style = MoonglishTypography.body,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Preview(name = "Conta, claro", showBackground = true)
+@Preview(name = "Conta, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Preview(name = "Conta, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun AccountScreenPreview() {
+    MoonglishTheme {
+        Surface {
+            AccountScreen(
+                dailyGoal = DailyGoalRules.DEFAULT_GOAL,
+                onDailyGoalChange = {},
+                analyticsEnabled = false,
+                onAnalyticsToggle = {},
+                onOpenPrivacyPolicy = {},
+                onSeeTodayLessons = {},
+            )
+        }
+    }
+}
+
+@Preview(name = "Meta diária, sheet", showBackground = true)
+@Preview(name = "Meta diária, sheet, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Preview(name = "Meta diária, sheet, fonte 200%", fontScale = 2f, showBackground = true)
+@Composable
+private fun DailyGoalSheetPreview() {
+    MoonglishTheme {
+        Surface { Box { DailyGoalSheetContent(selected = 2, onSelect = {}) } }
+    }
+}

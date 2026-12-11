@@ -76,7 +76,7 @@ import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.account.AccountPrivacySection
+import com.moonglish.app.feature.account.AccountScreen
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
@@ -136,6 +136,8 @@ fun MoonglishApp(
     val layoutType = navigationSuiteTypeFor(currentWindowAdaptiveInfo().windowSizeClass)
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
+    val dailyGoal by todayViewModel.dailyGoal.collectAsStateWithLifecycle()
+    val goalStop by todayViewModel.goalStop.collectAsStateWithLifecycle()
     val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
     val lessonState by lessonViewModel.state.collectAsStateWithLifecycle()
     // Lida só dentro da legenda e da barra de tempo (leitura adiada), não aqui.
@@ -162,7 +164,11 @@ fun MoonglishApp(
     }
     // Segundo plano pausa o trecho e, na volta, ele fica pausado; não é saída da lição (Q5).
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { lessonViewModel.onAppBackground() }
-    LifecycleEventEffect(Lifecycle.Event.ON_START) { lessonViewModel.onAppForeground() }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        lessonViewModel.onAppForeground()
+        // A volta ao app pode ter passado da meia-noite ou trocado o fuso: "hoje" é recalculado.
+        todayViewModel.onForeground()
+    }
 
     LaunchedEffect(consentState.saveFailed) {
         if (consentState.saveFailed) {
@@ -188,6 +194,9 @@ fun MoonglishApp(
                     positionMs = { lessonPosition.value },
                     explanationPositionMs = { explanationPosition.value },
                     explanationSurface = explanationSurface,
+                    dailyGoal = dailyGoal,
+                    goalStop = goalStop,
+                    onMoreLesson = todayViewModel::onMoreLesson,
                 )
             }
             listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
@@ -199,16 +208,13 @@ fun MoonglishApp(
                 }
             }
             entry(TopLevelDestination.ACCOUNT.route) {
-                ComingSoonScreen(
-                    content = comingSoonContentFor(TopLevelDestination.ACCOUNT),
+                AccountScreen(
+                    dailyGoal = dailyGoal.goal,
+                    onDailyGoalChange = todayViewModel::setDailyGoal,
+                    analyticsEnabled = consentState.analyticsEnabled,
+                    onAnalyticsToggle = consentViewModel::onAnalyticsToggle,
+                    onOpenPrivacyPolicy = openPrivacyPolicy,
                     onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
-                    footer = {
-                        AccountPrivacySection(
-                            analyticsEnabled = consentState.analyticsEnabled,
-                            onAnalyticsToggle = consentViewModel::onAnalyticsToggle,
-                            onOpenPrivacyPolicy = openPrivacyPolicy,
-                        )
-                    },
                 )
             }
         }

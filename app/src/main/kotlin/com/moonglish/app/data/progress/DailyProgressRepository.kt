@@ -1,0 +1,415 @@
+package com.moonglish.app.data.progress
+
+import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.analytics.ProgressEvents
+import com.moonglish.app.data.completions.CompletionListener
+import com.moonglish.app.data.completions.PendingCompletion
+import com.moonglish.app.data.network.ApiError
+import com.moonglish.app.data.network.ApiResult
+import com.moonglish.app.data.network.LessonCompletionDto
+import com.moonglish.app.data.network.ProgressDto
+import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.time.Clock
+import java.time.Duration
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+
+/**
+ * Onde a lição entrega cada conclusão para a meta do dia (S-11): devolve na hora o "2 de 3" ou a "Meta
+ * do dia cumprida", calculados no aparelho, com ou sem rede. Nulo quando não há meta para mostrar
+ * (prévias e testes de tela).
+ */
+fun interface DailyGoalRecorder {
+    fun recordCompletion(completion: DayCompletion): DailyGoalOutcome?
+
+    companion object {
+        val None: DailyGoalRecorder = DailyGoalRecorder { null }
+    }
+}
+
+/**
+ * A página "Meta do dia cumprida" do feed de Hoje, logo depois da lição [lessonId] que cumpriu a meta
+ * (estados.md seção 5). Até [released], é o fim do feed (Q2); "Mais uma lição" libera o resto do dia.
+ */
+data class GoalStopPage(
+    val lessonId: String,
+    val released: Boolean = false,
+)
+
+/** O que Hoje e Conta leem e mudam da meta diária. */
+interface DailyProgressSource {
+    /** A meta de hoje no fuso do celular, com os números do aparelho até o servidor responder. */
+    val today: StateFlow<DailyGoalProgress>
+
+    /** A página "Meta do dia cumprida" de hoje, quando a meta foi cumprida numa lição neste processo. */
+    val goalStop: StateFlow<GoalStopPage?>
+
+    /** Lê o que ficou guardado e começa a conversar com o servidor (uma vez por processo). */
+    fun start()
+
+    /** Recalcula "hoje" (a volta ao app pode ter passado da meia-noite ou trocado o fuso). */
+    fun refresh()
+
+    /** "Meta diária" em Conta: vale na hora, com ou sem rede (H1). */
+    fun setDailyGoal(goal: Int)
+
+    /** "Mais uma lição": o feed segue depois da página "Meta do dia cumprida". */
+    fun releaseGoalStop()
+
+    companion object {
+        /** Sem meta: prévias e testes de tela que não tratam dela. */
+        val None: DailyProgressSource =
+            object : DailyProgressSource {
+                override val today: StateFlow<DailyGoalProgress> = MutableStateFlow(DailyGoalProgress.NEW_LEARNER)
+                override val goalStop: StateFlow<GoalStopPage?> = MutableStateFlow(null)
+
+                override fun start() = Unit
+
+                override fun refresh() = Unit
+
+                override fun setDailyGoal(goal: Int) = Unit
+
+                override fun releaseGoalStop() = Unit
+            }
+    }
+}
+
+/**
+ * Meta diária e dia do aluno no aparelho (spec do Progresso diário H1 a H3 e H8; contrato `getProgress`,
+ * `updateProgressSettings` e a conclusão com `local_date`).
+ *
+ * - Cálculo local ([DailyGoalRules]): o dia é a data no fuso do celular ([zone], lido a cada vez, e
+ *   [clock]); cada lição conta uma vez por dia; a meta mudada vale na hora e nunca tira um dia cumprido;
+ *   a conclusão sem rede conta no dia em que foi feita.
+ * - Servidor como fonte: a resposta de cada conclusão ([onCompletionSent]) e do progresso troca os
+ *   números do aparelho; descer não anima (a tela decide, [DailyGoalRules.countChange]).
+ * - Rede ([start]): na abertura e sempre que a rede volta, envia a meta que ficou na fila (com
+ *   `changed_at`) ou busca o progresso; depois, se o fuso do celular for diferente do `timezone` do
+ *   servidor, envia o fuso. A meta mudada com rede vai na hora, sem `changed_at`.
+ * - `daily_goal_met` sai uma vez por dia, pelo [events] (que só envia com consentimento), sem dado
+ *   pessoal: a meta, as lições do dia e a origem.
+ *
+ * Tudo roda em [scope], o escopo do processo; o que muda é gravado em [store] na hora.
+ */
+class DailyProgressRepository(
+    private val store: DailyProgressStore,
+    private val remote: ProgressRemote,
+    private val events: AnalyticsEvents,
+    private val scope: CoroutineScope,
+    private val isOnline: () -> Boolean,
+    private val online: Flow<Boolean> = emptyFlow(),
+    private val clock: Clock = Clock.systemUTC(),
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /** Recalcula "hoje" à meia-noite com o app aberto; os testes com relógio fixo desligam. */
+    private val watchMidnight: Boolean = true,
+) : DailyProgressSource,
+    DailyGoalRecorder,
+    CompletionListener {
+    private val lock = Any()
+    private val snapshot = MutableStateFlow(DailyProgressSnapshot())
+    private var stop: Pair<LocalDate, GoalStopPage>? = null
+    private var mutatedBeforeLoad = false
+    private var loaded = false
+
+    /** Conclusões confirmadas ou recusadas antes de o arquivo ser lido: valem para as guardadas nele. */
+    private val settledBeforeLoad = mutableMapOf<String, Boolean>()
+    private val started = AtomicBoolean(false)
+    private val syncLock = Mutex()
+    private val writeLock = Mutex()
+
+    /** Conta as conclusões confirmadas: uma resposta de progresso pedida antes de uma delas é velha para hoje. */
+    private val confirmations = AtomicInteger(0)
+
+    private val _today = MutableStateFlow(DailyGoalProgress.NEW_LEARNER)
+    override val today: StateFlow<DailyGoalProgress> = _today.asStateFlow()
+
+    private val _goalStop = MutableStateFlow<GoalStopPage?>(null)
+    override val goalStop: StateFlow<GoalStopPage?> = _goalStop.asStateFlow()
+
+    /** O que está guardado agora (para testes e para o envio). */
+    val current: DailyProgressSnapshot get() = snapshot.value
+
+    override fun start() {
+        if (!started.compareAndSet(false, true)) return
+        scope.launch {
+            load()
+            if (watchMidnight) launch { refreshAtMidnight() }
+            online.collect { if (it) sync() }
+        }
+    }
+
+    override fun refresh() = publish()
+
+    override fun recordCompletion(completion: DayCompletion): DailyGoalOutcome {
+        val outcome =
+            synchronized(lock) {
+                val (next, outcome) = DailyGoalRules.recordCompletion(snapshot.value, completion)
+                var updated = next
+                if (outcome.metNow) {
+                    if (completion.localDate == todayDate()) stop = completion.localDate to GoalStopPage(completion.lessonId)
+                    updated =
+                        goalMetEvent(updated, completion.localDate, outcome.goal, outcome.completedToday, ProgressEvents.SOURCE_LESSON)
+                }
+                set(updated)
+                outcome
+            }
+        persist()
+        return outcome
+    }
+
+    override fun setDailyGoal(goal: Int) {
+        if (goal !in DailyGoalRules.GOAL_OPTIONS) return
+        val connected = isOnline()
+        synchronized(lock) {
+            val current = snapshot.value
+            if (goal == current.dailyGoal && current.pendingGoal == null) return
+            val date = todayDate()
+            val (changed, metNow) = DailyGoalRules.changeGoal(current, goal, date)
+            val changedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS).toString()
+            var next = changed.copy(pendingGoal = PendingGoalChange(goal = goal, changedAt = changedAt, queued = !connected))
+            if (metNow) {
+                val completed = DailyGoalRules.dayProgress(next, date).completed
+                next = goalMetEvent(next, date, goal, completed, ProgressEvents.SOURCE_GOAL_CHANGE)
+            }
+            set(next)
+        }
+        persist()
+        if (connected) scope.launch { sync() }
+    }
+
+    override fun releaseGoalStop() {
+        synchronized(lock) {
+            val (date, page) = stop ?: return
+            stop = date to page.copy(released = true)
+        }
+        publish()
+    }
+
+    override fun onCompletionSent(
+        completion: PendingCompletion,
+        result: LessonCompletionDto,
+    ) {
+        confirmations.incrementAndGet()
+        synchronized(lock) {
+            if (!loaded) settledBeforeLoad[completion.idempotencyKey] = true
+            val current = snapshot.value
+            val day = result.day
+            val date = day?.date ?: completion.localDate
+            var next =
+                current.copy(
+                    completions =
+                        current.completions.map {
+                            if (it.idempotencyKey == completion.idempotencyKey) it.copy(confirmed = true, date = date ?: it.date) else it
+                        },
+                )
+            if (day != null) next = DailyGoalRules.applyServerDay(next, ServerDay(day.date, day.lessonsCompleted, day.goalMet))
+            set(DailyGoalRules.prune(next, todayDate()))
+        }
+        persist()
+    }
+
+    override fun onCompletionDropped(completion: PendingCompletion) {
+        synchronized(lock) {
+            if (!loaded) settledBeforeLoad[completion.idempotencyKey] = false
+            val current = snapshot.value
+            set(current.copy(completions = current.completions.filterNot { it.idempotencyKey == completion.idempotencyKey }))
+        }
+        persist()
+    }
+
+    /**
+     * Abertura e rede de volta: envia a meta que ficou na fila ou busca o progresso, e depois o fuso, se o
+     * do celular for outro. Uma sincronização por vez; falha de rede espera a próxima volta da rede.
+     */
+    suspend fun sync() {
+        syncLock.withLock {
+            var fromServer = false
+            while (true) {
+                val pending = snapshot.value.pendingGoal ?: break
+                if (!sendGoal(pending)) return
+                fromServer = true
+            }
+            if (!fromServer) {
+                val before = confirmations.get()
+                when (val result = remote.progress()) {
+                    is ApiResult.Success -> applyProgress(result.value, includeToday = before == confirmations.get())
+                    is ApiResult.Failure -> return
+                }
+            }
+            val device = DailyGoalRules.ianaZoneOrNull(zone()) ?: return
+            if (snapshot.value.serverTimezone == device) return
+            val before = confirmations.get()
+            val result = remote.updateSettings(ProgressSettingsRequestDto(dailyGoal = null, timezone = device, changedAt = null))
+            if (result is ApiResult.Success) applyProgress(result.value, includeToday = before == confirmations.get())
+        }
+    }
+
+    /** Envia [pending]. `true` quando o servidor respondeu (com a meta gravada ou recusada de vez). */
+    private suspend fun sendGoal(pending: PendingGoalChange): Boolean {
+        val request =
+            ProgressSettingsRequestDto(
+                dailyGoal = pending.goal,
+                timezone = null,
+                changedAt = pending.changedAt.takeIf { pending.queued },
+            )
+        val before = confirmations.get()
+        return when (val result = remote.updateSettings(request)) {
+            is ApiResult.Success -> {
+                clearPending(pending)
+                applyProgress(result.value, includeToday = before == confirmations.get())
+                true
+            }
+            is ApiResult.Failure ->
+                if (result.error.isPermanent()) {
+                    clearPending(pending)
+                    false
+                } else {
+                    synchronized(lock) {
+                        val current = snapshot.value
+                        if (current.pendingGoal == pending) set(current.copy(pendingGoal = pending.copy(queued = true)))
+                    }
+                    persist()
+                    false
+                }
+        }
+    }
+
+    private fun clearPending(pending: PendingGoalChange) {
+        synchronized(lock) {
+            val current = snapshot.value
+            if (current.pendingGoal == pending) set(current.copy(pendingGoal = null))
+        }
+        persist()
+    }
+
+    /** Os números do servidor passam a valer; a meta dele só quando não há mudança do aparelho na fila. */
+    private fun applyProgress(
+        progress: ProgressDto,
+        includeToday: Boolean,
+    ) {
+        synchronized(lock) {
+            val date = todayDate()
+            var next = snapshot.value.copy(serverTimezone = progress.timezone)
+            if (next.pendingGoal == null && progress.dailyGoal in DailyGoalRules.GOAL_OPTIONS) {
+                next = next.copy(dailyGoal = progress.dailyGoal)
+            }
+            if (includeToday) {
+                val today = progress.today
+                next = DailyGoalRules.applyServerDay(next, ServerDay(today.date, today.lessonsCompleted, today.goalMet))
+            }
+            if (DailyGoalRules.dayProgress(next, date).dayMet) next = next.copy(metDates = next.metDates + date.toString())
+            set(DailyGoalRules.prune(next, date))
+        }
+        persist()
+    }
+
+    private suspend fun load() {
+        val stored = store.read()
+        synchronized(lock) {
+            val current = snapshot.value
+            val merged = if (mutatedBeforeLoad) merge(stored, current) else stored
+            val settled =
+                merged.copy(
+                    completions =
+                        merged.completions.mapNotNull { completion ->
+                            when (settledBeforeLoad[completion.idempotencyKey]) {
+                                true -> completion.copy(confirmed = true)
+                                false -> null
+                                null -> completion
+                            }
+                        },
+                )
+            settledBeforeLoad.clear()
+            loaded = true
+            set(DailyGoalRules.prune(settled, todayDate()))
+        }
+        if (mutatedBeforeLoad) persist()
+    }
+
+    /** O que mudou nesta abertura antes de o arquivo ser lido vale por cima do que estava guardado. */
+    private fun merge(
+        stored: DailyProgressSnapshot,
+        current: DailyProgressSnapshot,
+    ): DailyProgressSnapshot =
+        stored.copy(
+            dailyGoal = if (current.pendingGoal != null) current.dailyGoal else stored.dailyGoal,
+            pendingGoal = current.pendingGoal ?: stored.pendingGoal,
+            serverDays = stored.serverDays.filterNot { day -> current.serverDays.any { it.date == day.date } } + current.serverDays,
+            completions =
+                stored.completions.filterNot { c -> current.completions.any { it.idempotencyKey == c.idempotencyKey } } +
+                    current.completions,
+            metDates = stored.metDates + current.metDates,
+            goalMetEventDate = listOfNotNull(stored.goalMetEventDate, current.goalMetEventDate).maxOrNull(),
+        )
+
+    private suspend fun refreshAtMidnight() {
+        while (scope.isActive) {
+            val now = clock.instant()
+            val nextDay = todayDate().plusDays(1).atStartOfDay(zone()).toInstant()
+            delay(Duration.between(now, nextDay).toMillis().coerceAtLeast(MIN_MIDNIGHT_WAIT_MILLIS))
+            publish()
+        }
+    }
+
+    /** `daily_goal_met` uma vez por dia; sem consentimento, [events] não envia nada. */
+    private fun goalMetEvent(
+        snapshot: DailyProgressSnapshot,
+        date: LocalDate,
+        goal: Int,
+        lessonsToday: Int,
+        source: String,
+    ): DailyProgressSnapshot {
+        val day = date.toString()
+        if (snapshot.goalMetEventDate == day) return snapshot
+        events.capture(
+            ProgressEvents.DAILY_GOAL_MET,
+            mapOf(
+                ProgressEvents.PROP_DAILY_GOAL to goal,
+                ProgressEvents.PROP_LESSONS_TODAY to lessonsToday,
+                ProgressEvents.PROP_SOURCE to source,
+            ),
+        )
+        return snapshot.copy(goalMetEventDate = day)
+    }
+
+    private fun set(next: DailyProgressSnapshot) {
+        if (!loaded) mutatedBeforeLoad = true
+        snapshot.value = next
+        publish()
+    }
+
+    private fun publish() {
+        val date = todayDate()
+        _today.value = DailyGoalRules.dayProgress(snapshot.value, date)
+        _goalStop.value = stop?.takeIf { it.first == date }?.second
+    }
+
+    private fun persist() {
+        scope.launch { writeLock.withLock { store.write(snapshot.value) } }
+    }
+
+    private fun todayDate(): LocalDate = DailyGoalRules.today(clock, zone())
+
+    /** 4xx que se repetiria igual (422 de meta ou fuso inválido); 401, 408 e 429 passam. */
+    private fun ApiError.isPermanent(): Boolean = this is ApiError.Http && status in HTTP_CLIENT_ERRORS && status !in RETRYABLE_STATUSES
+
+    private companion object {
+        val HTTP_CLIENT_ERRORS = 400..499
+        val RETRYABLE_STATUSES = setOf(401, 408, 429)
+        const val MIN_MIDNIGHT_WAIT_MILLIS = 1_000L
+    }
+}

@@ -43,9 +43,41 @@ data class PendingCompletion(
     val total: Int,
     /** Quando a S-11 apareceu, pelo relógio do aparelho, em ISO 8601 (`completed_at`). */
     val completedAt: String,
+    /**
+     * A data da conclusão no fuso do celular naquele momento (`local_date`, decisão L3), em ISO 8601: o
+     * dia em que ela conta para a meta, mesmo chegando ao servidor depois. Nula só nas conclusões que
+     * ficaram na fila de uma versão anterior do app.
+     */
+    val localDate: String? = null,
 ) : OutboxItem {
     fun toRequest(): LessonCompletionRequestDto =
-        LessonCompletionRequestDto(correctCount = correctCount, total = total, completedAt = completedAt)
+        LessonCompletionRequestDto(correctCount = correctCount, total = total, completedAt = completedAt, localDate = localDate)
+}
+
+/**
+ * Quem quer saber como terminou cada conclusão da fila: confirmada pelo servidor (com a meta e o dia que
+ * ele calculou) ou recusada de vez. A meta do dia ([com.moonglish.app.data.progress.DailyProgressRepository])
+ * troca os números do aparelho pelos do servidor.
+ */
+interface CompletionListener {
+    fun onCompletionSent(
+        completion: PendingCompletion,
+        result: LessonCompletionDto,
+    )
+
+    fun onCompletionDropped(completion: PendingCompletion)
+
+    companion object {
+        val None: CompletionListener =
+            object : CompletionListener {
+                override fun onCompletionSent(
+                    completion: PendingCompletion,
+                    result: LessonCompletionDto,
+                ) = Unit
+
+                override fun onCompletionDropped(completion: PendingCompletion) = Unit
+            }
+    }
 }
 
 /** Uma chamada a `POST /v1/lessons/{id}/completions`, já convertida em [ApiResult]. */
@@ -134,6 +166,21 @@ class LessonCompletionQueue(
     CompletionRecorder {
     private val _completedLessonIds = MutableStateFlow<Set<String>>(emptySet())
     val completedLessonIds: StateFlow<Set<String>> = _completedLessonIds.asStateFlow()
+
+    /** Recebe cada conclusão que saiu da fila (enviada ou recusada); a meta do dia se liga aqui. */
+    @Volatile
+    var listener: CompletionListener = CompletionListener.None
+
+    override fun onSettled(
+        item: PendingCompletion,
+        outcome: OutboxSubmission<LessonCompletionDto>,
+    ) {
+        when (outcome) {
+            is OutboxSubmission.Sent -> listener.onCompletionSent(item, outcome.result)
+            is OutboxSubmission.Dropped -> listener.onCompletionDropped(item)
+            is OutboxSubmission.Kept -> Unit
+        }
+    }
 
     override suspend fun record(completion: PendingCompletion): CompletionDelivery {
         _completedLessonIds.update { it + completion.lessonId }

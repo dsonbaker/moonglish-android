@@ -12,6 +12,9 @@ import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.network.ApiResult
+import com.moonglish.app.data.progress.DailyGoalRecorder
+import com.moonglish.app.data.progress.DailyGoalRules
+import com.moonglish.app.data.progress.DayCompletion
 import com.moonglish.app.media.ClipPlayer
 import com.moonglish.app.media.ClipPlayerEvent
 import com.moonglish.app.media.ClipReadiness
@@ -28,6 +31,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 
@@ -118,6 +122,10 @@ private val EXPLANATION_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIO
  * envia com o `Idempotency-Key` desta execução. A chave nasce com o controlador, uma instância por
  * visita à página: a execução começa quando a página encaixa e refazer a lição é outra visita, com
  * outra chave. O envio roda no escopo da fila: deslizar para fora da S-11 não o cancela.
+ *
+ * Progresso diário (H2, H3): cada resposta mostra o XP na hora ([DailyGoalRules.xpFor], ou o `xp_earned`
+ * do servidor quando ele corrigiu a tempo) e a S-11 soma o XP da lição. A conclusão leva a data no fuso
+ * do celular ([zone], `local_date`) e passa por [dailyGoal], que devolve na hora a meta do dia para a S-11.
  */
 class LessonStageController(
     lessonId: String,
@@ -135,6 +143,8 @@ class LessonStageController(
     private val newAttemptKey: () -> String = { UUID.randomUUID().toString() },
     private val recordCompletion: CompletionRecorder = CompletionRecorder.None,
     newCompletionKey: () -> String = { UUID.randomUUID().toString() },
+    private val zone: () -> ZoneId = ZoneId::systemDefault,
+    private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
 ) {
     /** `Idempotency-Key` da conclusão desta execução da lição, do início até a S-11. */
     private val completionKey: String = newCompletionKey()
@@ -559,7 +569,10 @@ class LessonStageController(
                         scope.launch(start = CoroutineStart.UNDISPATCHED) { recordAttempt.record(attempt) }
                         null
                     }
-                showOutcome(exercise, attempt, outcomeOf(server, local))
+                val outcome = outcomeOf(server, local)
+                // O XP aparece na hora: o do servidor quando ele corrigiu a tempo; sem ele, a regra do aparelho.
+                val xp = server?.xpEarned ?: DailyGoalRules.xpFor(attempt.attemptNumber, outcome.correct)
+                showOutcome(exercise, attempt, outcome, xp)
             }
     }
 
@@ -585,6 +598,7 @@ class LessonStageController(
                             progress.copy(
                                 phase = ExercisePhase.REPEAT_INTRO,
                                 outcome = null,
+                                outcomeXp = null,
                                 selectedOptionId = null,
                                 openCount = progress.openCount + 1,
                             ),
@@ -622,6 +636,7 @@ class LessonStageController(
         exercise: Exercise,
         attempt: PendingAttempt,
         outcome: AnswerOutcome,
+        xp: Int,
     ) {
         val first = attempt.attemptNumber == 1
         _state.update { current ->
@@ -631,6 +646,8 @@ class LessonStageController(
                     progress.copy(
                         phase = ExercisePhase.FEEDBACK,
                         outcome = outcome,
+                        outcomeXp = xp,
+                        xpEarned = progress.xpEarned + xp,
                         firstAttempts = if (first) progress.firstAttempts + (exercise.id to outcome.correct) else progress.firstAttempts,
                         pendingRetries =
                             if (first && !outcome.correct) progress.pendingRetries + progress.index else progress.pendingRetries,
@@ -758,6 +775,7 @@ class LessonStageController(
                         phase = ExercisePhase.ANSWERING,
                         selectedOptionId = null,
                         outcome = null,
+                        outcomeXp = null,
                         highestStage = current.stage,
                         pendingRetries = pendingRetries,
                         openCount = progress.openCount + 1,
@@ -798,11 +816,16 @@ class LessonStageController(
         cancelCountdown()
         if (current.playing) pause()
         val result = LessonResult(correctCount = progress.firstAttempts.values.count { it }, total = progress.total)
+        // O dia da conclusão é a data no fuso do celular agora: conta nesse dia mesmo que chegue depois.
+        val completedAt = now()
+        val localDate = DailyGoalRules.localDate(completedAt, zone())
+        val goal = dailyGoal.recordCompletion(DayCompletion(completionKey, current.lessonId, localDate))
         _state.update {
             it.copy(
                 inExercise = false,
                 exerciseCollapsed = false,
-                exercise = progress.copy(phase = ExercisePhase.FINISHED, outcome = null, result = result),
+                exercise = progress.copy(phase = ExercisePhase.FINISHED, outcome = null, outcomeXp = null, result = result),
+                dailyGoal = goal,
             )
         }
         events.capture(
@@ -820,7 +843,8 @@ class LessonStageController(
                 correctCount = result.correctCount,
                 total = result.total,
                 // Milissegundos, como `answered_at`: o reenvio manda o mesmo texto.
-                completedAt = now().truncatedTo(ChronoUnit.MILLIS).toString(),
+                completedAt = completedAt.truncatedTo(ChronoUnit.MILLIS).toString(),
+                localDate = localDate.toString(),
             )
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             val delivery = recordCompletion.record(completion)
