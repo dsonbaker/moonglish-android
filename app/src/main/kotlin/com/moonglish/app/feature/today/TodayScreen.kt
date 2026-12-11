@@ -75,6 +75,7 @@ import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.GoalStopPage
+import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -132,6 +133,11 @@ private const val GOAL_STOP_KEY = "today_goal_stop"
  * Com [goalStop] ainda não liberada, o feed termina na página "Meta do dia cumprida", logo depois da lição
  * que cumpriu a meta (Q2); "Mais uma lição" ([onMoreLesson]) libera o resto e segue para a próxima lição.
  * Liberada, a página continua no mesmo lugar, entre a lição que cumpriu a meta e as seguintes.
+ *
+ * Sequência (ticket 03): [streak] entra na faixa do topo, que vira o botão da S-16 ([onOpenStreak]). O
+ * aviso da abertura ([notice]) aparece abaixo da faixa na página que estava na tela quando ele chegou;
+ * [onNoticeShown] avisa que ele apareceu, e fechar, "Ver sequência" ou trocar de página chamam
+ * [onNoticeDismiss].
  */
 @Composable
 fun TodayScreen(
@@ -150,6 +156,11 @@ fun TodayScreen(
     dailyGoal: DailyGoalProgress? = null,
     goalStop: GoalStopPage? = null,
     onMoreLesson: () -> Unit = {},
+    streak: Int? = null,
+    onOpenStreak: (() -> Unit)? = null,
+    notice: StreakNotice? = null,
+    onNoticeShown: (StreakNotice) -> Unit = {},
+    onNoticeDismiss: () -> Unit = {},
 ) {
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
@@ -159,6 +170,21 @@ fun TodayScreen(
     if (state !is TodayUiState.Feed) {
         LaunchedEffect(focusRequests) { if (focusRequests > 0) stateTitleFocus.requestFocusAfterFrame() }
     }
+    val stripStreak = remember(streak, onOpenStreak) { streak?.let { StripStreak(it, onOpenStreak) } }
+    val latestOpen by rememberUpdatedState(onOpenStreak)
+    val latestDismiss by rememberUpdatedState(onNoticeDismiss)
+    val noticeSlot =
+        notice?.let {
+            NoticeSlot(
+                notice = it,
+                onShown = onNoticeShown,
+                onSeeStreak = {
+                    latestDismiss()
+                    latestOpen?.invoke()
+                },
+                onClose = { latestDismiss() },
+            )
+        }
     MoonglishTheme(darkTheme = true) {
         Box(
             modifier =
@@ -182,10 +208,16 @@ fun TodayScreen(
                         dailyGoal = dailyGoal,
                         goalStop = goalStop,
                         onMoreLesson = onMoreLesson,
+                        streak = stripStreak,
+                        notice = noticeSlot,
+                        onNoticeDismiss = onNoticeDismiss,
                     )
                 // Nos estados de Hoje, a faixa da meta com os números da última vez, e o estado abaixo dela
                 // (no feed, cada página tem a sua).
-                else -> GoalStripColumn(dailyGoal) { TodayStateContent(state, onRetry, stateTitleFocus) }
+                else ->
+                    GoalStripColumn(dailyGoal, streak = stripStreak, notice = noticeSlot) {
+                        TodayStateContent(state, onRetry, stateTitleFocus)
+                    }
             }
         }
     }
@@ -255,6 +287,9 @@ private fun TodayFeed(
     dailyGoal: DailyGoalProgress?,
     goalStop: GoalStopPage?,
     onMoreLesson: () -> Unit,
+    streak: StripStreak?,
+    notice: NoticeSlot?,
+    onNoticeDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     // Até "Mais uma lição", o feed termina na página "Meta do dia cumprida", logo depois da lição que
@@ -302,6 +337,20 @@ private fun TodayFeed(
     // e para quando a próxima encaixa (P29a, estados.md 4.3).
     val fingerDown = remember { mutableStateOf(false) }
     val settledPage = rememberFeedSettledPage(pagerState, fingerDown)
+    // O aviso da abertura fica na página que estava na tela quando ele chegou; deslizar para outra o fecha.
+    var noticePage by remember { mutableStateOf<Int?>(null) }
+    val noticeKey = notice?.notice?.key
+    LaunchedEffect(noticeKey) { noticePage = if (noticeKey != null) settledPage.intValue else null }
+    val latestNoticeDismiss by rememberUpdatedState(onNoticeDismiss)
+    LaunchedEffect(settledPage) {
+        snapshotFlow { settledPage.intValue }.collect { page ->
+            val shownOn = noticePage
+            if (shownOn != null && page != shownOn) {
+                noticePage = null
+                latestNoticeDismiss()
+            }
+        }
+    }
     val lessonIds = feed.lessons.map { it.id }
     val latestActions by rememberUpdatedState(lessonActions)
     // Arrastar o feed pausa a contagem do círculo Seguir; se a mesma lição volta ao lugar, ela retoma
@@ -393,6 +442,8 @@ private fun TodayFeed(
                 val stopLesson = pages.feedIndex(page)
                 GoalStopPageContent(
                     progress = dailyGoal,
+                    streak = streak,
+                    notice = notice.takeIf { page == noticePage },
                     onMoreLesson = {
                         val next = nextLessonPage(feed, stopLesson, lessonState.details[feed.lessons[stopLesson].id]) ?: (stopLesson + 1)
                         moreLesson(pages.pageOf(next))
@@ -433,12 +484,16 @@ private fun TodayFeed(
                     explanationSurface = explanationSurface.takeIf { active },
                     report = if (active) lessonState.report else ContentReportState(),
                     dailyGoal = dailyGoal,
+                    streak = streak,
+                    notice = notice.takeIf { page == noticePage },
                 )
             } else {
                 FeedEndItem(
                     onRedoLastLesson = { goTo(pages.pageOf(feed.lessons.lastIndex), LessonArrival.BUTTON) },
                     titleFocus = endTitleFocus,
                     dailyGoal = dailyGoal,
+                    streak = streak,
+                    notice = notice.takeIf { page == noticePage },
                 )
             }
         }
@@ -598,9 +653,11 @@ private fun FeedEndItem(
     onRedoLastLesson: () -> Unit,
     titleFocus: FocusRequester,
     dailyGoal: DailyGoalProgress?,
+    streak: StripStreak?,
+    notice: NoticeSlot?,
     modifier: Modifier = Modifier,
 ) {
-    GoalStripColumn(dailyGoal, modifier) {
+    GoalStripColumn(dailyGoal, modifier, streak = streak, notice = notice) {
         FeedEndContent(onRedoLastLesson, titleFocus, Modifier.windowInsetsPadding(WindowInsets.statusBars))
     }
 }

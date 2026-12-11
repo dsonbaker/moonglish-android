@@ -25,9 +25,16 @@
     <string name="common_retry">Tentar de novo</string>
 
     <!-- S-05 Hoje, topo e página "Meta do dia cumprida" (docs/design/progresso-diario/estados.md, seção 5;
-         textos em progresso-diario/textos.md). Até o ticket 03 o topo mostra só a meta, sem a sequência:
-         today_goal_progress_a11y e today_goal_progress_met_a11y são today_progress_a11y e
-         today_progress_a11y_met sem a frase da sequência. A quantidade do plural é a meta (%2$d). -->
+         textos em progresso-diario/textos.md). today_progress_a11y e today_progress_a11y_met têm plural em
+         "dias" e em "lições": no Android viram duas frases, a da sequência (today_progress_a11y_streak,
+         quantidade = dias) e a da meta (today_goal_progress_a11y e today_goal_progress_met_a11y, quantidade =
+         a meta, %2$d), juntas por today_progress_a11y_join. Sem a sequência, só a frase da meta. -->
+    <plurals name="today_progress_a11y_streak">
+        <item quantity="one">Sequência de %1$d dia.</item>
+        <item quantity="other">Sequência de %1$d dias.</item>
+    </plurals>
+    <string name="today_progress_a11y_join" translatable="false">%1$s %2$s</string>
+    <string name="today_progress_hint">Abre a sequência</string>
     <string name="today_progress_goal">%1$d de %2$d</string>
     <plurals name="today_goal_progress_a11y">
         <item quantity="one">Meta de hoje: %1$d de %2$d lição.</item>
@@ -41,6 +48,43 @@
     <string name="today_goal_body">Hoje já conta na sua sequência. Você pode parar aqui ou fazer mais uma lição.</string>
     <string name="today_goal_more">Mais uma lição</string>
     <string name="today_goal_end_a11y">Fim da meta de hoje. Para seguir, toque em Mais uma lição.</string>
+    <plurals name="today_goal_streak">
+        <item quantity="one">Sequência: %1$d dia</item>
+        <item quantity="other">Sequência: %1$d dias</item>
+    </plurals>
+    <string name="today_goal_see_streak">Ver sequência</string>
+
+    <!-- Avisos na abertura seguinte, sobre Hoje (progresso-diario/estados.md, seção 6). O apoio do
+         congelamento é a frase do que aconteceu (notice_freeze_body ou _many) e a do que resta
+         (notice_freeze_left ou notice_freeze_none), juntas por notice_body_join. -->
+    <string name="notice_freeze_title">Um congelamento protegeu sua sequência</string>
+    <!-- %1$d = dias protegidos, 2 ou mais -->
+    <string name="notice_freeze_title_many">%1$d congelamentos protegeram sua sequência</string>
+    <!-- A quantidade é a sequência atual (%1$d) -->
+    <plurals name="notice_freeze_body">
+        <item quantity="one">Um dia ficou sem meta, e sua sequência de %1$d dia continua.</item>
+        <item quantity="other">Um dia ficou sem meta, e sua sequência de %1$d dias continua.</item>
+    </plurals>
+    <!-- %1$d = dias protegidos (2 ou mais); a quantidade é a sequência atual (%2$d) -->
+    <plurals name="notice_freeze_body_many">
+        <item quantity="one">%1$d dias ficaram sem meta, e sua sequência de %2$d dia continua.</item>
+        <item quantity="other">%1$d dias ficaram sem meta, e sua sequência de %2$d dias continua.</item>
+    </plurals>
+    <!-- %1$d = congelamentos disponíveis agora (1 ou 2) -->
+    <plurals name="notice_freeze_left">
+        <item quantity="one">Você ainda tem %1$d congelamento guardado.</item>
+        <item quantity="other">Você ainda tem %1$d congelamentos guardados.</item>
+    </plurals>
+    <string name="notice_freeze_none">Você ganha outro na próxima segunda-feira.</string>
+    <string name="notice_reset_title">Sua sequência recomeçou</string>
+    <!-- A quantidade é a maior sequência (%1$d) -->
+    <plurals name="notice_reset_body">
+        <item quantity="one">Sua maior sequência, de %1$d dia, continua guardada. A próxima começa no dia em que você cumprir a meta.</item>
+        <item quantity="other">Sua maior sequência, de %1$d dias, continua guardada. A próxima começa no dia em que você cumprir a meta.</item>
+    </plurals>
+    <string name="notice_body_join" translatable="false">%1$s %2$s</string>
+    <string name="notice_see_streak">Ver sequência</string>
+    <string name="notice_close_a11y">Fechar aviso</string>
 
     <!-- S-09 Lição, página parada do feed (estados.md, seções 4.2, 4.4 e 10) -->
     <string name="lesson_done_badge">Concluída</string>
@@ -204,6 +248,76 @@
     </plurals>
     <string name="done_goal_met_lesson">Lição concluída · Acertos: %1$d de %2$d · +%3$d XP</string>
     <string name="done_more">Mais uma lição</string>
+    <string name="done_streak_label">Sequência</string>
+    <plurals name="done_streak_value">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <plurals name="done_goal_met_streak_a11y">
+        <item quantity="one">Sequência: %1$d dia</item>
+        <item quantity="other">Sequência: %1$d dias</item>
+    </plurals>
+
+    <!-- S-16 Sequência, sheet sobre Hoje (progresso-diario/estados.md, seção 8) -->
+    <string name="streak_title">Sequência</string>
+    <plurals name="streak_days">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <plurals name="streak_best">
+        <item quantity="one">Maior sequência: %1$d dia</item>
+        <item quantity="other">Maior sequência: %1$d dias</item>
+    </plurals>
+    <!-- A quantidade é a meta (%2$d) -->
+    <plurals name="streak_today_goal">
+        <item quantity="one">Meta de hoje: %1$d de %2$d lição</item>
+        <item quantity="other">Meta de hoje: %1$d de %2$d lições</item>
+    </plurals>
+    <string name="streak_today_goal_met">Meta de hoje cumprida</string>
+    <string name="streak_week_title">Esta semana</string>
+    <!-- Os dias de "Esta semana", de segunda a domingo: abreviados na linha e inteiros no leitor de tela
+         e na lista da fonte grande -->
+    <string-array name="streak_weekday_short">
+        <item>seg</item>
+        <item>ter</item>
+        <item>qua</item>
+        <item>qui</item>
+        <item>sex</item>
+        <item>sáb</item>
+        <item>dom</item>
+    </string-array>
+    <string-array name="streak_weekday_full">
+        <item>segunda-feira</item>
+        <item>terça-feira</item>
+        <item>quarta-feira</item>
+        <item>quinta-feira</item>
+        <item>sexta-feira</item>
+        <item>sábado</item>
+        <item>domingo</item>
+    </string-array>
+    <!-- %1$s = nome do dia -->
+    <string name="streak_day_met_a11y">%1$s, meta cumprida</string>
+    <string name="streak_day_frozen_a11y">%1$s, protegido por congelamento</string>
+    <string name="streak_day_today_a11y">%1$s, hoje, meta ainda não cumprida</string>
+    <string name="streak_day_none_a11y">%1$s, sem meta</string>
+    <string name="streak_day_future_a11y" translatable="false">%1$s</string>
+    <string name="streak_freezes_title">Congelamentos</string>
+    <string name="streak_freezes_count">%1$d de 2</string>
+    <string name="streak_freezes_next">Você ganha 1 toda segunda-feira.</string>
+    <string name="streak_freezes_full">Você está com o máximo de 2.</string>
+    <!-- Leitura do bloco: "Congelamentos: 1 de 2. Você ganha 1 toda segunda-feira." -->
+    <string name="streak_freezes_a11y" translatable="false">%1$s: %2$s. %3$s</string>
+    <string name="streak_how_title">Como funciona</string>
+    <string name="streak_how_1">A sequência conta os dias seguidos em que você cumpre a meta diária.</string>
+    <string name="streak_how_2">Num dia sem a meta, um congelamento é usado sozinho e a sequência continua.</string>
+    <string name="streak_how_3">Você ganha 1 congelamento toda segunda-feira e pode guardar até 2. Congelamento não se compra: todo mundo ganha do mesmo jeito.</string>
+    <string name="streak_how_4">Sem congelamento, a sequência recomeça do zero, e a sua maior sequência fica guardada.</string>
+    <string name="streak_how_5">O dia segue o horário do seu celular.</string>
+    <string name="streak_empty_started">Sua sequência começou hoje. Cumprir a meta amanhã leva a sequência a 2 dias.</string>
+    <string name="streak_empty_zero">Cumpra a meta de hoje para começar sua sequência.</string>
+    <string name="progress_stale_error">Não deu para atualizar. Estes são os números da última vez.</string>
+    <string name="progress_stale_offline">Sem internet. Estes são os números do aparelho. Eles se ajustam quando a conexão voltar.</string>
+    <string name="streak_close">Fechar</string>
 
     <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
     <string name="friends_soon_title">Amigos chega em breve</string>

@@ -42,10 +42,10 @@ import com.moonglish.app.feature.lesson.ExerciseProgress
  * Expressões do Lumi (`mascot`, CONTEXT.md) usadas na lição: a animação aprovada no hub (05f, Lottie
  * em `res/raw`, cópia byte a byte de `animations/lottie/`) e o quadro parado, convertido do SVG-mestre
  * de `assets/illustrations/characters/lumi/` pelo `svg2platform.py`. O último quadro de cada animação é
- * igual ao quadro parado.
+ * igual ao quadro parado. Expressão sem [animation] só aparece parada.
  */
 enum class MascotExpression(
-    @param:RawRes val animation: Int,
+    @param:RawRes val animation: Int?,
     @param:DrawableRes val still: Int,
     /** Nome do estado no glossário, para as tags de teste. */
     val state: String,
@@ -64,6 +64,12 @@ enum class MascotExpression(
      * nunca culpa (D-16, D-25).
      */
     THINKING(R.raw.lumi_pensando, R.drawable.ill_lumi_pensando, "thinking"),
+
+    /**
+     * Aviso de congelamento usado (Progresso diário, seção 6): o Lumi dormindo, só o quadro parado (sem
+     * animação aprovada). Descansa, nunca culpa (D-16).
+     */
+    SLEEPING(null, R.drawable.ill_lumi_dormindo, "sleeping"),
 }
 
 /** Vibração leve da reação: uma para o acerto e outra, diferente, para o erro (D-25, estados.md seção 6). */
@@ -189,7 +195,7 @@ internal fun MascotHapticEffect(
 internal fun PreloadMascotAnimations() {
     val context = LocalContext.current
     LaunchedEffect(context) {
-        MascotExpression.entries.forEach { LottieCompositionFactory.fromRawRes(context, it.animation) }
+        MascotExpression.entries.mapNotNull { it.animation }.forEach { LottieCompositionFactory.fromRawRes(context, it) }
     }
 }
 
@@ -214,12 +220,12 @@ fun Mascot(
     modifier: Modifier = Modifier,
     size: Dp = MoonglishSize.touchMin,
     reducedMotion: Boolean = rememberReducedMotion(),
-    spec: LottieCompositionSpec = LottieCompositionSpec.RawRes(expression.animation),
+    spec: LottieCompositionSpec? = expression.animation?.let { LottieCompositionSpec.RawRes(it) },
 ) {
     val decorative = modifier.size(size)
     // Decide na primeira composição: o mesmo resultado na tela não toca de novo.
     val animate = remember(expression) { play && !reducedMotion }
-    if (!animate) {
+    if (!animate || spec == null) {
         MascotStill(expression, fadeIn = play && reducedMotion && expression == MascotExpression.CELEBRATING, modifier = decorative)
         return
     }

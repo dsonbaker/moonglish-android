@@ -18,6 +18,7 @@ import com.moonglish.app.data.network.LessonCompletionRequestDto
 import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.network.StreakDto
 import com.moonglish.app.data.sync.OutboxStore
 import com.moonglish.app.data.sync.OutboxSubmission
 import com.moonglish.app.feature.lesson.ExerciseFlowHarness
@@ -184,7 +185,15 @@ class DailyGoalSyncTest {
                     """"streak":{"current":0,"longest":0,"streak_freezes_available":1},"pending_notices":[],""" +
                     """"xp":{"week":0,"week_start":"2026-12-07","total":0},"lessons_completed":0,"reductions_understood":0}""",
             )
-        assertEquals(ProgressDto(dailyGoal = 1, timezone = "America/Sao_Paulo", today = DayProgressDto("2026-12-10", 0, false)), progress)
+        assertEquals(
+            ProgressDto(
+                dailyGoal = 1,
+                timezone = "America/Sao_Paulo",
+                today = DayProgressDto("2026-12-10", 0, false),
+                streak = StreakDto(current = 0, longest = 0, streakFreezesAvailable = 1),
+            ),
+            progress,
+        )
         assertFalse("o fuso não aparece em log", progress.toString().contains("Sao_Paulo"))
 
         val completion =
@@ -287,7 +296,10 @@ class DailyGoalSyncTest {
                 server.enqueue(json(200, PROGRESS_JSON))
                 server.enqueue(json(200, PROGRESS_JSON))
 
-                assertEquals(ApiResult.Success(progressDto(goal = 1)), remote.progress())
+                assertEquals(
+                    ApiResult.Success(progressDto(goal = 1).copy(streak = StreakDto(current = 0, longest = 0, streakFreezesAvailable = 1))),
+                    remote.progress(),
+                )
                 val patched =
                     remote.updateSettings(
                         ProgressSettingsRequestDto(dailyGoal = null, timezone = "America/Manaus", changedAt = null),

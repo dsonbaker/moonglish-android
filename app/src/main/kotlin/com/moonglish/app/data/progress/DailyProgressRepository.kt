@@ -71,12 +71,36 @@ interface DailyProgressSource {
     /** "Mais uma lição": o feed segue depois da página "Meta do dia cumprida". */
     fun releaseGoalStop()
 
+    /** A sequência de hoje (S-05, S-11, S-16), com os números do aparelho até o servidor responder. */
+    val streak: StateFlow<StreakSummary>
+
+    /** O aviso desta abertura (congelamento usado ou sequência recomeçada), até ser fechado. */
+    val notice: StateFlow<StreakNotice?>
+
+    /** Como foi a última conversa com o servidor: a S-16 avisa quando os números são da última vez. */
+    val syncState: StateFlow<ProgressSyncState>
+
+    /** Busca o progresso de novo (S-16 aberta e "Tentar de novo"). */
+    fun refreshFromServer()
+
+    /** O app voltou para a frente: é uma abertura nova, com o progresso buscado de novo e o aviso dela. */
+    fun reopen()
+
+    /** O aviso apareceu: ele não volta, e o evento dele sai agora (L6). */
+    fun onNoticeShown(notice: StreakNotice)
+
+    /** "Fechar aviso", "Ver sequência" ou a página trocada: o aviso sai da tela. */
+    fun dismissNotice()
+
     companion object {
         /** Sem meta: prévias e testes de tela que não tratam dela. */
         val None: DailyProgressSource =
             object : DailyProgressSource {
                 override val today: StateFlow<DailyGoalProgress> = MutableStateFlow(DailyGoalProgress.NEW_LEARNER)
                 override val goalStop: StateFlow<GoalStopPage?> = MutableStateFlow(null)
+                override val streak: StateFlow<StreakSummary> = MutableStateFlow(StreakSummary.NEW_LEARNER)
+                override val notice: StateFlow<StreakNotice?> = MutableStateFlow(null)
+                override val syncState: StateFlow<ProgressSyncState> = MutableStateFlow(ProgressSyncState.FRESH)
 
                 override fun start() = Unit
 
@@ -85,8 +109,31 @@ interface DailyProgressSource {
                 override fun setDailyGoal(goal: Int) = Unit
 
                 override fun releaseGoalStop() = Unit
+
+                override fun refreshFromServer() = Unit
+
+                override fun reopen() = Unit
+
+                override fun onNoticeShown(notice: StreakNotice) = Unit
+
+                override fun dismissNotice() = Unit
             }
     }
+}
+
+/** A última conversa com o servidor, para a S-16 (estados.md seção 8). */
+enum class ProgressSyncState {
+    /** Pedido a caminho (ou ainda não feito): os números da última vez, sem aviso. */
+    LOADING,
+
+    /** Os números são os do servidor. */
+    FRESH,
+
+    /** O servidor não respondeu: "Não deu para atualizar", com "Tentar de novo". */
+    FAILED,
+
+    /** Sem rede: "Sem internet", com os números do aparelho. */
+    OFFLINE,
 }
 
 /**
@@ -107,6 +154,13 @@ interface DailyProgressSource {
  *   duas gravações, a conclusão guardada aqui nunca seria confirmada. Na abertura ([load]), as não
  *   confirmadas que ficaram de outra abertura e não estão em [queuedCompletionKeys] (a fila de envio)
  *   saem: não somam no dia nem seguram o ajuste ao servidor.
+ *
+ * - Sequência (ticket 03, [StreakRules]): a última do servidor (do progresso ou da conclusão) mais os dias
+ *   fechados no aparelho depois dela. `streak_extended` sai junto com o `daily_goal_met` de hoje.
+ * - Aviso da abertura ([StreakNotices]): cada abertura ([start], [reopen]) espera a resposta do progresso
+ *   por até [NOTICE_WAIT_MILLIS]; sem ela (sem rede, falha ou demora), vale o cálculo do aparelho. O aviso
+ *   escolhido fica em [notice] até ser fechado; quando ele aparece ([onNoticeShown]), os ids e os dias dele
+ *   ficam guardados e o evento sai (L6), uma vez.
  *
  * Tudo roda em [scope], o escopo do processo; o que muda é gravado em [store] na hora.
  */
@@ -150,6 +204,21 @@ class DailyProgressRepository(
     private val _goalStop = MutableStateFlow<GoalStopPage?>(null)
     override val goalStop: StateFlow<GoalStopPage?> = _goalStop.asStateFlow()
 
+    private val _streak = MutableStateFlow(StreakSummary.NEW_LEARNER)
+    override val streak: StateFlow<StreakSummary> = _streak.asStateFlow()
+
+    private val _notice = MutableStateFlow<StreakNotice?>(null)
+    override val notice: StateFlow<StreakNotice?> = _notice.asStateFlow()
+
+    private val _syncState = MutableStateFlow(ProgressSyncState.LOADING)
+    override val syncState: StateFlow<ProgressSyncState> = _syncState.asStateFlow()
+
+    /** O aviso desta abertura já foi escolhido (ou nenhum). */
+    private var noticeDecided = false
+
+    /** O aviso escolhido e o que ele leva junto, até aparecer. */
+    private var pendingNotice: NoticeChoice? = null
+
     /** O que está guardado agora (para testes e para o envio). */
     val current: DailyProgressSnapshot get() = snapshot.value
 
@@ -158,24 +227,69 @@ class DailyProgressRepository(
         scope.launch {
             load()
             if (watchMidnight) launch { refreshAtMidnight() }
-            online.collect { if (it) sync() }
+            launch { waitForNotice() }
+            online.collect { if (it) sync() else markOffline() }
         }
     }
 
     override fun refresh() = publish()
 
+    override fun reopen() {
+        synchronized(lock) { if (_notice.value == null) noticeDecided = false }
+        publish()
+        if (!loaded) return
+        scope.launch { waitForNotice() }
+        refreshFromServer()
+    }
+
+    override fun refreshFromServer() {
+        if (isOnline()) scope.launch { sync() } else markOffline()
+    }
+
+    override fun onNoticeShown(notice: StreakNotice) {
+        synchronized(lock) {
+            val choice = pendingNotice?.takeIf { it.notice == notice } ?: return
+            pendingNotice = null
+            val current = snapshot.value
+            // Antes da gravação, como o daily_goal_met: assim o evento segue o consentimento de agora.
+            val (event, properties) = StreakNotices.event(notice)
+            events.capture(event, properties)
+            set(
+                current.copy(
+                    shownNotices = current.shownNotices + choice.ids,
+                    shownNoticeDates = current.shownNoticeDates + choice.dates,
+                ),
+            )
+        }
+        persist()
+    }
+
+    override fun dismissNotice() {
+        synchronized(lock) {
+            _notice.value = null
+            pendingNotice = null
+        }
+    }
+
     override fun recordCompletion(completion: DayCompletion): DailyGoalOutcome {
         val outcome =
             synchronized(lock) {
-                val (next, outcome) = DailyGoalRules.recordCompletion(snapshot.value, completion)
+                val date = todayDate()
+                val before = snapshot.value
+                val (next, dayOutcome) = DailyGoalRules.recordCompletion(before, completion)
+                val result =
+                    dayOutcome.copy(
+                        streak = StreakRules.compute(next, date).summary.current,
+                        streakBefore = StreakRules.compute(before, date).summary.current,
+                    )
                 var updated = next
-                if (outcome.metNow) {
-                    if (completion.localDate == todayDate()) stop = completion.localDate to GoalStopPage(completion.lessonId)
+                if (result.metNow) {
+                    if (completion.localDate == date) stop = completion.localDate to GoalStopPage(completion.lessonId)
                     updated =
-                        goalMetEvent(updated, completion.localDate, outcome.goal, outcome.completedToday, ProgressEvents.SOURCE_LESSON)
+                        goalMetEvent(updated, completion.localDate, result.goal, result.completedToday, ProgressEvents.SOURCE_LESSON)
                 }
                 set(updated)
-                outcome
+                result
             }
         persist()
         return outcome
@@ -227,6 +341,11 @@ class DailyProgressRepository(
                         },
                 )
             if (day != null) next = DailyGoalRules.applyServerDay(next, ServerDay(day.date, day.lessonsCompleted, day.goalMet))
+            // A sequência da conclusão é a de agora no servidor: vale como base quando o dia dela é hoje.
+            val streak = result.streak
+            if (streak != null && day != null && day.date == todayDate().toString()) {
+                next = next.copy(streak = StreakRules.stored(streak, day))
+            }
             set(DailyGoalRules.prune(next, todayDate()))
         }
         persist()
@@ -247,28 +366,77 @@ class DailyProgressRepository(
      */
     suspend fun sync() {
         syncLock.withLock {
-            var fromServer = false
-            while (true) {
-                val pending = snapshot.value.pendingGoal ?: break
-                when (sendGoal(pending)) {
-                    GoalDelivery.SAVED -> fromServer = true
-                    // Recusada de vez: a meta do servidor não mudou, e o progresso dele vem nesta mesma volta.
-                    GoalDelivery.REFUSED -> Unit
-                    GoalDelivery.FAILED -> return
+            _syncState.value = ProgressSyncState.LOADING
+            val fresh = syncRound()
+            _syncState.value =
+                when {
+                    fresh -> ProgressSyncState.FRESH
+                    isOnline() -> ProgressSyncState.FAILED
+                    else -> ProgressSyncState.OFFLINE
                 }
+        }
+        decideNotice()
+    }
+
+    /** Uma volta de [sync]; `true` quando os números do servidor chegaram. */
+    private suspend fun syncRound(): Boolean {
+        var fromServer = false
+        while (true) {
+            val pending = snapshot.value.pendingGoal ?: break
+            when (sendGoal(pending)) {
+                GoalDelivery.SAVED -> fromServer = true
+                // Recusada de vez: a meta do servidor não mudou, e o progresso dele vem nesta mesma volta.
+                GoalDelivery.REFUSED -> Unit
+                GoalDelivery.FAILED -> return false
             }
-            if (!fromServer) {
-                val before = confirmations.get()
-                when (val result = remote.progress()) {
-                    is ApiResult.Success -> applyProgress(result.value, includeToday = before == confirmations.get())
-                    is ApiResult.Failure -> return
-                }
-            }
-            val device = DailyGoalRules.ianaZoneOrNull(zone()) ?: return
-            if (snapshot.value.serverTimezone == device) return
+        }
+        if (!fromServer) {
             val before = confirmations.get()
-            val result = remote.updateSettings(ProgressSettingsRequestDto(dailyGoal = null, timezone = device, changedAt = null))
-            if (result is ApiResult.Success) applyProgress(result.value, includeToday = before == confirmations.get())
+            when (val result = remote.progress()) {
+                is ApiResult.Success -> applyProgress(result.value, includeToday = before == confirmations.get())
+                is ApiResult.Failure -> return false
+            }
+        }
+        val device = DailyGoalRules.ianaZoneOrNull(zone()) ?: return true
+        if (snapshot.value.serverTimezone == device) return true
+        val before = confirmations.get()
+        val result = remote.updateSettings(ProgressSettingsRequestDto(dailyGoal = null, timezone = device, changedAt = null))
+        if (result is ApiResult.Success) applyProgress(result.value, includeToday = before == confirmations.get())
+        return true
+    }
+
+    /** Sem rede: a S-16 mostra os números do aparelho, e o aviso da abertura sai do cálculo do aparelho. */
+    private fun markOffline() {
+        _syncState.value = ProgressSyncState.OFFLINE
+        decideNotice()
+    }
+
+    /** O aviso espera o progresso por até [NOTICE_WAIT_MILLIS]; depois, vale o cálculo do aparelho. */
+    private suspend fun waitForNotice() {
+        delay(NOTICE_WAIT_MILLIS)
+        decideNotice()
+    }
+
+    /**
+     * Escolhe o aviso desta abertura, uma vez: com a resposta do servidor nesta abertura, só os avisos
+     * dele; sem ela, também os dos dias que o aparelho fechou ([StreakNotices]).
+     */
+    private fun decideNotice() {
+        synchronized(lock) {
+            if (noticeDecided || !loaded) return
+            noticeDecided = true
+            val date = todayDate()
+            val current = snapshot.value
+            val computation = StreakRules.compute(current, date)
+            val candidates =
+                StreakNotices.candidates(
+                    server = current.serverNotices,
+                    local = StreakNotices.localCandidates(computation.closedDays),
+                    withLocal = _syncState.value != ProgressSyncState.FRESH,
+                )
+            val choice = StreakNotices.choose(candidates, current.shownNotices.keys, current.shownNoticeDates, date, computation.summary)
+            pendingNotice = choice
+            _notice.value = choice?.notice
         }
     }
 
@@ -330,7 +498,12 @@ class DailyProgressRepository(
             if (includeToday) {
                 val today = progress.today
                 next = DailyGoalRules.applyServerDay(next, ServerDay(today.date, today.lessonsCompleted, today.goalMet))
+                // Sequência e semana de uma resposta pedida antes de uma conclusão confirmada seriam velhas.
+                progress.streak?.let { next = next.copy(streak = StreakRules.stored(it, today)) }
+                if (progress.streakWeek.isNotEmpty()) next = next.copy(streakWeek = StreakRules.storedWeek(progress.streakWeek))
             }
+            // Os avisos pendentes trocam inteiros: o que o servidor tirou (L2) não aparece mais.
+            next = next.copy(serverNotices = StreakRules.storedNotices(progress.pendingNotices))
             if (DailyGoalRules.dayProgress(next, date).dayMet) next = next.copy(metDates = next.metDates + date.toString())
             set(DailyGoalRules.prune(next, date))
         }
@@ -397,6 +570,10 @@ class DailyProgressRepository(
                     current.completions,
             metDates = stored.metDates + current.metDates,
             goalMetEventDate = listOfNotNull(stored.goalMetEventDate, current.goalMetEventDate).maxOrNull(),
+            streak = current.streak ?: stored.streak,
+            streakWeek = current.streakWeek.ifEmpty { stored.streakWeek },
+            shownNotices = stored.shownNotices + current.shownNotices,
+            shownNoticeDates = stored.shownNoticeDates + current.shownNoticeDates,
         )
 
     private suspend fun refreshAtMidnight() {
@@ -434,6 +611,12 @@ class DailyProgressRepository(
                 ProgressEvents.PROP_SOURCE to source,
             ),
         )
+        // A meta de hoje leva a sequência a ontem + 1 (R4.4): ela subiu.
+        val today = todayDate()
+        if (date == today) {
+            val streak = StreakRules.compute(snapshot.copy(metDates = snapshot.metDates + day), today).summary.current
+            events.capture(ProgressEvents.STREAK_EXTENDED, mapOf(ProgressEvents.PROP_STREAK to streak))
+        }
         return snapshot.copy(goalMetEventDate = day)
     }
 
@@ -445,8 +628,10 @@ class DailyProgressRepository(
 
     private fun publish() {
         val date = todayDate()
-        _today.value = DailyGoalRules.dayProgress(snapshot.value, date)
+        val current = snapshot.value
+        _today.value = DailyGoalRules.dayProgress(current, date)
         _goalStop.value = stop?.takeIf { it.first == date }?.second
+        _streak.value = StreakRules.compute(current, date).summary
     }
 
     private fun persist() {
@@ -464,3 +649,6 @@ class DailyProgressRepository(
         const val MIN_MIDNIGHT_WAIT_MILLIS = 1_000L
     }
 }
+
+/** Quanto o aviso da abertura espera a resposta do progresso antes de usar o cálculo do aparelho (seção 6). */
+const val NOTICE_WAIT_MILLIS = 2_000L

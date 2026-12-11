@@ -252,8 +252,8 @@ data class LessonCompletionRequestDto(
 
 /**
  * `LessonCompletion`: a conclusão registrada (201) ou a mesma de antes, num reenvio com a mesma chave (200).
- * [dailyGoal] e [day] (Progresso diário H3) são a meta e o dia da conclusão depois dela; opcionais para um
- * servidor antigo. A `streak` também vem, mas o app só a usa a partir do ticket 03.
+ * [dailyGoal], [day] e [streak] (Progresso diário H3 e H4) são a meta, o dia da conclusão e a sequência
+ * depois dela; opcionais para um servidor antigo.
  */
 @Serializable
 data class LessonCompletionDto(
@@ -264,6 +264,7 @@ data class LessonCompletionDto(
     @SerialName("completed_at") val completedAt: String,
     @SerialName("daily_goal") val dailyGoal: Int? = null,
     val day: DayProgressDto? = null,
+    val streak: StreakDto? = null,
 )
 
 /** `DayProgress`: um dia local do aluno, para a meta diária (o "2" de "2 de 3"). */
@@ -275,18 +276,59 @@ data class DayProgressDto(
 )
 
 /**
- * `Progress` (`getProgress` e a resposta de `updateProgressSettings`), só com o que o app usa neste
- * ticket: a meta diária, o fuso que o servidor tem do aluno e o dia de hoje. Sequência, avisos, XP da
- * semana e totais (tickets 03 e 06) são ignorados (`ignoreUnknownKeys`). [timezone] é dado pessoal
- * (indica a região): nunca vai para log nem para evento.
+ * `Streak`: a sequência (dias seguidos com a meta cumprida, contando hoje só depois da meta de hoje), a
+ * maior sequência e os congelamentos disponíveis (0 a 2).
+ */
+@Serializable
+data class StreakDto(
+    val current: Int,
+    val longest: Int,
+    @SerialName("streak_freezes_available") val streakFreezesAvailable: Int,
+)
+
+/**
+ * `ProgressNotice`, achatado: o `type` decide quais campos valem (`streak_freeze_used` com
+ * [protectedDates]; `streak_reset` com [missedDate] e [longest]). Tudo é opcional aqui para um `type`
+ * novo, com outros campos, não derrubar a resposta: o app ignora o que não conhece (contrato).
+ * As datas são dias de prática do aluno: nunca vão para log nem para evento.
+ */
+@Serializable
+data class ProgressNoticeDto(
+    val id: String? = null,
+    val type: String? = null,
+    @SerialName("protected_dates") val protectedDates: List<String> = emptyList(),
+    @SerialName("missed_date") val missedDate: String? = null,
+    val longest: Int? = null,
+) {
+    override fun toString(): String = "ProgressNoticeDto(id=$id, type=$type, dias=<ocultos>, longest=$longest)"
+}
+
+/** `StreakWeekDay`: um dia de "Esta semana" da S-16; [state] fica como texto para um valor novo não quebrar. */
+@Serializable
+data class StreakWeekDayDto(
+    val date: String,
+    val state: String,
+)
+
+/**
+ * `Progress` (`getProgress` e a resposta de `updateProgressSettings`), só com o que o app usa: a meta
+ * diária, o fuso que o servidor tem do aluno, o dia de hoje, a sequência, os avisos pendentes e a semana
+ * da S-16 (`streak_week`, fora de `streak`). XP da semana e totais (ticket 06) são ignorados
+ * (`ignoreUnknownKeys`). Sequência, avisos e semana são opcionais aqui para um servidor antigo.
+ * [timezone] é dado pessoal (indica a região): nunca vai para log nem para evento.
  */
 @Serializable
 data class ProgressDto(
     @SerialName("daily_goal") val dailyGoal: Int,
     val timezone: String,
     val today: DayProgressDto,
+    val streak: StreakDto? = null,
+    @SerialName("pending_notices") val pendingNotices: List<ProgressNoticeDto> = emptyList(),
+    @SerialName("streak_week") val streakWeek: List<StreakWeekDayDto> = emptyList(),
 ) {
-    override fun toString(): String = "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, today=$today)"
+    override fun toString(): String =
+        "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, today=$today, streak=$streak, " +
+            "pendingNotices=${pendingNotices.size}, streakWeek=${streakWeek.size})"
 }
 
 /**

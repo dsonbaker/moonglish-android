@@ -179,10 +179,14 @@ object DailyGoalRules {
         today: LocalDate,
     ): DailyProgressSnapshot {
         val oldest = today.minusDays(DAYS_KEPT).toString()
+        val noticeOldest = today.minusDays(StreakRules.NOTICE_DAYS).toString()
         return snapshot.copy(
             serverDays = snapshot.serverDays.filter { it.date >= oldest },
             completions = snapshot.completions.filter { !it.confirmed || it.date >= oldest },
             metDates = snapshot.metDates.filter { it >= oldest }.toSet(),
+            serverNotices = snapshot.serverNotices.filter { it.lastDate >= noticeOldest },
+            shownNotices = snapshot.shownNotices.filterValues { it >= oldest },
+            shownNoticeDates = snapshot.shownNoticeDates.filter { it >= oldest }.toSet(),
         )
     }
 }
@@ -224,12 +228,16 @@ data class DayCompletion(
     val localDate: LocalDate,
 )
 
-/** O que a S-11 mostra da meta, calculado na hora da conclusão e fixo enquanto ela está na tela. */
+/** O que a S-11 mostra da meta e da sequência, calculado na hora da conclusão e fixo enquanto ela está na tela. */
 data class DailyGoalOutcome(
     val completedToday: Int,
     val goal: Int,
     /** Esta conclusão cumpriu a meta do dia: a S-11 vira "Meta do dia cumprida". */
     val metNow: Boolean,
+    /** A sequência depois da conclusão (a de ontem, se a meta de hoje ainda não foi cumprida); nula sem sequência. */
+    val streak: Int? = null,
+    /** A sequência antes da conclusão: na lição que cumpre a meta, o número sobe deste para [streak]. */
+    val streakBefore: Int? = null,
 )
 
 /** O que o aparelho guarda da meta diária, entre aberturas do app (DataStore). Datas em ISO 8601. */
@@ -248,10 +256,21 @@ data class DailyProgressSnapshot(
     val pendingGoal: PendingGoalChange? = null,
     /** O último dia em que `daily_goal_met` saiu: um por dia. */
     val goalMetEventDate: String? = null,
+    /** A última sequência do servidor, com o dia a que ela se refere ([StreakRules]). */
+    val streak: StoredStreak? = null,
+    /** "Esta semana" da última resposta do servidor (`streak_week`). */
+    val streakWeek: List<StoredWeekDay> = emptyList(),
+    /** Os avisos pendentes da última resposta do servidor (`pending_notices`), ainda não vencidos. */
+    val serverNotices: List<StoredNotice> = emptyList(),
+    /** Os avisos que já apareceram: id e a última data de cada um, para esquecer depois de vencido. */
+    val shownNotices: Map<String, String> = emptyMap(),
+    /** Os dias de que um aviso já falou: o aviso do servidor sobre um dia já avisado sem rede não volta. */
+    val shownNoticeDates: Set<String> = emptySet(),
 ) {
     override fun toString(): String =
         "DailyProgressSnapshot(dailyGoal=$dailyGoal, serverTimezone=<oculto>, serverDays=$serverDays, " +
-            "completions=${completions.size}, metDates=$metDates, pendingGoal=$pendingGoal)"
+            "completions=${completions.size}, metDates=$metDates, pendingGoal=$pendingGoal, streak=$streak, " +
+            "serverNotices=${serverNotices.size}, shownNotices=${shownNotices.size})"
 }
 
 @Serializable

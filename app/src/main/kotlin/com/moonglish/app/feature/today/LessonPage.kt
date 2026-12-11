@@ -293,7 +293,9 @@ object LessonTestTags {
  * Snackbar no pé da página ("Reporte enviado. Obrigado por avisar.", 4 s, mensagem de status).
  *
  * [dailyGoal] é a faixa da meta do dia no topo (Progresso diário, [DailyGoalStrip]): assistindo e atrás do
- * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje.
+ * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
+ * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
+ * estiver aberto.
  */
 @Composable
 fun LessonPage(
@@ -321,6 +323,8 @@ fun LessonPage(
     explanationSurface: Player? = null,
     report: ContentReportState = ContentReportState(),
     dailyGoal: DailyGoalProgress? = null,
+    streak: StripStreak? = null,
+    notice: NoticeSlot? = null,
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -364,6 +368,8 @@ fun LessonPage(
             offline = offline && ready,
             canReport = isActive && clip != null,
             dailyGoal = dailyGoal,
+            streak = streak,
+            notice = notice,
         )
     // Fechar a S-12 devolve o foco a quem a abriu: "Mais opções" ou o link da S-10.
     val reportFocus = rememberReportFocusReturns(report.form?.source)
@@ -438,6 +444,7 @@ fun LessonPage(
                     xpEarned = session?.exercise?.xpEarned ?: 0,
                     goal = session?.dailyGoal,
                     goalStrip = dailyGoal,
+                    stripStreak = streak?.days,
                 )
             }
             else -> WatchLayout(content)
@@ -511,6 +518,10 @@ private class LessonPageContent(
     val canReport: Boolean,
     /** A meta do dia no topo (Progresso diário); nula fora de Hoje. */
     val dailyGoal: DailyGoalProgress?,
+    /** A sequência na faixa do topo, que abre a S-16. */
+    val streak: StripStreak?,
+    /** O aviso da abertura, abaixo da faixa. */
+    val notice: NoticeSlot?,
 )
 
 /**
@@ -550,14 +561,20 @@ private fun WatchLayout(content: LessonPageContent) {
                         ),
                 verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
             ) {
-                content.dailyGoal?.let { DailyGoalStrip(it) }
+                content.dailyGoal?.let { DailyGoalStrip(it, streak = content.streak) }
                 if (content.offline) OfflineBanner(media.mediaScrim, media.onMedia)
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (content.lesson.completed) DoneBadge()
-                    if (session != null) StageLabel(session.stage, session.countdown?.target)
+                // O aviso da abertura fica por cima do rótulo da etapa enquanto estiver aberto (seção 6).
+                val notice = content.notice
+                if (notice != null) {
+                    StreakNoticeCard(notice)
+                } else {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (content.lesson.completed) DoneBadge()
+                        if (session != null) StageLabel(session.stage, session.countdown?.target)
+                    }
                 }
             }
         }

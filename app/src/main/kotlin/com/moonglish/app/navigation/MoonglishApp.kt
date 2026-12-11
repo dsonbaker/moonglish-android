@@ -54,6 +54,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -82,6 +83,7 @@ import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
+import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
@@ -138,6 +140,19 @@ fun MoonglishApp(
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
     val dailyGoal by todayViewModel.dailyGoal.collectAsStateWithLifecycle()
     val goalStop by todayViewModel.goalStop.collectAsStateWithLifecycle()
+    val streak by todayViewModel.streak.collectAsStateWithLifecycle()
+    val streakNotice by todayViewModel.notice.collectAsStateWithLifecycle()
+    val progressSync by todayViewModel.syncState.collectAsStateWithLifecycle()
+    // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta e pelo aviso da abertura.
+    var streakSheetOpen by rememberSaveable { mutableStateOf(false) }
+    // Estável entre recomposições: a faixa do topo não recompõe só porque o lambda mudou.
+    val openStreak: () -> Unit =
+        remember(todayViewModel) {
+            {
+                streakSheetOpen = true
+                todayViewModel.onOpenStreak()
+            }
+        }
     val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
     val lessonState by lessonViewModel.state.collectAsStateWithLifecycle()
     // Lida só dentro da legenda e da barra de tempo (leitura adiada), não aqui.
@@ -197,6 +212,12 @@ fun MoonglishApp(
                     dailyGoal = dailyGoal,
                     goalStop = goalStop,
                     onMoreLesson = todayViewModel::onMoreLesson,
+                    streak = streak.current,
+                    onOpenStreak = openStreak,
+                    // A S-40 vem antes: o aviso aparece depois da resposta a ela (seção 6).
+                    notice = streakNotice.takeIf { consentState.playbackAllowed && !consentState.sheetVisible },
+                    onNoticeShown = todayViewModel::onNoticeShown,
+                    onNoticeDismiss = todayViewModel::onNoticeDismissed,
                 )
             }
             listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
@@ -277,6 +298,16 @@ fun MoonglishApp(
                 }
             }
         }
+    }
+
+    if (streakSheetOpen) {
+        StreakSheet(
+            summary = streak,
+            goal = dailyGoal,
+            status = progressSync,
+            onRetry = todayViewModel::onStreakRetry,
+            onDismiss = { streakSheetOpen = false },
+        )
     }
 
     // A S-40 segue o tema do sistema, mesmo com Hoje escuro por trás (seção 18.8).

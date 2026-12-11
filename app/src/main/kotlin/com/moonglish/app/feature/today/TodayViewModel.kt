@@ -15,6 +15,9 @@ import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.DailyProgressSource
 import com.moonglish.app.data.progress.GoalStopPage
+import com.moonglish.app.data.progress.ProgressSyncState
+import com.moonglish.app.data.progress.StreakNotice
+import com.moonglish.app.data.progress.StreakSummary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -73,6 +76,11 @@ sealed interface TodayUiState {
  * o servidor responder (também nos estados vazio, erro e offline, com os da última vez), e [goalStop] é a
  * página "Meta do dia cumprida" depois da lição que cumpriu a meta. Abrir Hoje liga a conversa da meta
  * com o servidor ([DailyProgressSource.start]).
+ *
+ * Sequência (ticket 03): [streak] para a faixa do topo, a S-11 e a S-16; [notice] é o aviso da abertura
+ * (congelamento usado ou sequência recomeçada), que aparece uma vez; [syncState] diz à S-16 se os números
+ * são da última vez. Abrir a S-16 ([onOpenStreak]) busca o progresso de novo; cada volta do app para a
+ * frente, depois da primeira, é uma abertura nova ([onForeground]).
  */
 class TodayViewModel(
     private val lessonsRepository: LessonsRepository,
@@ -88,6 +96,18 @@ class TodayViewModel(
 
     /** A página "Meta do dia cumprida" de hoje, quando a meta foi cumprida numa lição. */
     val goalStop: StateFlow<GoalStopPage?> = progress.goalStop
+
+    /** A sequência de hoje. */
+    val streak: StateFlow<StreakSummary> = progress.streak
+
+    /** O aviso desta abertura, até ser fechado. */
+    val notice: StateFlow<StreakNotice?> = progress.notice
+
+    /** A última conversa com o servidor, para o aviso de números antigos da S-16. */
+    val syncState: StateFlow<ProgressSyncState> = progress.syncState
+
+    /** Quantas vezes o app veio para a frente: a primeira é a abertura que [init] já começou. */
+    private var foregrounds = 0
 
     private var loadJob: Job? = null
 
@@ -128,9 +148,32 @@ class TodayViewModel(
         progress.setDailyGoal(goal)
     }
 
-    /** O app voltou para a frente: "hoje" pode ter mudado (meia-noite, fuso). */
+    /**
+     * O app veio para a frente: "hoje" pode ter mudado (meia-noite, fuso). Da segunda vez em diante, é uma
+     * abertura nova, com o progresso buscado de novo e o aviso dela.
+     */
     fun onForeground() {
-        progress.refresh()
+        if (foregrounds++ == 0) progress.refresh() else progress.reopen()
+    }
+
+    /** A S-16 abriu (faixa do topo, "Ver sequência"): os números da última vez e o progresso buscado de novo. */
+    fun onOpenStreak() {
+        progress.refreshFromServer()
+    }
+
+    /** "Tentar de novo" no aviso de erro da S-16. */
+    fun onStreakRetry() {
+        progress.refreshFromServer()
+    }
+
+    /** O aviso da abertura apareceu na tela: não volta mais, e o evento dele sai agora. */
+    fun onNoticeShown(notice: StreakNotice) {
+        progress.onNoticeShown(notice)
+    }
+
+    /** O aviso saiu da tela ("Fechar aviso", "Ver sequência" ou outra página). */
+    fun onNoticeDismissed() {
+        progress.dismissNotice()
     }
 
     private fun load() {
