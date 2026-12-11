@@ -1,5 +1,6 @@
 package com.moonglish.app.feature.today
 
+import android.content.res.Configuration
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.FocusReduction
@@ -58,6 +60,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.LessonResult
 
 /** Tags estáveis da S-11. */
@@ -454,3 +457,42 @@ private fun String.withEnglish(vararg parts: String): AnnotatedString =
     }
 
 private const val LOCALE_ENGLISH = "en-US"
+
+private val previewResult = LessonResult(correctCount = 2, total = 2)
+private val previewReduction = FocusReduction(id = "previa", form = "gonna", fullForm = "going to")
+
+/** S-11 da lição comum: "Lição concluída", o XP e "Meta de hoje 2 de 3". */
+@Preview(name = "S-11 comum", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "S-11 comum, fonte 200%", uiMode = Configuration.UI_MODE_NIGHT_YES, fontScale = 2f)
+@Composable
+private fun LessonCompletedPreview() {
+    MoonglishTheme(darkTheme = true) {
+        LessonCompletedCard(
+            result = previewResult,
+            delivery = CompletionDelivery.SENT,
+            reduction = previewReduction,
+            onNextLesson = {},
+            xpEarned = 20,
+            goal = DailyGoalOutcome(completedToday = 2, goal = 3, metNow = false),
+            reducedMotion = true,
+        )
+    }
+}
+
+/** S-11 da lição que cumpre a meta: "Meta do dia cumprida", "3 de 3 lições hoje" e "Mais uma lição". */
+@Preview(name = "S-11 meta cumprida", uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "S-11 meta cumprida, fonte 200%", uiMode = Configuration.UI_MODE_NIGHT_YES, fontScale = 2f)
+@Composable
+private fun LessonCompletedGoalMetPreview() {
+    MoonglishTheme(darkTheme = true) {
+        LessonCompletedCard(
+            result = previewResult,
+            delivery = CompletionDelivery.WAITING_FOR_NETWORK,
+            reduction = previewReduction,
+            onNextLesson = {},
+            xpEarned = 20,
+            goal = DailyGoalOutcome(completedToday = 3, goal = 3, metNow = true),
+            reducedMotion = true,
+        )
+    }
+}

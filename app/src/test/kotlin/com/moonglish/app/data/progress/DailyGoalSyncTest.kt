@@ -4,7 +4,9 @@ import com.moonglish.app.analytics.AnalyticsSdk
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.ProgressEvents
 import com.moonglish.app.data.completions.CompletionDelivery
+import com.moonglish.app.data.completions.CompletionListener
 import com.moonglish.app.data.completions.CompletionRecorder
+import com.moonglish.app.data.completions.LessonCompletionQueue
 import com.moonglish.app.data.completions.PendingCompletion
 import com.moonglish.app.data.learner.LearnerRepository
 import com.moonglish.app.data.network.ApiError
@@ -16,12 +18,17 @@ import com.moonglish.app.data.network.LessonCompletionRequestDto
 import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.sync.OutboxStore
+import com.moonglish.app.data.sync.OutboxSubmission
 import com.moonglish.app.feature.lesson.ExerciseFlowHarness
 import com.moonglish.app.testing.InMemoryLearnerSessionStore
 import com.moonglish.app.testing.RecordingAnalyticsEvents
 import com.moonglish.app.testing.TEST_NOW
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.jsonObject
@@ -96,7 +103,7 @@ class DailyGoalSyncTest {
     private class Setup(
         val repository: DailyProgressRepository,
         val remote: FakeRemote,
-        val store: MemoryStore,
+        val store: DailyProgressStore,
         val events: RecordingAnalyticsEvents,
         val online: MutableStateFlow<Boolean>,
     )
@@ -107,9 +114,12 @@ class DailyGoalSyncTest {
         stored: DailyProgressSnapshot = DailyProgressSnapshot(),
         remote: FakeRemote = FakeRemote().apply { progress = ApiResult.Success(progressDto()) },
         events: RecordingAnalyticsEvents = RecordingAnalyticsEvents(),
+        queued: Set<String> = stored.completions.map { it.idempotencyKey }.toSet(),
+        store: DailyProgressStore = MemoryStore(stored),
+        clock: Clock = Clock.fixed(now, ZoneOffset.UTC),
+        watchMidnight: Boolean = false,
     ): Setup {
         val connection = MutableStateFlow(online)
-        val store = MemoryStore(stored)
         val repository =
             DailyProgressRepository(
                 store = store,
@@ -117,15 +127,18 @@ class DailyGoalSyncTest {
                 events = events,
                 scope = backgroundScope,
                 isOnline = { connection.value },
+                queuedCompletionKeys = { queued },
                 online = connection,
-                clock = Clock.fixed(now, ZoneOffset.UTC),
+                clock = clock,
                 zone = { zone },
-                watchMidnight = false,
+                watchMidnight = watchMidnight,
             )
         repository.start()
         runCurrent()
         return Setup(repository, remote, store, events, connection)
     }
+
+    private val Setup.stored: DailyProgressSnapshot get() = (store as MemoryStore).stored
 
     private fun DailyProgressRepository.complete(
         lessonId: String,
@@ -357,7 +370,7 @@ class DailyGoalSyncTest {
 
             assertEquals(ProgressSettingsRequestDto(dailyGoal = 2, timezone = null, changedAt = null), app.remote.settingsCalls.single())
             assertNull(app.repository.current.pendingGoal)
-            assertEquals(2, app.store.stored.dailyGoal)
+            assertEquals(2, app.stored.dailyGoal)
         }
 
     @Test
@@ -373,7 +386,7 @@ class DailyGoalSyncTest {
             assertEquals(
                 "fica guardada para depois",
                 1,
-                app.store.stored.pendingGoal
+                app.stored.pendingGoal
                     ?.goal,
             )
 
@@ -406,13 +419,59 @@ class DailyGoalSyncTest {
             )
 
             app.remote.settingsAnswers += ApiResult.Failure(ApiError.Http(422, "invalid_daily_goal"))
+            app.remote.progress = ApiResult.Success(progressDto(goal = 1, lessons = 0))
+            val progressCalls = app.remote.progressCalls
             app.online.value = false
             runCurrent()
             app.online.value = true
             runCurrent()
             assertEquals(now.toString(), app.remote.settingsCalls[1].changedAt)
-            assertNull("422 não se repete", app.repository.current.pendingGoal)
-            assertEquals("a meta do aparelho fica", 2, app.repository.today.value.goal)
+            assertEquals("422 não se repete", 2, app.remote.settingsCalls.size)
+            assertNull(app.repository.current.pendingGoal)
+            // Recusada de vez, a meta do servidor não mudou: o progresso dele vem na mesma volta e vale.
+            assertEquals(progressCalls + 1, app.remote.progressCalls)
+            assertEquals(DailyGoalProgress(completed = 0, goal = 1, dayMet = false), app.repository.today.value)
+            assertEquals(1, app.stored.dailyGoal)
+        }
+
+    @Test
+    fun aGoalRefusedForGoodOnOpeningStillFetchesTheProgressInTheSameRound() =
+        runTest {
+            val stored =
+                DailyProgressSnapshot(dailyGoal = 2, pendingGoal = PendingGoalChange(goal = 2, changedAt = now.toString(), queued = true))
+            val remote =
+                FakeRemote().apply {
+                    settingsAnswers += ApiResult.Failure(ApiError.Http(422, "invalid_daily_goal"))
+                    progress = ApiResult.Success(progressDto(goal = 3, lessons = 2))
+                }
+            val app = setup(stored = stored, remote = remote)
+
+            assertEquals(1, remote.settingsCalls.size)
+            assertEquals("uma volta só: a meta recusada e o progresso", 1, remote.progressCalls)
+            assertNull(app.repository.current.pendingGoal)
+            assertEquals(DailyGoalProgress(completed = 2, goal = 3, dayMet = false), app.repository.today.value)
+        }
+
+    @Test
+    fun aGoalThatFailsForNowStopsTheRoundWithoutFetchingTheProgress() =
+        runTest {
+            val stored =
+                DailyProgressSnapshot(dailyGoal = 2, pendingGoal = PendingGoalChange(goal = 2, changedAt = now.toString(), queued = true))
+            val remote =
+                FakeRemote().apply {
+                    settingsAnswers += ApiResult.Failure(ApiError.Http(503, null))
+                    progress = ApiResult.Success(progressDto(goal = 3))
+                }
+            val app = setup(stored = stored, remote = remote)
+
+            assertEquals(0, remote.progressCalls)
+            assertEquals(
+                "fica na fila para a próxima volta da rede",
+                2,
+                app.repository.current.pendingGoal
+                    ?.goal,
+            )
+            assertEquals(2, app.repository.today.value.goal)
         }
 
     @Test
@@ -465,6 +524,203 @@ class DailyGoalSyncTest {
             assertEquals(1, app.repository.today.value.completed)
         }
 
+    // Conclusão órfã (entrou na meta e não chegou à fila de envio)
+
+    @Test
+    fun aCompletionThatNeverReachedTheQueueIsDroppedOnOpeningAndTheServerAdjustsTheDay() =
+        runTest {
+            // A abertura anterior gravou a conclusão na meta e morreu antes de gravá-la na fila.
+            val stored =
+                DailyProgressSnapshot(
+                    dailyGoal = 1,
+                    completions = listOf(DeviceCompletion("chave-a", "a", day.toString())),
+                    metDates = setOf(day.toString()),
+                )
+            val remote = FakeRemote().apply { progress = ApiResult.Success(progressDto(goal = 1, lessons = 0, met = false)) }
+            val app = setup(stored = stored, remote = remote, queued = emptySet())
+
+            assertEquals("não soma no dia, e o servidor ajusta o dia", DailyGoalProgress(0, 1, false), app.repository.today.value)
+            assertTrue(app.stored.completions.isEmpty())
+            assertFalse(day.toString() in app.stored.metDates)
+        }
+
+    @Test
+    fun onlyTheCompletionsMissingFromTheQueueAreDropped() =
+        runTest {
+            val stored =
+                DailyProgressSnapshot(
+                    completions =
+                        listOf(
+                            DeviceCompletion("chave-a", "a", day.toString()),
+                            DeviceCompletion("chave-b", "b", day.toString()),
+                            DeviceCompletion("chave-c", "c", day.toString(), confirmed = true),
+                        ),
+                    serverDays = listOf(ServerDay(day.toString(), lessonsCompleted = 1, goalMet = false)),
+                )
+            val app = setup(online = false, stored = stored, queued = setOf("chave-a"))
+
+            assertEquals(
+                listOf("chave-a", "chave-c"),
+                app.repository.current.completions
+                    .map { it.idempotencyKey },
+            )
+            assertEquals("1 do servidor e a da fila", 2, app.repository.today.value.completed)
+        }
+
+    @Test
+    fun withoutReadingTheQueueNoCompletionIsDropped() =
+        runTest {
+            val stored = DailyProgressSnapshot(completions = listOf(DeviceCompletion("chave-a", "a", day.toString())))
+            val connection = MutableStateFlow(false)
+            val repository =
+                DailyProgressRepository(
+                    store = MemoryStore(stored),
+                    remote = FakeRemote(),
+                    events = RecordingAnalyticsEvents(),
+                    scope = backgroundScope,
+                    isOnline = { connection.value },
+                    queuedCompletionKeys = { throw IllegalStateException("fila ilegível") },
+                    online = connection,
+                    clock = Clock.fixed(now, ZoneOffset.UTC),
+                    zone = { saoPaulo },
+                    watchMidnight = false,
+                )
+            repository.start()
+            runCurrent()
+            assertEquals(1, repository.today.value.completed)
+        }
+
+    // Abertura: o que muda antes da primeira leitura
+
+    @Test
+    fun changesMadeBeforeTheFirstReadAreJoinedWithTheStoredOnes() =
+        runTest {
+            val store = GatedStore()
+            val yesterday = day.minusDays(1).toString()
+            val app = setup(online = false, store = store, queued = setOf("chave-a"))
+
+            // O arquivo ainda não foi lido: a lição c termina, a meta muda e a fila confirma a b.
+            app.repository.complete("c")
+            app.repository.setDailyGoal(2)
+            app.repository.onCompletionSent(pending("b"), sent("b", lessons = 1, met = false))
+            runCurrent()
+
+            store.contents.complete(
+                DailyProgressSnapshot(
+                    dailyGoal = 3,
+                    serverDays = listOf(ServerDay(day.toString(), lessonsCompleted = 0, goalMet = false)),
+                    completions =
+                        listOf(
+                            // Na fila; confirmada antes da leitura (já saiu da fila); órfã.
+                            DeviceCompletion("chave-a", "a", day.toString()),
+                            DeviceCompletion("chave-b", "b", day.toString()),
+                            DeviceCompletion("chave-d", "d", day.toString()),
+                        ),
+                    metDates = setOf(yesterday),
+                    goalMetEventDate = yesterday,
+                ),
+            )
+            runCurrent()
+
+            val joined = app.repository.current
+            assertEquals(
+                listOf("chave-a" to false, "chave-b" to true, "chave-c" to false),
+                joined.completions.map { it.idempotencyKey to it.confirmed }.sortedBy { it.first },
+            )
+            assertEquals("a meta mudada nesta abertura vale", 2, joined.dailyGoal)
+            assertEquals(2, joined.pendingGoal?.goal)
+            assertEquals(
+                "o dia que o servidor mandou nesta abertura vale",
+                listOf(ServerDay(day.toString(), 1, false)),
+                joined.serverDays,
+            )
+            assertTrue(yesterday in joined.metDates)
+            assertEquals(yesterday, joined.goalMetEventDate)
+            // 1 do servidor (a b) mais a e c, que esperam a fila: a meta de 2 está cumprida.
+            assertEquals(DailyGoalProgress(completed = 3, goal = 2, dayMet = true), app.repository.today.value)
+            assertEquals("o que foi juntado é gravado", joined, store.written)
+        }
+
+    // Meia-noite
+
+    @Test
+    fun atMidnightTodayTurnsIntoTheNewDayWithTheAppOpen() =
+        runTest {
+            // 23:59:30 de 10/12 em São Paulo.
+            val clock = MovableClock(Instant.parse("2026-12-11T02:59:30Z"))
+            val stored = DailyProgressSnapshot(serverDays = listOf(ServerDay(day.toString(), lessonsCompleted = 2, goalMet = false)))
+            val app = setup(online = false, stored = stored, clock = clock, watchMidnight = true)
+            assertTrue(app.repository.complete("c").metNow)
+            assertEquals(DailyGoalProgress(completed = 3, goal = 3, dayMet = true), app.repository.today.value)
+            assertEquals(GoalStopPage("c"), app.repository.goalStop.value)
+
+            clock.instant = Instant.parse("2026-12-11T03:00:05Z")
+            advanceTimeBy(29_000)
+            assertEquals("antes da meia-noite do relógio, nada muda", 3, app.repository.today.value.completed)
+
+            advanceTimeBy(2_000)
+            assertEquals(DailyGoalProgress(completed = 0, goal = 3, dayMet = false), app.repository.today.value)
+            assertNull("a página da meta era de ontem", app.repository.goalStop.value)
+        }
+
+    // Fila de envio
+
+    @Test
+    fun theQueueWarnsTheGoalOnceEvenWhenTheSameCompletionIsSentTwice() =
+        runTest {
+            val app = setup(online = false)
+            app.repository.complete("a")
+
+            val gate = CompletableDeferred<Unit>()
+            var sends = 0
+            val queue =
+                LessonCompletionQueue(
+                    store = StickyOutboxStore(),
+                    sender = {
+                        sends++
+                        gate.await()
+                        ApiResult.Success(sent("a", lessons = 1, met = false))
+                    },
+                    scope = backgroundScope,
+                    isOnline = { true },
+                )
+            val warned = mutableListOf<String>()
+            queue.listener =
+                object : CompletionListener {
+                    override fun onCompletionSent(
+                        completion: PendingCompletion,
+                        result: LessonCompletionDto,
+                    ) {
+                        warned += completion.idempotencyKey
+                        app.repository.onCompletionSent(completion, result)
+                    }
+
+                    override fun onCompletionDropped(completion: PendingCompletion) = app.repository.onCompletionDropped(completion)
+                }
+
+            // A lição grava e envia; a rede volta e a fila envia o que tem, com o primeiro envio a caminho.
+            val submitted = backgroundScope.async { queue.submit(pending("a")) }
+            runCurrent()
+            val flushed = backgroundScope.async { queue.flush() }
+            runCurrent()
+            gate.complete(Unit)
+            runCurrent()
+            assertTrue(submitted.await() is OutboxSubmission.Sent)
+            flushed.await()
+            // A remoção do arquivo falhou: a próxima volta da rede lê a mesma conclusão de novo.
+            assertTrue(queue.flush())
+            runCurrent()
+
+            assertEquals("uma chamada ao servidor", 1, sends)
+            assertEquals("um aviso só", listOf("chave-a"), warned)
+            assertEquals(DailyGoalProgress(completed = 1, goal = 3, dayMet = false), app.repository.today.value)
+            assertTrue(
+                app.repository.current.completions
+                    .single()
+                    .confirmed,
+            )
+        }
+
     // daily_goal_met
 
     @Test
@@ -489,7 +745,7 @@ class DailyGoalSyncTest {
                 goalMet.single().second,
             )
             assertEquals("a página da meta segue a lição que cumpriu", GoalStopPage("b"), app.repository.goalStop.value)
-            assertEquals(day.toString(), app.store.stored.goalMetEventDate)
+            assertEquals(day.toString(), app.stored.goalMetEventDate)
         }
 
     @Test
@@ -540,6 +796,7 @@ class DailyGoalSyncTest {
                     events = analytics,
                     scope = backgroundScope,
                     isOnline = { connection.value },
+                    queuedCompletionKeys = { emptySet() },
                     online = connection,
                     clock = Clock.fixed(now, ZoneOffset.UTC),
                     zone = { saoPaulo },
@@ -562,6 +819,42 @@ class DailyGoalSyncTest {
                 properties.keys,
             )
         }
+
+    /** O arquivo da meta que só responde à leitura quando o teste manda. */
+    private class GatedStore : DailyProgressStore {
+        val contents = CompletableDeferred<DailyProgressSnapshot>()
+        var written: DailyProgressSnapshot? = null
+
+        override suspend fun read(): DailyProgressSnapshot = contents.await()
+
+        override suspend fun write(snapshot: DailyProgressSnapshot) {
+            written = snapshot
+        }
+    }
+
+    /** Relógio que o teste adianta. */
+    private class MovableClock(
+        var instant: Instant,
+    ) : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+
+        override fun withZone(zone: ZoneId?): Clock = this
+
+        override fun instant(): Instant = instant
+    }
+
+    /** Fila de envio em memória cuja remoção falha: o registro enviado continua lá, como no disco cheio. */
+    private class StickyOutboxStore : OutboxStore<PendingCompletion> {
+        private val items = mutableListOf<PendingCompletion>()
+
+        override suspend fun pending(): List<PendingCompletion> = items.toList()
+
+        override suspend fun add(item: PendingCompletion) {
+            if (items.none { it.idempotencyKey == item.idempotencyKey }) items += item
+        }
+
+        override suspend fun remove(idempotencyKey: String) = Unit
+    }
 
     private class RecordingSdk : AnalyticsSdk {
         val captured = mutableListOf<Pair<String, Map<String, Any>>>()

@@ -131,6 +131,7 @@ private const val GOAL_STOP_KEY = "today_goal_stop"
  * Progresso diário: [dailyGoal] é a faixa da meta no topo das páginas e dos estados (nula some com ela).
  * Com [goalStop] ainda não liberada, o feed termina na página "Meta do dia cumprida", logo depois da lição
  * que cumpriu a meta (Q2); "Mais uma lição" ([onMoreLesson]) libera o resto e segue para a próxima lição.
+ * Liberada, a página continua no mesmo lugar, entre a lição que cumpriu a meta e as seguintes.
  */
 @Composable
 fun TodayScreen(
@@ -166,47 +167,6 @@ fun TodayScreen(
                     .background(MoonglishTheme.extendedColors.mediaBackground),
         ) {
             when (state) {
-                TodayUiState.Loading ->
-                    TodaySkeleton(
-                        belowGoalStrip = dailyGoal != null,
-                        modifier = Modifier.focusRequester(stateTitleFocus).focusable(),
-                    )
-                TodayUiState.Empty ->
-                    TodayMessage(
-                        iconRes = R.drawable.ic_state_empty,
-                        titleRes = R.string.today_empty_title,
-                        bodyRes = R.string.today_empty_body,
-                        actionRes = R.string.today_empty_action,
-                        isAlert = false,
-                        onAction = onRetry,
-                        titleFocus = stateTitleFocus,
-                        belowGoalStrip = dailyGoal != null,
-                        modifier = Modifier.testTag(TodayTestTags.EMPTY),
-                    )
-                TodayUiState.Error ->
-                    TodayMessage(
-                        iconRes = R.drawable.ic_state_error,
-                        titleRes = R.string.today_error_title,
-                        bodyRes = R.string.today_error_body,
-                        actionRes = R.string.common_retry,
-                        isAlert = true,
-                        onAction = onRetry,
-                        titleFocus = stateTitleFocus,
-                        belowGoalStrip = dailyGoal != null,
-                        modifier = Modifier.testTag(TodayTestTags.ERROR),
-                    )
-                TodayUiState.Offline ->
-                    TodayMessage(
-                        iconRes = R.drawable.ic_state_offline,
-                        titleRes = R.string.common_offline_title,
-                        bodyRes = R.string.today_offline_body,
-                        actionRes = R.string.common_retry,
-                        isAlert = true,
-                        onAction = onRetry,
-                        titleFocus = stateTitleFocus,
-                        belowGoalStrip = dailyGoal != null,
-                        modifier = Modifier.testTag(TodayTestTags.OFFLINE),
-                    )
                 is TodayUiState.Feed ->
                     TodayFeed(
                         feed = state,
@@ -223,10 +183,60 @@ fun TodayScreen(
                         goalStop = goalStop,
                         onMoreLesson = onMoreLesson,
                     )
+                // Nos estados de Hoje, a faixa da meta com os números da última vez, e o estado abaixo dela
+                // (no feed, cada página tem a sua).
+                else -> GoalStripColumn(dailyGoal) { TodayStateContent(state, onRetry, stateTitleFocus) }
             }
-            // Nos estados de Hoje, a faixa da meta com os números da última vez (no feed, cada página tem a sua).
-            if (state !is TodayUiState.Feed) TopGoalStrip(dailyGoal, Modifier.align(Alignment.TopStart))
         }
+    }
+}
+
+/** Carregando, vazio, erro e offline: o que fica abaixo da faixa da meta. */
+@Composable
+private fun TodayStateContent(
+    state: TodayUiState,
+    onRetry: () -> Unit,
+    stateTitleFocus: FocusRequester,
+) {
+    when (state) {
+        TodayUiState.Loading ->
+            TodaySkeleton(
+                modifier = Modifier.focusRequester(stateTitleFocus).focusable(),
+            )
+        TodayUiState.Empty ->
+            TodayMessage(
+                iconRes = R.drawable.ic_state_empty,
+                titleRes = R.string.today_empty_title,
+                bodyRes = R.string.today_empty_body,
+                actionRes = R.string.today_empty_action,
+                isAlert = false,
+                onAction = onRetry,
+                titleFocus = stateTitleFocus,
+                modifier = Modifier.testTag(TodayTestTags.EMPTY),
+            )
+        TodayUiState.Error ->
+            TodayMessage(
+                iconRes = R.drawable.ic_state_error,
+                titleRes = R.string.today_error_title,
+                bodyRes = R.string.today_error_body,
+                actionRes = R.string.common_retry,
+                isAlert = true,
+                onAction = onRetry,
+                titleFocus = stateTitleFocus,
+                modifier = Modifier.testTag(TodayTestTags.ERROR),
+            )
+        TodayUiState.Offline ->
+            TodayMessage(
+                iconRes = R.drawable.ic_state_offline,
+                titleRes = R.string.common_offline_title,
+                bodyRes = R.string.today_offline_body,
+                actionRes = R.string.common_retry,
+                isAlert = true,
+                onAction = onRetry,
+                titleFocus = stateTitleFocus,
+                modifier = Modifier.testTag(TodayTestTags.OFFLINE),
+            )
+        is TodayUiState.Feed -> Unit
     }
 }
 
@@ -248,10 +258,10 @@ private fun TodayFeed(
     modifier: Modifier = Modifier,
 ) {
     // Até "Mais uma lição", o feed termina na página "Meta do dia cumprida", logo depois da lição que
-    // cumpriu a meta (Q2): as páginas das lições mantêm o índice da lição, e a da meta fica no lugar da
-    // seguinte. Liberada, ela sai e o feed volta a ser lições e o item de fim.
-    val pages = FeedPages.of(feed, goalStop)
-    val pagerState = rememberPagerState(initialPage = pages.clamp(feed.initialPage)) { pages.count }
+    // cumpriu a meta (Q2). Liberada, ela fica no mesmo lugar e as lições seguintes e o item de fim
+    // voltam depois dela: as páginas de antes não mudam, e o pager não sai do lugar.
+    val pages = remember(feed, goalStop) { FeedPages.of(feed, goalStop) }
+    val pagerState = rememberPagerState(initialPage = pages.clamp(pages.pageOf(feed.initialPage))) { pages.count }
     val scope = rememberCoroutineScope()
     // O mesmo limite de troca de página no pager e no gesto que começa no painel do exercício (P29b).
     val flingBehavior = PagerDefaults.flingBehavior(state = pagerState)
@@ -262,28 +272,27 @@ private fun TodayFeed(
         if (page != pagerState.currentPage) pendingArrival = arrival
         scope.launch { pagerState.animateScrollToPage(page) }
     }
-    // "Mais uma lição": a página da meta sai e o feed segue para [page], que só existe depois que as
-    // páginas voltam (a rolagem espera a próxima composição).
+    // "Mais uma lição": o feed é liberado e segue para [page], que só existe depois que as páginas
+    // seguintes voltam (a rolagem espera a próxima composição). Limpar o pedido não corta a rolagem.
     var pendingPage by remember { mutableStateOf<Int?>(null) }
     val moreLesson: (Int) -> Unit = { page ->
         pendingArrival = LessonArrival.BUTTON
         pendingPage = page
         onMoreLesson()
     }
-    LaunchedEffect(pendingPage, pages.count) {
-        val page = pendingPage ?: return@LaunchedEffect
-        if (page < pages.count) {
+    val latestPages by rememberUpdatedState(pages)
+    LaunchedEffect(pagerState) {
+        snapshotFlow { pendingPage?.takeIf { it < latestPages.count } }.filterNotNull().collect { page ->
             pendingPage = null
             pagerState.animateScrollToPage(page)
         }
     }
 
     val latestReselect by rememberUpdatedState(reselectRequests)
-    val latestPages by rememberUpdatedState(pages)
     LaunchedEffect(pagerState, feed.initialPage) {
         // Só toques novos na aba: voltar para Hoje recompõe sem disparar a rolagem.
         snapshotFlow { latestReselect }.drop(1).collect {
-            val target = latestPages.clamp(feed.initialPage)
+            val target = latestPages.clamp(latestPages.pageOf(feed.initialPage))
             if (target != pagerState.currentPage) pendingArrival = LessonArrival.BUTTON
             pagerState.animateScrollToPage(target)
         }
@@ -302,8 +311,11 @@ private fun TodayFeed(
     }
     LaunchedEffect(pagerState, lessonIds) {
         var previous = -1
-        // A página da meta conta como outra página: liberada, a mesma posição passa a ser a próxima lição.
-        snapshotFlow { settledPage.intValue to latestPages.isGoalStop(settledPage.intValue) }.collect { (page, goalStopPage) ->
+        // A página da meta conta como outra página; as outras avisam o índice da lição (ou o do fim).
+        snapshotFlow {
+            val page = settledPage.intValue
+            Triple(page, latestPages.isGoalStop(page), latestPages.feedIndex(page))
+        }.collect { (page, goalStopPage, index) ->
             val arrival =
                 pendingArrival ?: when {
                     previous < 0 -> LessonArrival.OPEN
@@ -313,9 +325,9 @@ private fun TodayFeed(
             pendingArrival = null
             previous = page
             if (goalStopPage) {
-                latestActions.onStopPageSettled(page - 1, lessonIds)
+                latestActions.onStopPageSettled(index, lessonIds)
             } else {
-                latestActions.onPageSettled(page, lessonIds, arrival)
+                latestActions.onPageSettled(index, lessonIds, arrival)
             }
         }
     }
@@ -329,7 +341,7 @@ private fun TodayFeed(
             val page = settledPage.intValue
             when {
                 latestPages.isGoalStop(page) -> goalTitleFocus.requestFocusAfterFrame()
-                page < feed.lessons.size -> infoFocus.requestFocusAfterFrame()
+                latestPages.lessonAt(page) != null -> infoFocus.requestFocusAfterFrame()
                 else -> endTitleFocus.requestFocusAfterFrame()
             }
         }
@@ -343,16 +355,20 @@ private fun TodayFeed(
 
     val feedLabel = stringResource(R.string.today_feed_a11y)
     val settled = settledPage.intValue
+    val settledLesson = pages.lessonAt(settled)
 
     // Imagens borradas da página encaixada e das 3 de cada lado (P31c), decodificadas fora da
     // thread principal.
     val posters = rememberLessonPosters()
-    LaunchedEffect(posters, settled, feed.lessons) { posters.keepAround(settled, feed.lessons) }
+    val settledIndex = pages.feedIndex(settled)
+    LaunchedEffect(posters, settledIndex, feed.lessons) { posters.keepAround(settledIndex, feed.lessons) }
     val posterImages by posters.images.collectAsStateWithLifecycle()
     val announcement =
         when {
-            pages.isGoalStop(settled) -> stringResource(R.string.today_goal_end_a11y)
-            settled < feed.lessons.size -> stringResource(R.string.today_page_a11y, settled + 1, feed.lessons.size)
+            // Liberada, a página da meta não é mais o fim: o anúncio é o título dela.
+            pages.isGoalStop(settled) ->
+                stringResource(if (pages.stopReleased) R.string.today_goal_title else R.string.today_goal_end_a11y)
+            settledLesson != null -> stringResource(R.string.today_page_a11y, settledLesson + 1, feed.lessons.size)
             else -> stringResource(R.string.today_end_title)
         }
 
@@ -371,19 +387,20 @@ private fun TodayFeed(
                     .semantics { contentDescription = feedLabel }
                     .testTag(TodayTestTags.FEED),
         ) { page ->
-            val lesson = feed.lessons.getOrNull(page)?.takeIf { page < pages.lessonCount }
+            val index = pages.lessonAt(page)
+            val lesson = index?.let { feed.lessons[it] }
             if (pages.isGoalStop(page)) {
-                val stopLesson = page - 1
+                val stopLesson = pages.feedIndex(page)
                 GoalStopPageContent(
                     progress = dailyGoal,
                     onMoreLesson = {
-                        val next = nextLessonPage(feed, stopLesson, lessonState.details[feed.lessons[stopLesson].id]) ?: page
-                        moreLesson(next)
+                        val next = nextLessonPage(feed, stopLesson, lessonState.details[feed.lessons[stopLesson].id]) ?: (stopLesson + 1)
+                        moreLesson(pages.pageOf(next))
                     },
                     titleFocus = goalTitleFocus,
                     modifier = Modifier.graphicsLayer(),
                 )
-            } else if (lesson != null) {
+            } else if (index != null && lesson != null) {
                 val active = lesson.id == lessonState.activeLessonId && page == settled
                 LessonPage(
                     lesson = lesson,
@@ -391,13 +408,13 @@ private fun TodayFeed(
                     onPrevious = if (page > 0) ({ goTo(page - 1, LessonArrival.ACCESSIBILITY_ACTION) }) else null,
                     // Camada própria: ao deslizar, a página só muda de posição, sem redesenhar o
                     // conteúdo a cada quadro.
-                    modifier = Modifier.graphicsLayer().testTag(TodayTestTags.lessonPage(page)),
+                    modifier = Modifier.graphicsLayer().testTag(TodayTestTags.lessonPage(index)),
                     detail = lessonState.details[lesson.id],
                     isActive = active,
                     session = lessonState.active?.takeIf { active && it.lessonId == lesson.id },
-                    player = pagePlayers[page],
+                    player = pagePlayers[index],
                     poster = posterImages[lesson.id],
-                    firstFrameShown = page in firstFramePages,
+                    firstFrameShown = index in firstFramePages,
                     actions = lessonActions,
                     infoFocusRequester = infoFocus.takeIf { page == settled },
                     onErrorNext = { goTo(page + 1, LessonArrival.BUTTON) },
@@ -405,9 +422,10 @@ private fun TodayFeed(
                     exerciseGesture = exerciseGesture,
                     offline = lessonState.offline,
                     onNextLesson =
-                        nextLessonPage(feed, page, lessonState.details[lesson.id])?.let { next ->
+                        nextLessonPage(feed, index, lessonState.details[lesson.id])?.let { next ->
+                            val nextPage = pages.pageOf(next)
                             // Na lição que cumpriu a meta, "Mais uma lição" libera o resto do feed.
-                            if (pages.stopsAfter(page)) ({ moreLesson(next) }) else ({ goTo(next, LessonArrival.BUTTON) })
+                            if (pages.stopsAfter(index)) ({ moreLesson(nextPage) }) else ({ goTo(nextPage, LessonArrival.BUTTON) })
                         },
                     sounds = reactionSounds,
                     explanationMedia = if (active) lessonState.explanationMedia else ExplanationMediaState(),
@@ -418,7 +436,7 @@ private fun TodayFeed(
                 )
             } else {
                 FeedEndItem(
-                    onRedoLastLesson = { goTo(feed.lessons.lastIndex, LessonArrival.BUTTON) },
+                    onRedoLastLesson = { goTo(pages.pageOf(feed.lessons.lastIndex), LessonArrival.BUTTON) },
                     titleFocus = endTitleFocus,
                     dailyGoal = dailyGoal,
                 )
@@ -440,31 +458,58 @@ private fun TodayFeed(
 }
 
 /**
- * As páginas do feed de Hoje: as lições, na ordem, e o item de fim; com a meta do dia cumprida numa lição
- * e ainda não liberada ([GoalStopPage]), as lições até ela e a página "Meta do dia cumprida" no lugar do
- * resto (Q2). A página de cada lição é o índice dela na lista, nos dois casos.
+ * As páginas do feed de Hoje: as lições, na ordem, e o item de fim. Com a meta do dia cumprida numa lição
+ * ([GoalStopPage]), a página "Meta do dia cumprida" logo depois dela: até "Mais uma lição", é a última
+ * página (Q2); liberada, fica no mesmo lugar, com as lições seguintes e o item de fim depois dela
+ * (estados.md do Progresso diário, seção 5). As páginas até a da meta nunca mudam de índice nem de chave.
+ *
+ * O índice da lição (na lista de Hoje, o que a lição e o player usam) é o da página até a lição que
+ * cumpriu a meta, e um a menos depois da página da meta ([lessonAt], [pageOf]).
  */
 internal class FeedPages private constructor(
-    /** Lições no feed agora. */
-    val lessonCount: Int,
-    /** O índice da lição que cumpriu a meta, com a página da meta logo depois; nulo sem parada. */
-    private val stopAfter: Int?,
     private val lessonIds: List<String>,
+    /** O índice da lição que cumpriu a meta, com a página da meta logo depois; nulo sem a página. */
+    private val stopAfter: Int?,
+    /** "Mais uma lição" já liberou o resto do feed. */
+    val stopReleased: Boolean,
 ) {
-    val count: Int get() = lessonCount + 1
+    /** A página da meta; nula sem ela. */
+    private val stopPage: Int? = stopAfter?.plus(1)
 
-    fun isGoalStop(page: Int): Boolean = stopAfter != null && page == stopAfter + 1
+    /** Lições no feed agora: até a da meta, enquanto o feed não foi liberado. */
+    private val lessonCount: Int = if (stopAfter != null && !stopReleased) stopAfter + 1 else lessonIds.size
 
-    /** A lição da página [page] é a que cumpriu a meta, com a parada ainda no feed. */
-    fun stopsAfter(page: Int): Boolean = stopAfter == page
+    /** As lições, a página da meta (se houver) e o item de fim (que some enquanto a meta para o feed). */
+    val count: Int = lessonCount + 1 + if (stopPage != null && stopReleased) 1 else 0
+
+    fun isGoalStop(page: Int): Boolean = page == stopPage
+
+    /**
+     * O índice na lista de Hoje do que está em [page]: a lição, o fim (o tamanho da lista) ou, na página
+     * da meta, a lição que cumpriu a meta.
+     */
+    fun feedIndex(page: Int): Int =
+        when {
+            stopPage == null || page < stopPage -> page
+            page == stopPage -> stopPage - 1
+            else -> page - 1
+        }
+
+    /** O índice da lição da página [page]; nulo na página da meta e no item de fim. */
+    fun lessonAt(page: Int): Int? = feedIndex(page).takeIf { !isGoalStop(page) && it < lessonCount }
+
+    /** A página da lição de índice [index] (ou do item de fim, com o tamanho da lista). */
+    fun pageOf(index: Int): Int = if (stopPage != null && index >= stopPage) index + 1 else index
+
+    /** A lição [index] é a que cumpriu a meta, com o feed ainda parado na página da meta. */
+    fun stopsAfter(index: Int): Boolean = !stopReleased && stopAfter == index
 
     fun clamp(page: Int): Int = page.coerceIn(0, count - 1)
 
     fun key(page: Int): String =
         when {
-            page < lessonCount -> lessonIds[page]
             isGoalStop(page) -> GOAL_STOP_KEY
-            else -> END_ITEM_KEY
+            else -> lessonAt(page)?.let { lessonIds[it] } ?: END_ITEM_KEY
         }
 
     companion object {
@@ -473,14 +518,14 @@ internal class FeedPages private constructor(
             goalStop: GoalStopPage?,
         ): FeedPages {
             val ids = feed.lessons.map { it.id }
-            val stopAfter = goalStop?.takeIf { !it.released }?.let { ids.indexOf(it.lessonId) }?.takeIf { it >= 0 }
-            return FeedPages(lessonCount = stopAfter?.plus(1) ?: ids.size, stopAfter = stopAfter, lessonIds = ids)
+            val stopAfter = goalStop?.let { ids.indexOf(it.lessonId) }?.takeIf { it >= 0 }
+            return FeedPages(lessonIds = ids, stopAfter = stopAfter, stopReleased = stopAfter != null && goalStop?.released == true)
         }
     }
 }
 
 /**
- * A página da próxima lição na ordem fixa, para "Próxima lição" da S-11 (D5): a `next_lesson_id` do
+ * O índice da próxima lição na ordem fixa, para "Próxima lição" da S-11 (D5): a `next_lesson_id` do
  * detalhe, mesmo refazendo uma lição. Nula na última lição (o botão não aparece) e enquanto o detalhe
  * não chegou; um id fora da lista de Hoje leva à página seguinte.
  */
@@ -555,9 +600,8 @@ private fun FeedEndItem(
     dailyGoal: DailyGoalProgress?,
     modifier: Modifier = Modifier,
 ) {
-    Box(modifier.fillMaxSize()) {
-        FeedEndContent(onRedoLastLesson, titleFocus, Modifier.belowGoalStrip(dailyGoal != null))
-        TopGoalStrip(dailyGoal, Modifier.align(Alignment.TopStart))
+    GoalStripColumn(dailyGoal, modifier) {
+        FeedEndContent(onRedoLastLesson, titleFocus, Modifier.windowInsetsPadding(WindowInsets.statusBars))
     }
 }
 
@@ -614,10 +658,10 @@ private fun TodayMessage(
     isAlert: Boolean,
     onAction: () -> Unit,
     titleFocus: FocusRequester,
-    belowGoalStrip: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    StateLayout(modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing).belowGoalStrip(belowGoalStrip)) {
+    // Com a faixa da meta acima ([GoalStripColumn]), a barra de status já foi ocupada por ela.
+    StateLayout(modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
         Icon(
             painter = painterResource(iconRes),
             contentDescription = null,
@@ -662,9 +706,6 @@ private fun TodayMessage(
     }
 }
 
-/** Abre espaço no topo para a faixa da meta, que fica por cima ([TopGoalStrip]), quando ela está na tela. */
-private fun Modifier.belowGoalStrip(shown: Boolean): Modifier = if (shown) padding(top = MoonglishSize.touchMin) else this
-
 /** Coluna centralizada que rola com fonte grande, para nenhum texto ser cortado. */
 @Composable
 private fun StateLayout(
@@ -692,10 +733,7 @@ private fun StateLayout(
  * seletor), sem brilho animado, então nada muda com "Remover animações".
  */
 @Composable
-private fun TodaySkeleton(
-    belowGoalStrip: Boolean,
-    modifier: Modifier = Modifier,
-) {
+private fun TodaySkeleton(modifier: Modifier = Modifier) {
     val loading = stringResource(R.string.today_loading_a11y)
     val skeleton = MoonglishTheme.extendedColors.skeleton
     Box(
@@ -708,12 +746,11 @@ private fun TodaySkeleton(
                     liveRegion = LiveRegionMode.Polite
                 },
     ) {
-        // O rótulo da etapa fica abaixo da faixa da meta, como na página da lição.
+        // O rótulo da etapa fica abaixo da faixa da meta ([GoalStripColumn]), como na página da lição.
         Box(
             Modifier
                 .align(Alignment.TopStart)
                 .windowInsetsPadding(WindowInsets.statusBars)
-                .belowGoalStrip(belowGoalStrip)
                 .padding(MoonglishSpacing.md)
                 .fillMaxWidth(SKELETON_CHIP_WIDTH)
                 .height(MoonglishSpacing.xl)

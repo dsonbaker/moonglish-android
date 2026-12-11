@@ -16,10 +16,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -77,6 +79,9 @@ object DailyGoalTestTags {
     /** A página "Meta do dia cumprida" do feed. */
     const val STOP_PAGE = "today_goal_page"
     const val STOP_TITLE = "today_goal_page_title"
+
+    /** A área que rola da página da meta, abaixo da faixa e da barra de status. */
+    const val STOP_CONTENT = "today_goal_page_content"
     const val STOP_MORE = "today_goal_page_more"
 }
 
@@ -215,10 +220,10 @@ internal fun goalCountTransition(
 /**
  * A faixa no lugar dela: canto de cima à esquerda da página, abaixo da barra de status, com o recuo das
  * outras linhas do topo. Usada nas páginas de fim e nos estados de Hoje (vazio, carregando, erro,
- * offline), sempre com os números da última vez.
+ * offline), sempre com os números da última vez, por [GoalStripColumn].
  */
 @Composable
-internal fun TopGoalStrip(
+private fun TopGoalStrip(
     progress: DailyGoalProgress?,
     modifier: Modifier = Modifier,
 ) {
@@ -230,6 +235,31 @@ internal fun TopGoalStrip(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
     )
+}
+
+/**
+ * A faixa da meta ([TopGoalStrip]) no topo e [content] logo abaixo, numa coluna: com fonte grande a faixa
+ * cresce e empurra o conteúdo, que nunca fica por baixo dela. A faixa já ocupa a barra de status, então
+ * o conteúdo recebe essa margem como consumida: `statusBars` ou `safeDrawing` aplicados dentro dele não a
+ * somam de novo. Sem [progress], só o conteúdo, que cuida da barra de status sozinho.
+ */
+@Composable
+internal fun GoalStripColumn(
+    progress: DailyGoalProgress?,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    Column(modifier.fillMaxSize()) {
+        TopGoalStrip(progress)
+        Box(
+            modifier =
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .then(if (progress != null) Modifier.consumeWindowInsets(WindowInsets.statusBars) else Modifier),
+            content = content,
+        )
+    }
 }
 
 /**
@@ -247,10 +277,10 @@ internal fun GoalStopPageContent(
     modifier: Modifier = Modifier,
 ) {
     val nextAction = stringResource(R.string.lesson_menu_next)
-    BoxWithConstraints(
+    GoalStripColumn(
+        progress = progress,
         modifier =
             modifier
-                .fillMaxSize()
                 .background(MoonglishTheme.extendedColors.mediaBackground)
                 .testTag(DailyGoalTestTags.STOP_PAGE)
                 .semantics {
@@ -263,6 +293,22 @@ internal fun GoalStopPageContent(
                             },
                         )
                 },
+    ) {
+        GoalStopColumn(onMoreLesson, titleFocus)
+    }
+}
+
+/** O Lumi, o título, o apoio e "Mais uma lição", abaixo da barra de status e da faixa. */
+@Composable
+private fun GoalStopColumn(
+    onMoreLesson: () -> Unit,
+    titleFocus: FocusRequester,
+) {
+    BoxWithConstraints(
+        Modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .testTag(DailyGoalTestTags.STOP_CONTENT),
     ) {
         Column(
             modifier =
@@ -308,7 +354,6 @@ internal fun GoalStopPageContent(
                 Text(text = stringResource(R.string.today_goal_more), style = MoonglishTypography.label)
             }
         }
-        TopGoalStrip(progress = progress, modifier = Modifier.align(Alignment.TopStart))
     }
 }
 

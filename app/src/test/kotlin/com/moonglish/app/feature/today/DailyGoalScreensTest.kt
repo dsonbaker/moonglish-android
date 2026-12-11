@@ -4,15 +4,21 @@ import android.content.Context
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
@@ -24,7 +30,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
@@ -357,7 +365,158 @@ class DailyGoalScreensTest {
         composeRule.waitForIdle()
         composeRule.onNode(hasTestTag(TodayTestTags.LESSON_INFO) and hasAnyAncestor(hasTestTag(lessonPage(3)))).assertIsDisplayed()
         assertEquals(3 to LessonArrival.BUTTON, settled.last())
-        assertTrue(composeRule.onAllNodes(hasTestTag(DailyGoalTestTags.STOP_PAGE)).fetchSemanticsNodes().isEmpty())
+        // A página da meta continua no feed, logo acima: só sai da tela.
+        composeRule.onNodeWithTag(DailyGoalTestTags.STOP_PAGE).assertIsNotDisplayed()
+    }
+
+    @Test
+    fun afterMoreLessonTheGoalPageStaysInPlaceAndSwipingDownGoesBackToTheLessons() {
+        val stopLesson = lessons[2].id
+        var goalStop by mutableStateOf<GoalStopPage?>(GoalStopPage(stopLesson))
+        val stopSettled = mutableListOf<Int>()
+        val settled = mutableListOf<Pair<Int, LessonArrival>>()
+        val actions =
+            object : LessonActions {
+                override fun onPageSettled(
+                    index: Int,
+                    lessonIds: List<String>,
+                    arrival: LessonArrival,
+                ) {
+                    settled += index to arrival
+                }
+
+                override fun onStopPageSettled(
+                    afterIndex: Int,
+                    lessonIds: List<String>,
+                ) {
+                    stopSettled += afterIndex
+                }
+            }
+        composeRule.setContent {
+            MoonglishTheme {
+                TodayScreen(
+                    state = feed,
+                    onRetry = {},
+                    lessonActions = actions,
+                    dailyGoal = DailyGoalProgress(completed = 3, goal = 3, dayMet = true),
+                    goalStop = goalStop,
+                    onMoreLesson = { goalStop = goalStop?.copy(released = true) },
+                )
+            }
+        }
+        val feedNode = composeRule.onNodeWithTag(TodayTestTags.FEED)
+        feedNode.performTouchInput { swipeUp() }
+        composeRule.onNodeWithTag(DailyGoalTestTags.STOP_MORE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNode(hasTestTag(TodayTestTags.LESSON_INFO) and hasAnyAncestor(hasTestTag(lessonPage(3)))).assertIsDisplayed()
+
+        // Deslizar para baixo volta à página da meta, no mesmo lugar, e dali às lições do dia.
+        feedNode.performTouchInput { swipeDown() }
+        composeRule.onNodeWithTag(DailyGoalTestTags.STOP_PAGE).assertIsDisplayed()
+        assertEquals("a lição 3 sai, sem começar outra", listOf(2, 2), stopSettled)
+        composeRule
+            .onNodeWithTag(TodayTestTags.PAGE_ANNOUNCEMENT)
+            .assert(hasContentDescription(text(R.string.today_goal_title)))
+        feedNode.performTouchInput { swipeDown() }
+        composeRule.onNode(hasTestTag(TodayTestTags.LESSON_INFO) and hasAnyAncestor(hasTestTag(lessonPage(2)))).assertIsDisplayed()
+        assertEquals(2 to LessonArrival.SWIPE_DOWN, settled.last())
+
+        // Liberado, o feed passa da página da meta deslizando para cima.
+        feedNode.performTouchInput { swipeUp() }
+        composeRule.onNodeWithTag(DailyGoalTestTags.STOP_PAGE).assertIsDisplayed()
+        feedNode.performTouchInput { swipeUp() }
+        composeRule.onNode(hasTestTag(TodayTestTags.LESSON_INFO) and hasAnyAncestor(hasTestTag(lessonPage(3)))).assertIsDisplayed()
+        assertEquals(3 to LessonArrival.SWIPE_UP, settled.last())
+    }
+
+    @Test
+    fun releasingTheGoalPageKeepsTheKeysOfThePagesUpToIt() {
+        val stop = GoalStopPage(lessons[2].id)
+        val stopped = FeedPages.of(feed, stop)
+        val released = FeedPages.of(feed, stop.copy(released = true))
+        val stopPage = 3
+
+        assertEquals("o feed parado termina na página da meta", stopPage + 1, stopped.count)
+        assertTrue(released.isGoalStop(stopPage))
+        assertEquals((0..stopPage).map(stopped::key), (0..stopPage).map(released::key))
+        // Depois da página da meta, as lições seguintes, com o índice delas, e o item de fim.
+        assertEquals(lessons.size + 2, released.count)
+        assertEquals(3, released.lessonAt(stopPage + 1))
+        assertEquals(stopPage + 1, released.pageOf(3))
+        assertEquals(2, released.lessonAt(2))
+        assertEquals(null, released.lessonAt(released.count - 1))
+        assertEquals(lessons[3].id, released.key(stopPage + 1))
+    }
+
+    // Fonte em 200%: o conteúdo começa abaixo da faixa
+
+    /** O fim da faixa da página na tela (as das páginas vizinhas, fora da tela, ficam com altura zero). */
+    private fun stripBottomOnScreen(): Float =
+        composeRule
+            .onAllNodes(hasTestTag(DailyGoalTestTags.STRIP))
+            .fetchSemanticsNodes()
+            .map { it.boundsInRoot }
+            .single { it.height > 0f }
+            .bottom
+
+    private fun largeFont(content: @Composable () -> Unit) {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                MoonglishTheme { content() }
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun withFontAt200PercentTodaysStatesStartBelowTheStrip() {
+        largeFont {
+            TodayScreen(state = TodayUiState.Error, onRetry = {}, dailyGoal = DailyGoalProgress(completed = 1, goal = 3, dayMet = false))
+        }
+        val stripBottom = stripBottomOnScreen()
+        val content = composeRule.onNodeWithTag(TodayTestTags.ERROR).fetchSemanticsNode().boundsInRoot
+        assertTrue("o erro começa em ${content.top}, a faixa termina em $stripBottom", content.top >= stripBottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun withFontAt200PercentTheEndOfTodayStartsBelowTheStrip() {
+        largeFont {
+            TodayScreen(
+                state = feed.copy(initialPage = lessons.size),
+                onRetry = {},
+                dailyGoal = DailyGoalProgress(completed = 1, goal = 3, dayMet = false),
+            )
+        }
+        val stripBottom = stripBottomOnScreen()
+        val content = composeRule.onNodeWithTag(TodayTestTags.END_ITEM).fetchSemanticsNode().boundsInRoot
+        assertTrue("o fim começa em ${content.top}, a faixa termina em $stripBottom", content.top >= stripBottom)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h480dp")
+    fun withFontAt200PercentTheGoalPageStartsBelowTheStrip() {
+        largeFont {
+            GoalStopPageContent(
+                progress = DailyGoalProgress(completed = 3, goal = 3, dayMet = true),
+                onMoreLesson = {},
+                titleFocus = remember { FocusRequester() },
+            )
+        }
+        val stripBottom = stripBottomOnScreen()
+        val content = composeRule.onNodeWithTag(DailyGoalTestTags.STOP_CONTENT).fetchSemanticsNode().boundsInRoot
+        assertTrue("a página começa em ${content.top}, a faixa termina em $stripBottom", content.top >= stripBottom)
+        // O título, mesmo rolando, nunca passa por baixo da faixa.
+        val title =
+            composeRule
+                .onNodeWithTag(DailyGoalTestTags.STOP_TITLE)
+                .performScrollTo()
+                .fetchSemanticsNode()
+                .boundsInRoot
+        assertTrue(title.top >= stripBottom)
+        composeRule.onNodeWithTag(DailyGoalTestTags.STOP_MORE).performScrollTo().assertIsDisplayed()
     }
 
     // Conta

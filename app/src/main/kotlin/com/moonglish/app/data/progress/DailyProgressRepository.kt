@@ -9,6 +9,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.LessonCompletionDto
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -102,6 +103,10 @@ interface DailyProgressSource {
  *   servidor, envia o fuso. A meta mudada com rede vai na hora, sem `changed_at`.
  * - `daily_goal_met` sai uma vez por dia, pelo [events] (que só envia com consentimento), sem dado
  *   pessoal: a meta, as lições do dia e a origem.
+ * - Conclusão órfã: a lição entra na meta antes de entrar na fila de envio. Se o processo morre entre as
+ *   duas gravações, a conclusão guardada aqui nunca seria confirmada. Na abertura ([load]), as não
+ *   confirmadas que ficaram de outra abertura e não estão em [queuedCompletionKeys] (a fila de envio)
+ *   saem: não somam no dia nem seguram o ajuste ao servidor.
  *
  * Tudo roda em [scope], o escopo do processo; o que muda é gravado em [store] na hora.
  */
@@ -111,6 +116,11 @@ class DailyProgressRepository(
     private val events: AnalyticsEvents,
     private val scope: CoroutineScope,
     private val isOnline: () -> Boolean,
+    /**
+     * As chaves das conclusões que esperam o servidor na fila de envio (gravadas no arquivo ou, se o
+     * disco falhou, ainda em memória). Lidas uma vez, na abertura, para achar as conclusões órfãs.
+     */
+    private val queuedCompletionKeys: suspend () -> Set<String>,
     private val online: Flow<Boolean> = emptyFlow(),
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
@@ -240,8 +250,12 @@ class DailyProgressRepository(
             var fromServer = false
             while (true) {
                 val pending = snapshot.value.pendingGoal ?: break
-                if (!sendGoal(pending)) return
-                fromServer = true
+                when (sendGoal(pending)) {
+                    GoalDelivery.SAVED -> fromServer = true
+                    // Recusada de vez: a meta do servidor não mudou, e o progresso dele vem nesta mesma volta.
+                    GoalDelivery.REFUSED -> Unit
+                    GoalDelivery.FAILED -> return
+                }
             }
             if (!fromServer) {
                 val before = confirmations.get()
@@ -258,8 +272,8 @@ class DailyProgressRepository(
         }
     }
 
-    /** Envia [pending]. `true` quando o servidor respondeu (com a meta gravada ou recusada de vez). */
-    private suspend fun sendGoal(pending: PendingGoalChange): Boolean {
+    /** Envia [pending]: o servidor gravou, recusou de vez, ou não respondeu (fica na fila). */
+    private suspend fun sendGoal(pending: PendingGoalChange): GoalDelivery {
         val request =
             ProgressSettingsRequestDto(
                 dailyGoal = pending.goal,
@@ -271,21 +285,27 @@ class DailyProgressRepository(
             is ApiResult.Success -> {
                 clearPending(pending)
                 applyProgress(result.value, includeToday = before == confirmations.get())
-                true
+                GoalDelivery.SAVED
             }
             is ApiResult.Failure ->
                 if (result.error.isPermanent()) {
                     clearPending(pending)
-                    false
+                    GoalDelivery.REFUSED
                 } else {
                     synchronized(lock) {
                         val current = snapshot.value
                         if (current.pendingGoal == pending) set(current.copy(pendingGoal = pending.copy(queued = true)))
                     }
                     persist()
-                    false
+                    GoalDelivery.FAILED
                 }
         }
+    }
+
+    private enum class GoalDelivery {
+        SAVED,
+        REFUSED,
+        FAILED,
     }
 
     private fun clearPending(pending: PendingGoalChange) {
@@ -319,9 +339,22 @@ class DailyProgressRepository(
 
     private suspend fun load() {
         val stored = store.read()
+        // Lida depois do arquivo da meta e antes da trava: uma conclusão que a fila envia agora avisa
+        // [onCompletionSent] (que marca [settledBeforeLoad]) antes de sair do arquivo da fila, então ou ela
+        // ainda está nas chaves, ou já está em [settledBeforeLoad] quando a trava for pega.
+        val queued = if (stored.completions.any { !it.confirmed }) readQueuedKeys() else emptySet()
+        var orphansDropped = false
         synchronized(lock) {
+            // Só as guardadas de outra abertura: uma conclusão desta abertura pode estar a caminho da fila.
+            val kept =
+                stored.completions.filter { completion ->
+                    val key = completion.idempotencyKey
+                    completion.confirmed || queued == null || key in queued || key in settledBeforeLoad
+                }
+            orphansDropped = kept.size != stored.completions.size
+            val withoutOrphans = stored.copy(completions = kept)
             val current = snapshot.value
-            val merged = if (mutatedBeforeLoad) merge(stored, current) else stored
+            val merged = if (mutatedBeforeLoad) merge(withoutOrphans, current) else withoutOrphans
             val settled =
                 merged.copy(
                     completions =
@@ -337,8 +370,18 @@ class DailyProgressRepository(
             loaded = true
             set(DailyGoalRules.prune(settled, todayDate()))
         }
-        if (mutatedBeforeLoad) persist()
+        if (mutatedBeforeLoad || orphansDropped) persist()
     }
+
+    /** As chaves da fila de envio, ou `null` se a leitura falhou: sem saber, nenhuma conclusão sai. */
+    private suspend fun readQueuedKeys(): Set<String>? =
+        try {
+            queuedCompletionKeys()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            null
+        }
 
     /** O que mudou nesta abertura antes de o arquivo ser lido vale por cima do que estava guardado. */
     private fun merge(
@@ -365,7 +408,15 @@ class DailyProgressRepository(
         }
     }
 
-    /** `daily_goal_met` uma vez por dia; sem consentimento, [events] não envia nada. */
+    /**
+     * `daily_goal_met` uma vez por dia; sem consentimento, [events] não envia nada.
+     *
+     * O evento sai antes de [DailyProgressSnapshot.goalMetEventDate] chegar ao disco ([persist] grava
+     * depois, fora da trava). Se o processo morrer entre os dois, o evento pode sair de novo no mesmo dia,
+     * na próxima vez que a meta for cumprida. Mandar só depois da gravação não é seguro: o envio ficaria
+     * para depois de o aluno talvez ter mudado o consentimento, e um evento de quando ele não tinha
+     * consentido sairia.
+     */
     private fun goalMetEvent(
         snapshot: DailyProgressSnapshot,
         date: LocalDate,

@@ -129,6 +129,7 @@ class AppContainer(
             events = events,
             scope = appScope,
             isOnline = connectivity::isOnline,
+            queuedCompletionKeys = { completionQueue.pending().mapTo(HashSet()) { it.idempotencyKey } },
             online = connectivity.online,
         ).also { completionQueue.listener = it }
 
