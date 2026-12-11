@@ -1,0 +1,182 @@
+# Progresso diário, ticket 02, subtarefa e: a meta do dia cumprida, caminho feliz. Regras no hub:
+# docs/specs/progresso-diario/ (ticket 02) e docs/design/progresso-diario/estados.md, seções 5
+# (faixa), 7 (S-11 com a meta) e a página "Meta do dia cumprida" do feed (Q2).
+#
+# 1. Estado limpo, consentimento recusado (consent_decline).
+# 2. Conta: "Meta diária" (account_daily_goal) e a opção de 1 lição (account_daily_goal_option_1);
+#    o sheet fecha sozinho ao escolher.
+# 3. Hoje: a faixa (today_goal_strip) mostra 0 de 1. A faixa é um nó só para o leitor de tela
+#    (clearAndSetSemantics), então o texto conferido é a descrição "Meta de hoje: 0 de 1 lição."
+# 4. A primeira lição até a S-11, com as respostas certas.
+# 5. S-11 na variação que cumpre a meta: "Meta do dia cumprida", filho do título (lesson_done_title), e
+#    "1 de 1 lição hoje" (lesson_done_goal_met_count). Nessa variação o bloco comum
+#    lesson_done_goal ("Meta de hoje 0 de 1") não aparece, e o fluxo confere que não aparece.
+# 6. Deslizar para cima leva à página da meta (today_goal_page); "Mais uma lição"
+#    (today_goal_page_more) abre a lição seguinte (today_lesson_page_1, "Lição 2 de 3").
+#
+# Contra o que roda: a api local real em 127.0.0.1:4010, com adb reverse tcp:4010 tcp:4010, e o
+# app debug já instalado. Cada execução com clearState cria um aluno anônimo novo, então o dia
+# começa com 0 lições. A primeira lição real é "Juro que vou matar ela": escolha certa
+# "Juro que vou matar ela." e lacuna "I swear I'm _____ kill her." (certa: "gonna"). O trecho
+# vem do HLS real do conteúdo (cerca de 6,7 s), por isso o aparelho precisa de internet.
+#
+# Por que não o mock do contrato: o cenário meta-1-cumprida (L12) só sai com o cabeçalho Prefer,
+# e o app não envia esse cabeçalho.
+#
+# Fora do fluxo, já cobertos por testes no app: regras de contagem, virada do dia e meta trocada
+# no meio do dia (DailyGoalRulesTest), envio, fila e resposta do servidor (DailyGoalSyncTest),
+# estados das telas, fonte grande e "Remover animações" (DailyGoalScreensTest).
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId). Texto só onde é o que se confere,
+# igual a strings.xml (today_goal_progress_a11y, done_goal_met_title, done_goal_met_count,
+# today_goal_title, today_page_a11y) e às opções da lição real.
+#
+# Sem espera fixa: assertVisible (que já espera), extendedWaitUntil com tetos e repeat que para
+# quando o resultado aparece. 30 s: abrir o app limpo e cada passo depois de um toque. 90 s: as
+# etapas 1 e 2 com as duas contagens, com o trecho real e a volta de Conta para Hoje.
+appId: com.moonglish.app
+name: 02 Meta do dia cumprida
+tags:
+  - progresso-diario-02
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+
+# Conta: meta de 1 lição
+- tapOn:
+    id: tab_account
+- tapOn:
+    id: account_daily_goal
+- extendedWaitUntil:
+    visible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+- tapOn:
+    id: account_daily_goal_option_1
+- extendedWaitUntil:
+    notVisible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+
+# Hoje: 0 de 1
+- tapOn:
+    id: tab_today
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+      text: "Meta de hoje: 0 de 1 lição."
+    timeout: 30000
+- takeScreenshot: 02-meta--01-hoje-0-de-1
+
+# A primeira lição até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- assertVisible:
+    id: lesson_exercise_heading
+    text: "O que ele quis dizer?"
+- tapOn:
+    text: "Juro que vou matar ela."
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+
+# S-11 com a meta cumprida
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+- assertVisible:                               # o texto é filho do título (mergeDescendants)
+    text: "Meta do dia cumprida"
+    childOf:
+      id: lesson_done_title
+- assertVisible:
+    id: lesson_done_goal_met_count
+    text: "1 de 1 lição hoje"
+- assertNotVisible:
+    id: lesson_done_goal
+- takeScreenshot: 02-meta--02-s11-meta-cumprida
+
+# Feed: a página da meta e "Mais uma lição"
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_goal_page
+    timeout: 30000
+- assertVisible:
+    id: today_goal_page_title
+    text: "Meta do dia cumprida"
+- takeScreenshot: 02-meta--03-pagina-da-meta
+- tapOn:
+    id: today_goal_page_more
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_1
+    timeout: 30000
+- assertVisible:
+    id: today_page_announcement
+    text: "Lição 2 de 3"
+- assertNotVisible:
+    id: today_goal_page
+- takeScreenshot: 02-meta--04-proxima-licao
