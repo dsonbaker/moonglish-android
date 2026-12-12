@@ -96,9 +96,23 @@ class ReminderSchedulingTest {
 
     private fun onlyAlarm(): ShadowAlarmManager.ScheduledAlarm = reminderAlarms().single()
 
-    private fun fire(alarm: ShadowAlarmManager.ScheduledAlarm) {
-        alarms.fireAlarm(alarm)
-        shadowOf(Looper.getMainLooper()).idle()
+    private val chain by lazy { ReminderHarness.AlarmChain(context) }
+
+    /** O pendente é o primeiro elo da cadeia (04e) até a notificação de [target], visto de agora. */
+    private fun assertChainTo(
+        rig: ReminderHarness.Rig,
+        target: java.time.Instant,
+    ) = chain.assertFirstLink(target, rig.clock.instant)
+
+    /** Dispara os elos intermediários até o da notificação e dispara este em [date] às [time]. */
+    private fun deliver(
+        rig: ReminderHarness.Rig,
+        date: LocalDate,
+        time: String,
+    ) {
+        chain.runToFinal(rig.clock)
+        rig.moveTo(date, time)
+        chain.fire(chain.only())
     }
 
     private fun broadcast(action: String) {
@@ -116,7 +130,7 @@ class ReminderSchedulingTest {
     }
 
     @Test
-    fun turningOnSchedulesTheNextTimeWithAWindowOfAtMost15MinutesAndNoInternet() {
+    fun turningOnSchedulesTheChainToTheNextTimeWithNoInternet() {
         // Sem rede nenhuma: o agendamento é todo no celular.
         shadowOf(context.getSystemService(ConnectivityManager::class.java)).setActiveNetworkInfo(null)
         val rig = realRig()
@@ -125,7 +139,8 @@ class ReminderSchedulingTest {
 
         val alarm = onlyAlarm()
         assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
-        assertEquals(at(today, "19:30").toEpochMilli(), alarm.triggerAtMs)
+        // 04e: o primeiro elo da cadeia até as 19:30 (a 1h30 dali, um intermediário que leva o horário).
+        assertChainTo(rig, at(today, "19:30"))
         // 04d: inexato e liberado em Doze e na Economia de energia (allow-while-idle), não alarme exato.
         assertTrue(alarm.isAllowWhileIdle)
         assertTrue(alarm.windowLengthMs != 0L)
@@ -133,7 +148,7 @@ class ReminderSchedulingTest {
         // Às 20:00, 19:30 de hoje já passou: o primeiro fica para amanhã.
         rig.moveTo(today, "20:00")
         rig.repository.changeTime(LocalTime.of(19, 30))
-        assertEquals(at(today.plusDays(1), "19:30").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "19:30"))
     }
 
     @Test
@@ -141,25 +156,23 @@ class ReminderSchedulingTest {
         val rig = realRig()
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
 
-        rig.moveTo(today, "19:38")
-        fire(onlyAlarm())
+        deliver(rig, today, "19:38")
 
         val posted = notifications.allNotifications.single()
         assertEquals(SystemReminderNotifier.CHANNEL_ID, posted.channelId)
         assertEquals(context.getString(R.string.reminder_notification_1_title), shadowOf(posted).contentTitle)
         // O próximo é amanhã, no mesmo horário.
-        assertEquals(at(today.plusDays(1), "19:30").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "19:30"))
 
         // Outro disparo no mesmo dia (hora mudada para mais tarde, alarme repetido): nada mais sai hoje.
         rig.repository.changeTime(LocalTime.of(21, 0))
-        assertEquals(at(today.plusDays(1), "21:00").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "21:00"))
         runBlocking { rig.repository.onAlarm(at(today, "21:00")) }
         assertEquals(1, notifications.allNotifications.size)
 
         // Amanhã sai de novo, com a variação seguinte.
         context.getSystemService(NotificationManager::class.java).cancelAll()
-        rig.moveTo(today.plusDays(1), "21:05")
-        fire(onlyAlarm())
+        deliver(rig, today.plusDays(1), "21:05")
         assertEquals(
             context.getString(R.string.reminder_notification_2_title_generic),
             shadowOf(notifications.allNotifications.single()).contentTitle,
@@ -172,14 +185,12 @@ class ReminderSchedulingTest {
         val rig = realRig(goalMet = { it in metDays })
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
 
-        rig.moveTo(today, "19:31")
-        fire(onlyAlarm())
+        deliver(rig, today, "19:31")
 
         assertTrue(notifications.allNotifications.isEmpty())
-        assertEquals(at(today.plusDays(1), "19:30").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "19:30"))
         // A variação não andou: amanhã, sem a meta, sai a 1.
-        rig.moveTo(today.plusDays(1), "19:40")
-        fire(onlyAlarm())
+        deliver(rig, today.plusDays(1), "19:40")
         assertEquals(
             context.getString(R.string.reminder_notification_1_title),
             shadowOf(notifications.allNotifications.single()).contentTitle,
@@ -192,11 +203,10 @@ class ReminderSchedulingTest {
         rig.repository.enable(LocalTime.of(23, 50), ReminderSource.SETTINGS)
 
         // O alarme de 23:50 chegou depois da meia-noite: o dia já é outro e o de hoje fica agendado.
-        rig.moveTo(today.plusDays(1), "00:03")
-        fire(onlyAlarm())
+        deliver(rig, today.plusDays(1), "00:03")
 
         assertTrue(notifications.allNotifications.isEmpty())
-        assertEquals(at(today.plusDays(1), "23:50").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "23:50"))
     }
 
     @Test
@@ -205,7 +215,7 @@ class ReminderSchedulingTest {
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
 
         assertTrue(rig.repository.changeTime(LocalTime.of(21, 0)))
-        assertEquals(at(today, "21:00").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today, "21:00"))
         assertEquals("21:00", rig.store.stored.time)
 
         rig.repository.disable()
@@ -244,7 +254,7 @@ class ReminderSchedulingTest {
         rig.moveTo(today.plusDays(1), "08:00")
         broadcast(Intent.ACTION_BOOT_COMPLETED)
 
-        assertEquals(at(today.plusDays(1), "19:30").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "19:30"))
     }
 
     @Test
@@ -253,17 +263,17 @@ class ReminderSchedulingTest {
         // 14:00 em São Paulo, 17:00 em Lisboa.
         rig.moveTo(today, "14:00")
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
-        assertEquals(at(today, "19:30").toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today, "19:30"))
 
         // Viagem para Lisboa (3 h à frente): 19:30 passa a ser 19:30 de lá, 3 h antes do de São Paulo.
         zone = lisbon
         broadcast(Intent.ACTION_TIMEZONE_CHANGED)
-        assertEquals(at(today, "19:30", lisbon).toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today, "19:30", lisbon))
 
         // Hora acertada à mão para depois de 19:30: o próximo é amanhã.
         rig.moveTo(today, "22:00")
         broadcast(Intent.ACTION_TIME_CHANGED)
-        assertEquals(at(today.plusDays(1), "19:30", lisbon).toEpochMilli(), onlyAlarm().triggerAtMs)
+        assertChainTo(rig, at(today.plusDays(1), "19:30", lisbon))
     }
 
     @Test
@@ -272,15 +282,15 @@ class ReminderSchedulingTest {
         val scheduler = ReminderHarness.RecordingScheduler()
         rig(stored = ReminderState(enabled = true, time = "07:30", enabledOn = "2026-12-01"), scheduler = scheduler)
 
-        assertEquals(at(today.plusDays(1), "07:30"), scheduler.current)
+        // O primeiro elo da cadeia até amanhã às 07:30, a partir de agora (18:00).
+        assertEquals(ReminderRules.nextWake(at(today, "18:00"), at(today.plusDays(1), "07:30")), scheduler.current)
     }
 
     @Test
     fun tappingTheNotificationOpensTodayWithTheVariation() {
         val rig = realRig()
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
-        rig.moveTo(today, "19:40")
-        fire(onlyAlarm())
+        deliver(rig, today, "19:40")
 
         val posted = notifications.allNotifications.single()
         val tap = shadowOf(posted.contentIntent)

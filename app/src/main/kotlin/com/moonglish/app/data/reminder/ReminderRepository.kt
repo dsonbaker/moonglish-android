@@ -145,8 +145,7 @@ class ReminderRepository(
     ): Boolean {
         val today = today()
         val current = _state.value
-        val at = ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn)
-        if (!scheduler.schedule(at)) return false
+        if (!scheduler.schedule(wakeFor(time, current.lastSentOn))) return false
         update { ReminderRules.enable(it, time, today) }
         emit(
             ReminderEvents.REMINDER_ENABLED,
@@ -172,8 +171,7 @@ class ReminderRepository(
             saveTime(time)
             return true
         }
-        val at = ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn)
-        if (!scheduler.schedule(at)) return false
+        if (!scheduler.schedule(wakeFor(time, current.lastSentOn))) return false
         update { it.copy(time = time.toStored()) }
         return true
     }
@@ -205,14 +203,18 @@ class ReminderRepository(
         update { it.copy(nextReduction = reduction) }
     }
 
-    /** O alarme do recebedor: roda [onAlarm] e avisa [done] no fim, com sucesso ou não. */
+    /**
+     * Um alarme da cadeia, do recebedor: o último ([final]) roda [onAlarm], o intermediário roda [onWake]; avisa
+     * [done] no fim, com sucesso ou não.
+     */
     fun handleAlarm(
         scheduledAt: Instant?,
+        final: Boolean = true,
         done: () -> Unit,
     ) {
         scope.launch {
             try {
-                onAlarm(scheduledAt)
+                if (final) onAlarm(scheduledAt) else onWake(scheduledAt)
             } finally {
                 done()
             }
@@ -259,7 +261,31 @@ class ReminderRepository(
         reschedule()
     }
 
-    /** Agenda o próximo horário do lembrete ligado, ou cancela o desligado. */
+    /**
+     * Um alarme intermediário da cadeia tocou (04e): não mostra nada nem manda evento, só agenda o elo
+     * seguinte a partir de agora. Se o sistema o segurou até depois do horário da notificação ([target]), ele
+     * faz a vez do último, para o aviso do dia não se perder.
+     */
+    suspend fun onWake(target: Instant?) {
+        start()
+        loaded.await()
+        if (target != null && !clock.instant().isBefore(target)) {
+            onAlarm(target)
+        } else {
+            reschedule()
+        }
+    }
+
+    /** O próximo alarme da cadeia até a notificação de hoje ou de amanhã às [time], a partir de agora. */
+    private fun wakeFor(
+        time: LocalTime,
+        lastSentOn: String?,
+    ): ReminderWake {
+        val now = clock.instant()
+        return ReminderRules.nextWake(now, ReminderRules.nextTrigger(now, zone(), time, lastSentOn))
+    }
+
+    /** Agenda o próximo alarme da cadeia do lembrete ligado, ou cancela o desligado. */
     suspend fun reschedule() {
         loaded.await()
         val current = _state.value
@@ -268,7 +294,7 @@ class ReminderRepository(
             scheduler.cancel()
             return
         }
-        scheduler.schedule(ReminderRules.nextTrigger(clock.instant(), zone(), time, current.lastSentOn))
+        scheduler.schedule(wakeFor(time, current.lastSentOn))
     }
 
     private suspend fun load() {

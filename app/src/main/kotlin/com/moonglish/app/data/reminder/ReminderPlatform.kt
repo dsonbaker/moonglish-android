@@ -14,12 +14,11 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.moonglish.app.MainActivity
 import com.moonglish.app.R
-import java.time.Instant
 
-/** Agenda e cancela o alarme do lembrete no celular. */
+/** Agenda e cancela o alarme do lembrete no celular: um só pendente por vez. */
 interface ReminderScheduler {
-    /** Agenda o próximo lembrete para [at] (com a janela de até 15 min); `false` se o sistema recusou. */
-    fun schedule(at: Instant): Boolean
+    /** Agenda o próximo alarme da cadeia ([ReminderWake]), no lugar do pendente; `false` se o sistema recusou. */
+    fun schedule(wake: ReminderWake): Boolean
 
     fun cancel()
 }
@@ -43,7 +42,9 @@ fun interface ReminderNotifier {
  * O alarme do lembrete no `AlarmManager` do sistema: `setAndAllowWhileIdle` com `RTC_WAKEUP`, inexato e
  * sem permissão nova (spec seção 11). É o tipo que o sistema deixa disparar em Doze e com a Economia de
  * energia, dentro da cota de alarmes do app; um alarme de janela comum fica retido até o app abrir (bug do
- * QA da 04c). O alarme leva o instante agendado, para o recebedor saber de que dia ele é.
+ * QA da 04c). Cada alarme da cadeia (04e) leva o horário da notificação e se é o último, para o recebedor
+ * saber de que dia ele é e se mostra a notificação ou só agenda o seguinte. Todos usam o mesmo
+ * `PendingIntent`, então agendar um substitui o pendente.
  */
 class AlarmReminderScheduler(
     context: Context,
@@ -51,11 +52,11 @@ class AlarmReminderScheduler(
     private val context = context.applicationContext
     private val alarms: AlarmManager? = ContextCompat.getSystemService(this.context, AlarmManager::class.java)
 
-    override fun schedule(at: Instant): Boolean {
+    override fun schedule(wake: ReminderWake): Boolean {
         val manager = alarms ?: return false
-        val operation = ReminderAlarmReceiver.pendingIntent(context, at, PendingIntent.FLAG_UPDATE_CURRENT) ?: return false
+        val operation = ReminderAlarmReceiver.pendingIntent(context, wake, PendingIntent.FLAG_UPDATE_CURRENT) ?: return false
         return try {
-            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), operation)
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, wake.at.toEpochMilli(), operation)
             true
         } catch (refused: RuntimeException) {
             // Raro (limite de alarmes do sistema): a S-20 volta o interruptor e avisa.
@@ -64,7 +65,7 @@ class AlarmReminderScheduler(
     }
 
     override fun cancel() {
-        val operation = ReminderAlarmReceiver.pendingIntent(context, at = null, PendingIntent.FLAG_NO_CREATE) ?: return
+        val operation = ReminderAlarmReceiver.pendingIntent(context, wake = null, PendingIntent.FLAG_NO_CREATE) ?: return
         alarms?.cancel(operation)
         operation.cancel()
     }

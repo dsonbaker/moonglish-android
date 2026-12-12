@@ -8,8 +8,9 @@ import com.moonglish.app.MoonglishApplication
 import java.time.Instant
 
 /**
- * O alarme do lembrete tocou: decide se a notificação sai ([ReminderRepository.onAlarm]) e agenda o
- * próximo. Não exportado: só o alarme do próprio app chega aqui.
+ * Um alarme da cadeia do lembrete tocou (04e): o último decide se a notificação sai
+ * ([ReminderRepository.onAlarm]) e agenda a cadeia do dia seguinte; o intermediário só agenda o seguinte
+ * ([ReminderRepository.onWake]). Não exportado: só o alarme do próprio app chega aqui.
  */
 class ReminderAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(
@@ -18,25 +19,36 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
     ) {
         if (intent.action != ACTION_FIRE) return
         val scheduledAt = intent.getLongExtra(EXTRA_SCHEDULED_AT, NO_TIME).takeIf { it != NO_TIME }?.let(Instant::ofEpochMilli)
+        // Alarme agendado antes da cadeia (versão anterior do app) não tem o extra: é o da notificação.
+        val final = intent.getBooleanExtra(EXTRA_FINAL, true)
         val reminder = (context.applicationContext as? MoonglishApplication)?.reminder ?: return
         val pending = goAsync()
-        reminder.handleAlarm(scheduledAt) { pending.finish() }
+        reminder.handleAlarm(scheduledAt, final) { pending.finish() }
     }
 
     companion object {
         const val ACTION_FIRE = "com.moonglish.app.reminder.FIRE"
         const val EXTRA_SCHEDULED_AT = "com.moonglish.app.reminder.SCHEDULED_AT"
+
+        /** `true` no alarme da notificação; `false` no intermediário, que só agenda o seguinte. */
+        const val EXTRA_FINAL = "com.moonglish.app.reminder.FINAL"
         private const val NO_TIME = Long.MIN_VALUE
         private const val REQUEST_CODE = 4_002
 
-        /** O `PendingIntent` do alarme ([at] nulo só para achar o que já existe, com [PendingIntent.FLAG_NO_CREATE]). */
+        /**
+         * O `PendingIntent` do alarme, o mesmo para todos os elos da cadeia: o extra diz qual é. [wake] nulo só
+         * para achar o que já existe, com [PendingIntent.FLAG_NO_CREATE].
+         */
         fun pendingIntent(
             context: Context,
-            at: Instant?,
+            wake: ReminderWake?,
             flags: Int,
         ): PendingIntent? {
             val intent = Intent(context, ReminderAlarmReceiver::class.java).setAction(ACTION_FIRE)
-            if (at != null) intent.putExtra(EXTRA_SCHEDULED_AT, at.toEpochMilli())
+            if (wake != null) {
+                intent.putExtra(EXTRA_SCHEDULED_AT, wake.target.toEpochMilli())
+                intent.putExtra(EXTRA_FINAL, wake.final)
+            }
             return PendingIntent.getBroadcast(context, REQUEST_CODE, intent, flags or PendingIntent.FLAG_IMMUTABLE)
         }
     }
