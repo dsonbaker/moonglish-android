@@ -1,34 +1,43 @@
 package com.moonglish.app.feature.onboarding
 
 import android.content.res.Configuration
+import android.view.TextureView
 import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
@@ -37,42 +46,53 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TooltipAnchorPosition
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -82,12 +102,15 @@ import androidx.compose.ui.semantics.CollectionItemInfo
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.collectionInfo
 import androidx.compose.ui.semantics.collectionItemInfo
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.paneTitle
@@ -96,9 +119,11 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.media3.common.Player
 import com.moonglish.app.R
@@ -115,45 +140,71 @@ import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.LessonCreditsSheet
+import com.moonglish.app.feature.today.LocalExerciseStillFrames
+import com.moonglish.app.feature.today.exercisePanelHeading
 import com.moonglish.app.feature.today.rememberReducedMotion
 import com.moonglish.app.feature.today.rememberScreenReaderEnabled
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import com.moonglish.app.media.ClipFrame
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import java.time.Instant
 
-/** A parte de cima (barra, trecho, controles e linha da obra) fica com 44% da altura; com fonte grande, 40%. */
-private const val TOP_FRACTION = 0.44f
-private const val TOP_FRACTION_LARGE_FONT = 0.4f
-
-/** O trecho fica numa área 9:16 contida, como na Lição. */
-private const val CLIP_ASPECT_RATIO = 9f / 16f
-
-/** "Sem legenda" fica sobre o vídeo: a fonte cresce até 1,3x da escala, não mais (estados.md, seção 9). */
-private const val NO_SUBTITLE_MAX_FONT_SCALE = 1.3f
+/**
+ * Modo respondendo: a parte de cima (trecho inteiro e pausado) fica com 40% da altura e o painel com o resto, como o
+ * exercício da S-09 com 5% a mais para as 3 alternativas caberem sem rolar no Galaxy A26 (V7). Igual com fonte grande:
+ * o painel rola por dentro e a parte de cima nunca fica abaixo de 30%.
+ */
+private const val TOP_FRACTION = 0.4f
 
 /** Quanto a S-03 encolhe no fim do gesto de voltar preditivo, mostrando que vai sair. */
 private const val BACK_PREVIEW_SCALE = 0.1f
 
-/** Largura do bloco do esqueleto que faz as vezes da pergunta. */
-private const val SKELETON_QUESTION_FRACTION = 0.7f
-
 /** O máximo de itens antes de a API dizer (o contrato fixa 8). */
 private const val DEFAULT_MAX_ITEMS = 8
 
+/** A página do teste sem item: o carregando do item 1 e o teste que não começou. */
+private const val PAGE_START = "placement_start"
+
 /**
- * S-03 Teste de nível (estados.md, seção 9). A parte de cima é sempre escura (P3 da Lição): barra com voltar, o
- * progresso "Trecho N de até 8" e "Mais opções"; o trecho sem legenda numa área 9:16 contida, tocar e pausar e
- * "Ouvir de novo"; a linha da obra sem o nível do item. O painel segue o tema do sistema: a pergunta, a dica no
- * item 1, as 3 alternativas como grupo de rádio e, fixos no rodapé, as faixas de erro, "Responder" e "Sou
- * iniciante, começar do A1". Nada na tela diz se a resposta estava certa.
- *
- * - Voltar (o da barra e o do sistema, com o gesto preditivo) leva à S-02 e descarta o teste. Com a confirmação,
- *   o menu ou o sheet abertos, o voltar fecha só eles (a janela deles recebe o voltar antes).
- * - Em segundo plano o trecho para e não volta a tocar sozinho.
- * - Com fonte grande, a parte de cima fica com 40% e a linha da obra desce para o começo do painel, que rola.
+ * Ordem do leitor de tela (estados.md, seção 9): a linha do topo primeiro; no modo respondendo, o painel antes dos
+ * controles do trecho; depois "Sem legenda", o trecho, Tocar e "Ouvir de novo" e o pé (ou a linha da obra).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+private const val TRAVERSAL_TOP_ROW = -2f
+private const val TRAVERSAL_PANEL = -1f
+private const val TRAVERSAL_NO_SUBTITLE = 0f
+private const val TRAVERSAL_CLIP = 1f
+private const val TRAVERSAL_CONTROLS = 2f
+private const val TRAVERSAL_FOOT = 3f
+
+/**
+ * Como o vídeo do trecho está enquadrado: [ContentScale.Crop] em tela cheia no modo ouvindo, [ContentScale.Fit] na
+ * parte de cima no modo respondendo. Só para os testes; o leitor de tela não lê.
+ */
+val PlacementClipContentScale = SemanticsPropertyKey<ContentScale>("PlacementClipContentScale")
+private var SemanticsPropertyReceiver.clipContentScale by PlacementClipContentScale
+
+/**
+ * S-03 Teste de nível no formato vertical do feed e da Lição (estados.md, seção 9, versão 1.1; spec 13c, V1 a V7).
+ *
+ * - **Camada fixa**, por cima de tudo e parada em todas as transições: voltar, o progresso "Trecho N de até 8" e
+ *   "Mais opções" em discos e pílula `media-scrim`, e "Sem legenda" embaixo, à esquerda.
+ * - **Modo ouvindo**, até o primeiro fim do trecho: o trecho em tela cheia, cortado como no feed (Crop), com Tocar e
+ *   "Ouvir de novo" na coluna da direita e o pé com a dica (só no item 1), a linha da obra e "Sou iniciante". Sem
+ *   pergunta na tela.
+ * - **Modo respondendo**, depois do primeiro fim: o trecho inteiro e pausado na parte de cima (40%), com o fundo
+ *   borrado (P32) e os controles à esquerda; a linha da obra numa faixa de 28 dp; o painel com a pergunta, a dica no
+ *   item 1, as 3 alternativas e, fixos no rodapé, as faixas de erro, "Responder" e "Sou iniciante". O painel sobe em
+ *   350 ms, como o exercício da S-09; com "Remover animações", esmaece em 200 ms. "Ouvir de novo" não o esconde.
+ * - **Troca de item**: depois de "Responder", o item respondido fica como está até o próximo trecho ter o primeiro
+ *   quadro, com teto de 1 s (Q19, [PlacementTestUiState.Item.waitingToEnter]); então ele sai pela borda de cima e o
+ *   próximo entra de baixo, em 350 ms, sem pager, gesto nem ação de rolagem. Com "Remover animações", esmaecimento.
+ *   O item 1, o recomeço do 409 e o fim não deslizam. No fim, o item respondido fica parado com "Teste concluído".
+ *
+ * Voltar (o disco e o do sistema, com o gesto preditivo) leva à S-02 e descarta o teste. Com a confirmação, o menu ou
+ * o sheet abertos, o voltar fecha só eles. Nada na tela diz se a resposta estava certa.
+ */
 @Composable
 fun PlacementScreen(
     state: OnboardingUiState.Placement,
@@ -180,49 +231,58 @@ fun PlacementScreen(
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader, actions) { actions.onPlacementScreenReader(screenReader) }
 
-    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     val paneTitle = stringResource(R.string.placement_title_a11y)
-    val item = test as? PlacementTestUiState.Item
+    val page = rememberPlacementPage(test)
+    val pageItem = page as? PlacementTestUiState.Item
     val progressFocus = remember { FocusRequester() }
     // Ao chegar cada item, o foco vai para o progresso, que o leitor anuncia antes de o trecho tocar.
-    LaunchedEffect(item?.item?.id, item?.shown) { if (item?.shown == true) progressFocus.requestFocusAfterFrame() }
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    if (!reducedMotion) {
-                        val scale = 1f - BACK_PREVIEW_SCALE * backProgress
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                }.background(MaterialTheme.colorScheme.surface)
-                .semantics { this.paneTitle = paneTitle }
-                .testTag(OnboardingTestTags.PLACEMENT),
-    ) {
-        MoonglishTheme(darkTheme = true) {
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .fillMaxHeight(if (largeFont) TOP_FRACTION_LARGE_FONT else TOP_FRACTION)
-                        .background(MoonglishTheme.extendedColors.mediaBackground),
-            ) {
-                PlacementTopBar(test = test, actions = actions, reducedMotion = reducedMotion, progressFocus = progressFocus)
-                PlacementClipArea(test = test, player = player, actions = actions, modifier = Modifier.weight(1f).fillMaxWidth())
-                if (item != null && !item.loading) {
-                    PlacementControls(item = item, onTogglePlay = actions::onPlacementTogglePlay, onReplay = actions::onPlacementReplay)
-                    if (!largeFont) {
-                        PlacementSource(
-                            credit = item.item.clip.credit,
-                            color = MoonglishTheme.extendedColors.onMedia,
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
-                        )
-                    }
-                }
-            }
+    LaunchedEffect(pageItem?.item?.id, pageItem?.shown) { if (pageItem?.shown == true) progressFocus.requestFocusAfterFrame() }
+    // O trecho começa abaixo da linha do topo no modo respondendo (e, com fonte grande, abaixo de "Sem legenda").
+    var topRowHeight by remember { mutableIntStateOf(0) }
+    var noSubtitleHeight by remember { mutableIntStateOf(0) }
+    val density = LocalDensity.current
+    val topInset = WindowInsets.safeDrawing.getTop(density)
+    val largeFont = density.fontScale >= LARGE_FONT_SCALE
+    val videoTop =
+        with(density) {
+            val belowRow = (topInset + topRowHeight).toDp() + MoonglishSpacing.sm
+            if (largeFont) belowRow + noSubtitleHeight.toDp() + MoonglishSpacing.sm else belowRow
         }
-        PlacementPanel(state = state, test = test, actions = actions, largeFont = largeFont, modifier = Modifier.weight(1f).fillMaxWidth())
+    MoonglishTheme(darkTheme = true) {
+        Box(
+            modifier =
+                modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        if (!reducedMotion) {
+                            val scale = 1f - BACK_PREVIEW_SCALE * backProgress
+                            scaleX = scale
+                            scaleY = scale
+                        }
+                    }.background(MoonglishTheme.extendedColors.mediaBackground)
+                    .semantics {
+                        this.paneTitle = paneTitle
+                        isTraversalGroup = true
+                    }.testTag(OnboardingTestTags.PLACEMENT),
+        ) {
+            PlacementPages(
+                page = page,
+                state = state,
+                actions = actions,
+                player = player,
+                reducedMotion = reducedMotion,
+                videoTop = videoTop,
+            )
+            PlacementFixedLayer(
+                test = test,
+                page = page,
+                actions = actions,
+                reducedMotion = reducedMotion,
+                progressFocus = progressFocus,
+                onTopRowHeight = { topRowHeight = it },
+                onNoSubtitleHeight = { noSubtitleHeight = it },
+            )
+        }
     }
     if (state.confirming) {
         BeginnerConfirmDialog(onConfirm = actions::onBeginnerConfirm, onCancel = actions::onBeginnerCancel)
@@ -230,111 +290,262 @@ fun PlacementScreen(
 }
 
 /**
- * Barra do topo, no tema escuro: voltar (com a dica do leitor), a barra de progresso no lugar do título e "Mais
- * opções"; embaixo, "Trecho N de até 8" (ou "Teste concluído"), que quebra em 2 linhas com fonte grande. A barra
- * mostra os itens já respondidos sobre 8 e completa no fim, também quando o teste para cedo.
+ * O que a S-03 mostra agora a partir do estado do controlador ([test]):
+ * - o item que chegou depois de uma resposta e ainda espera o primeiro quadro (Q19): o item respondido, como estava
+ *   no envio ("Responder" carregando);
+ * - o fim do teste: o item respondido, parado como estava ("Teste concluído" fica na camada fixa);
+ * - o item 1 (ou o do recomeço do 409) antes de o trecho ficar pronto: o carregando da página sem item;
+ * - o resto, como está.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PlacementTopBar(
+private fun rememberPlacementPage(test: PlacementTestUiState): PlacementTestUiState {
+    val last = remember { mutableStateOf<PlacementTestUiState.Item?>(null) }
+    // O item respondido como no envio, também quando a tela não chegou a desenhar o envio (resposta rápida): tudo
+    // desativado, "Responder" carregando, menu fechado.
+    val answered = last.value?.copy(sending = true, playing = false)
+    val page =
+        when (test) {
+            is PlacementTestUiState.Done -> answered ?: test
+            is PlacementTestUiState.Item ->
+                when {
+                    last.value?.item?.id == test.item.id -> test
+                    test.waitingToEnter && answered != null -> answered
+                    !test.afterAnswer && !test.shown && test.clip == PlacementClipStatus.Loading -> PlacementTestUiState.Starting
+                    else -> test
+                }
+            else -> test
+        }
+    SideEffect { if (page is PlacementTestUiState.Item) last.value = page }
+    return page
+}
+
+/** A chave da página: o item, ou a página sem item. Mudar de item com os dois na tela é a troca de baixo para cima. */
+private fun PlacementTestUiState.pageKey(): String = (this as? PlacementTestUiState.Item)?.item?.id ?: PAGE_START
+
+/**
+ * A camada do item. Troca de item a item de baixo para cima, em 350 ms com a curva de desaceleração (Q18), sem
+ * `VerticalPager`: é animação, não página arrastável, e o leitor de tela não ganha ação de rolagem nem "Próximo
+ * trecho". Com "Remover animações", e entre o carregando e um item (item 1, recomeço do 409), esmaecimento de 200 ms.
+ * A página que sai fica com o último estado que mostrou.
+ */
+@Composable
+private fun PlacementPages(
+    page: PlacementTestUiState,
+    state: OnboardingUiState.Placement,
+    actions: OnboardingActions,
+    player: Player?,
+    reducedMotion: Boolean,
+    videoTop: Dp,
+) {
+    val key = page.pageKey()
+    val shownPages = remember { mutableMapOf<String, PlacementTestUiState>() }
+    SideEffect { shownPages[key] = page }
+    AnimatedContent(
+        targetState = key,
+        transitionSpec = {
+            if (!reducedMotion && initialState != PAGE_START && targetState != PAGE_START) {
+                val slide = tween<IntOffset>(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing)
+                slideInVertically(slide) { height -> height } togetherWith slideOutVertically(slide) { height -> -height }
+            } else {
+                fadeIn(tween(MoonglishMotion.SHORT_MILLIS)) togetherWith fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
+            }
+        },
+        label = "item do teste",
+    ) { pageKey ->
+        val shown = if (pageKey == key) page else shownPages[pageKey] ?: page
+        Box(Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_PAGE)) {
+            when (shown) {
+                is PlacementTestUiState.Item ->
+                    PlacementItemPage(
+                        item = shown,
+                        state = state,
+                        actions = actions,
+                        player = player,
+                        reducedMotion = reducedMotion,
+                        videoTop = videoTop,
+                    )
+                is PlacementTestUiState.StartFailed ->
+                    key(shown.noticeCount) {
+                        val offline = shown.notice == FailureNotice.OFFLINE
+                        ClipFailure(
+                            title = if (offline) R.string.placement_offline_title else R.string.placement_error_start_title,
+                            body = if (offline) R.string.placement_offline_body else R.string.placement_error_start_body,
+                            offline = offline,
+                            onRetry = actions::onPlacementRetry,
+                            modifier = Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_START_ERROR),
+                        )
+                    }
+                else -> ClipLoading(R.string.placement_loading_first, Modifier.align(Alignment.Center))
+            }
+        }
+    }
+}
+
+/**
+ * Camada fixa (sempre no tema escuro): voltar, a pílula do progresso e "Mais opções" numa linha logo abaixo da barra
+ * de status e, com um item na tela, "Sem legenda" embaixo dela, à esquerda. A barra mostra os itens já respondidos
+ * sobre 8 e anda junto com a troca de item; no fim, completa e o texto vira "Teste concluído", também quando o teste
+ * para cedo. O texto quebra em 2 linhas dentro da pílula com fonte grande; "Sem legenda" cresce sem teto (V1).
+ */
+@Composable
+private fun PlacementFixedLayer(
     test: PlacementTestUiState,
+    page: PlacementTestUiState,
     actions: OnboardingActions,
     reducedMotion: Boolean,
     progressFocus: FocusRequester,
+    onTopRowHeight: (Int) -> Unit,
+    onNoSubtitleHeight: (Int) -> Unit,
 ) {
-    val backHint = stringResource(R.string.placement_back_hint)
-    val media = MoonglishTheme.extendedColors
-    val item = test as? PlacementTestUiState.Item
+    val item = page as? PlacementTestUiState.Item
+    val done = test is PlacementTestUiState.Done
     val maxItems = item?.item?.maxItems ?: (test as? PlacementTestUiState.Done)?.maxItems ?: DEFAULT_MAX_ITEMS
     val answered =
-        when (test) {
-            is PlacementTestUiState.Item -> test.answered
-            is PlacementTestUiState.Done -> test.maxItems
+        when {
+            done -> maxItems
+            item != null -> item.item.position - 1
             else -> 0
         }
-    val text =
-        if (test is PlacementTestUiState.Done) {
-            stringResource(R.string.placement_progress_done)
-        } else {
-            stringResource(R.string.placement_progress, item?.shownPosition ?: 1, maxItems)
-        }
-    val fraction by animateFloatAsState(
-        targetValue = (answered.toFloat() / maxItems).coerceIn(0f, 1f),
-        animationSpec = if (reducedMotion) snap() else tween(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing),
-        label = "progresso do teste",
-    )
-    TopAppBar(
-        title = {
-            Box(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .testTag(OnboardingTestTags.PLACEMENT_PROGRESS)
-                        .focusRequester(progressFocus)
-                        .focusable()
-                        .clearAndSetSemantics {
-                            contentDescription = text
-                            progressBarRangeInfo = ProgressBarRangeInfo(answered.toFloat(), 0f..maxItems.toFloat())
-                        },
-                contentAlignment = Alignment.Center,
-            ) {
-                LinearProgressIndicator(
-                    progress = { fraction },
-                    modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceContainer,
-                )
-            }
-        },
-        navigationIcon = {
-            IconButton(
-                onClick = actions::onPlacementBack,
-                modifier =
-                    Modifier
-                        .size(MoonglishSize.touchMin)
-                        .semantics {
-                            onClick(label = backHint) {
-                                actions.onPlacementBack()
-                                true
-                            }
-                        }.testTag(OnboardingTestTags.PLACEMENT_BACK),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_arrow_back),
-                    contentDescription = stringResource(R.string.placement_back_a11y),
-                )
-            }
-        },
-        actions = {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MoonglishSpacing.sm)
+                    .onSizeChanged { onTopRowHeight(it.height) }
+                    .semantics {
+                        isTraversalGroup = true
+                        traversalIndex = TRAVERSAL_TOP_ROW
+                    },
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            verticalAlignment = Alignment.Top,
+        ) {
+            BackDisc(onBack = actions::onPlacementBack)
+            ProgressPill(
+                answered = answered,
+                maxItems = maxItems,
+                text =
+                    if (done) {
+                        stringResource(R.string.placement_progress_done)
+                    } else {
+                        stringResource(R.string.placement_progress, answered + 1, maxItems)
+                    },
+                reducedMotion = reducedMotion,
+                focus = progressFocus,
+                modifier = Modifier.weight(1f),
+            )
             val shown = item?.takeUnless { it.loading }?.item
             PlacementMoreOptions(
                 itemId = shown?.id,
                 credit = shown?.clip?.credit,
                 onVisibilityChanged = actions::onPlacementOptionsVisible,
             )
-        },
-        windowInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-        colors =
-            TopAppBarDefaults.topAppBarColors(
-                containerColor = media.mediaBackground,
-                navigationIconContentColor = media.onMedia,
-                actionIconContentColor = media.onMedia,
-            ),
-    )
-    Text(
-        text = text,
-        style = MoonglishTypography.label,
-        color = media.onMedia,
-        textAlign = TextAlign.Center,
+        }
+        if (item != null) {
+            NoSubtitleLabel(
+                Modifier
+                    .padding(start = MoonglishSpacing.md, top = MoonglishSpacing.sm)
+                    .onSizeChanged { onNoSubtitleHeight(it.height) }
+                    .semantics { traversalIndex = TRAVERSAL_NO_SUBTITLE },
+            )
+        }
+    }
+}
+
+/** Voltar num disco `media-scrim` de 48 dp, com a dica do leitor ("Sai do teste..."). */
+@Composable
+private fun BackDisc(onBack: () -> Unit) {
+    val backHint = stringResource(R.string.placement_back_hint)
+    FilledIconButton(
+        onClick = onBack,
+        colors = mediaDiscColors(),
         modifier =
             Modifier
-                .fillMaxWidth()
-                .padding(horizontal = MoonglishSpacing.md)
-                // O leitor lê o progresso uma vez só, na barra.
-                .semantics { hideFromAccessibility() }
-                .testTag(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT),
+                .size(MoonglishSize.touchMin)
+                .semantics {
+                    onClick(label = backHint) {
+                        onBack()
+                        true
+                    }
+                }.testTag(OnboardingTestTags.PLACEMENT_BACK),
+    ) {
+        Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = stringResource(R.string.placement_back_a11y))
+    }
+}
+
+/**
+ * A barra determinada numa pílula `media-scrim` com "Trecho N de até 8" embaixo. O leitor lê o texto uma vez, no
+ * elemento que cobre a pílula, sem porcentagem; a barra anda em 350 ms (sem animação com "Remover animações").
+ */
+@Composable
+private fun ProgressPill(
+    answered: Int,
+    maxItems: Int,
+    text: String,
+    reducedMotion: Boolean,
+    focus: FocusRequester,
+    modifier: Modifier = Modifier,
+) {
+    val media = MoonglishTheme.extendedColors
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val fraction by animateFloatAsState(
+        targetValue = (answered.toFloat() / maxItems).coerceIn(0f, 1f),
+        animationSpec = if (reducedMotion) snap() else tween(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing),
+        label = "progresso do teste",
     )
+    Box(
+        modifier =
+            modifier
+                .heightIn(min = MoonglishSize.touchMin)
+                .clip(if (largeFont) RoundedCornerShape(MoonglishRadius.lg) else MoonglishRadius.full)
+                .background(media.mediaScrim),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = MoonglishSize.touchMin)
+                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs, Alignment.CenterVertically),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            LinearProgressIndicator(
+                progress = { fraction },
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceContainer,
+            )
+            Text(
+                text = text,
+                style = MoonglishTypography.label,
+                color = media.onMedia,
+                textAlign = TextAlign.Center,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        // O leitor lê o progresso uma vez só, no elemento da pílula inteira.
+                        .semantics { hideFromAccessibility() }
+                        .testTag(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT),
+            )
+        }
+        Box(
+            modifier =
+                Modifier
+                    .matchParentSize()
+                    .testTag(OnboardingTestTags.PLACEMENT_PROGRESS)
+                    .focusRequester(focus)
+                    .focusable()
+                    .clearAndSetSemantics {
+                        contentDescription = text
+                        progressBarRangeInfo = ProgressBarRangeInfo(answered.toFloat(), 0f..maxItems.toFloat())
+                    },
+        )
+    }
 }
 
 /**
@@ -358,9 +569,10 @@ private fun PlacementMoreOptions(
         onDispose { if (held) onVisibilityChanged(false) }
     }
     Box {
-        IconButton(
+        FilledIconButton(
             onClick = { expanded = true },
             enabled = credit != null,
+            colors = mediaDiscColors(),
             modifier = Modifier.size(MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_MORE),
         ) {
             Icon(painter = painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.lesson_more_a11y))
@@ -386,136 +598,439 @@ private fun PlacementMoreOptions(
     }
 }
 
+/** "Sem legenda" em `media-scrim`, com a fonte do sistema sem teto (V1); o leitor lê o mesmo texto. */
+@Composable
+private fun NoSubtitleLabel(modifier: Modifier = Modifier) {
+    Text(
+        text = stringResource(R.string.placement_no_subtitle),
+        style = MoonglishTypography.label,
+        color = MoonglishTheme.extendedColors.onMedia,
+        modifier =
+            modifier
+                .clip(RoundedCornerShape(MoonglishRadius.sm))
+                .background(MoonglishTheme.extendedColors.mediaScrim)
+                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
+                .testTag(OnboardingTestTags.PLACEMENT_NO_SUBTITLE),
+    )
+}
+
 /**
- * A área do trecho: o vídeo 9:16 sem legenda, com o rótulo "Sem legenda" no canto e o toque que pausa e retoma;
- * ou o carregando, ou o erro com "Tentar de novo" (o teste que não começou, o trecho que não carregou).
+ * A página de um item. O vídeo fica sempre no mesmo lugar da árvore: no primeiro fim ele só encolhe da tela cheia
+ * (Crop) para a parte de cima (Fit), sem recriar a superfície, e o quadro pausado continua na tela.
  */
 @Composable
-private fun PlacementClipArea(
-    test: PlacementTestUiState,
-    player: Player?,
+private fun PlacementItemPage(
+    item: PlacementTestUiState.Item,
+    state: OnboardingUiState.Placement,
     actions: OnboardingActions,
-    modifier: Modifier = Modifier,
+    player: Player?,
+    reducedMotion: Boolean,
+    videoTop: Dp,
 ) {
-    val item = test as? PlacementTestUiState.Item
-    Box(modifier = modifier.padding(horizontal = MoonglishSpacing.md), contentAlignment = Alignment.Center) {
-        if (item != null && !item.loading) {
-            PlacementVideo(item = item, player = player, onToggle = actions::onPlacementTogglePlay)
-        }
-        when {
-            test is PlacementTestUiState.Starting ->
-                ClipLoading(R.string.placement_loading_first)
-            test is PlacementTestUiState.StartFailed ->
-                key(test.noticeCount) {
-                    ClipFailure(
-                        title =
-                            if (test.notice ==
-                                FailureNotice.OFFLINE
-                            ) {
-                                R.string.placement_offline_title
-                            } else {
-                                R.string.placement_error_start_title
-                            },
-                        body =
-                            if (test.notice ==
-                                FailureNotice.OFFLINE
-                            ) {
-                                R.string.placement_offline_body
-                            } else {
-                                R.string.placement_error_start_body
-                            },
-                        offline = test.notice == FailureNotice.OFFLINE,
-                        onRetry = actions::onPlacementRetry,
-                        modifier = Modifier.testTag(OnboardingTestTags.PLACEMENT_START_ERROR),
+    val answering = item.questionShown
+    // A pergunta sobe (com a animação e o foco nela) só na página que o aluno ouviu até o fim aqui.
+    val listenedHere = remember { !item.questionShown }
+    val videoView = remember { mutableStateOf<TextureView?>(null) }
+    val still = rememberStillFrame(answering = answering, view = videoView, frameShown = item.shown)
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val topHeight = maxHeight * TOP_FRACTION
+        val videoArea =
+            if (answering) {
+                Modifier
+                    .fillMaxWidth()
+                    .height(topHeight)
+                    .padding(
+                        top = videoTop,
+                        bottom = MoonglishSpacing.sm,
+                        start = MoonglishSize.touchMin + MoonglishSpacing.md,
+                        end = MoonglishSize.touchMin + MoonglishSpacing.md,
                     )
-                }
-            item == null -> Unit
-            item.loading ->
-                ClipLoading(if (item.sending || item.afterAnswer) R.string.placement_loading_next else R.string.placement_loading_first)
-            item.clip == PlacementClipStatus.Loading -> ClipLoading(R.string.placement_loading_first)
-            item.clip is PlacementClipStatus.Failed -> {
-                val offline = item.clip.offline
-                ClipFailure(
-                    title = if (offline) R.string.placement_offline_title else R.string.placement_error_clip_title,
-                    body = if (offline) R.string.placement_offline_body else R.string.placement_error_clip_body,
-                    offline = offline,
-                    onRetry = actions::onPlacementRetry,
-                    modifier = Modifier.testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
-                )
+            } else {
+                Modifier.fillMaxSize()
             }
+        if (answering && still != null) {
+            // Fundo borrado das laterais (P32): o quadro em que o trecho parou, cortado para preencher a parte de cima.
+            Image(
+                bitmap = still,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .height(topHeight)
+                        .clipToBounds()
+                        .clearAndSetSemantics {},
+            )
+        }
+        PlacementVideo(
+            player = player.takeIf { item.clip !is PlacementClipStatus.Failed },
+            contentScale = if (answering) ContentScale.Fit else ContentScale.Crop,
+            onTextureView = { videoView.value = it },
+            modifier = videoArea,
+        )
+        if (answering) {
+            AnsweringLayout(
+                item = item,
+                state = state,
+                actions = actions,
+                reducedMotion = reducedMotion,
+                rises = listenedHere,
+                topHeight = topHeight,
+                videoTop = videoTop,
+            )
+        } else {
+            ListeningLayout(item = item, state = state, actions = actions)
         }
     }
 }
 
-/** O vídeo do trecho (decorativo para o leitor), coberto pelo alvo do toque que pausa e retoma. */
+/** O vídeo do trecho, decorativo para o leitor: o toque fica no alvo por cima ([ClipTapTarget]). */
 @Composable
 private fun PlacementVideo(
-    item: PlacementTestUiState.Item,
     player: Player?,
-    onToggle: () -> Unit,
+    contentScale: ContentScale,
+    onTextureView: (TextureView?) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val description = stringResource(if (item.playing) R.string.placement_clip_a11y_playing else R.string.placement_clip_a11y_paused)
-    val ready = item.clip == PlacementClipStatus.Ready
     Box(
-        modifier =
-            Modifier
-                .fillMaxHeight()
-                .aspectRatio(CLIP_ASPECT_RATIO, matchHeightConstraintsFirst = true)
-                .clip(RoundedCornerShape(MoonglishRadius.md))
-                .background(MoonglishTheme.extendedColors.mediaBackground),
+        modifier
+            .clipToBounds()
+            .semantics { clipContentScale = contentScale }
+            .testTag(OnboardingTestTags.PLACEMENT_VIDEO),
     ) {
-        if (player != null && item.clip !is PlacementClipStatus.Failed) {
+        if (player != null) {
             ClipFrame(
                 player = player,
-                contentScale = ContentScale.Fit,
-                onTextureView = {},
+                contentScale = contentScale,
+                onTextureView = onTextureView,
                 modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
                 shutter = {},
             )
         }
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .clickable(enabled = ready, onClick = onToggle)
-                    .semantics {
-                        contentDescription = description
-                        role = Role.Button
-                    }.testTag(OnboardingTestTags.PLACEMENT_CLIP),
-        )
-        NoSubtitleLabel(Modifier.align(Alignment.TopStart).padding(MoonglishSpacing.sm))
     }
 }
 
-/** "Sem legenda" sobre o vídeo, em `media-scrim`, com a fonte limitada a 1,3x; o leitor lê o mesmo texto. */
+/**
+ * O quadro em que o trecho parou, lido da `TextureView` uma vez a cada vez que a pergunta sobe (P32), assim que ela
+ * mostra um quadro do trecho. Sem leitura (ainda, ou nos testes), o fundo da parte de cima fica em `media-background`.
+ */
 @Composable
-private fun NoSubtitleLabel(modifier: Modifier = Modifier) {
-    val density = LocalDensity.current
-    CompositionLocalProvider(LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(NO_SUBTITLE_MAX_FONT_SCALE))) {
-        Surface(
-            color = MoonglishTheme.extendedColors.mediaScrim,
-            shape = RoundedCornerShape(MoonglishRadius.sm),
-            modifier = modifier.testTag(OnboardingTestTags.PLACEMENT_NO_SUBTITLE),
-        ) {
-            Text(
-                text = stringResource(R.string.placement_no_subtitle),
-                style = MoonglishTypography.label,
-                color = MoonglishTheme.extendedColors.onMedia,
-                modifier = Modifier.padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs),
+private fun rememberStillFrame(
+    answering: Boolean,
+    view: State<TextureView?>,
+    frameShown: Boolean,
+): ImageBitmap? {
+    val stills = LocalExerciseStillFrames.current
+    val shown by rememberUpdatedState(frameShown)
+    val still = remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(answering, stills) {
+        still.value = null
+        if (!answering) return@LaunchedEffect
+        val textureView = snapshotFlow { view.value?.takeIf { shown } }.filterNotNull().first()
+        still.value = stills.capture(textureView)
+    }
+    return still.value
+}
+
+/**
+ * Modo ouvindo: o toque no trecho pausa e retoma; carregando ou erro do trecho no meio da tela (a pergunta não sobe
+ * sem ouvir); a coluna de Tocar e "Ouvir de novo" à direita; o degradê decorativo e o pé `media-scrim` até a borda
+ * de baixo, com a dica do item 1, a linha da obra, a faixa de erro do A1 e "Sou iniciante" em `on-media`.
+ */
+@Composable
+private fun ListeningLayout(
+    item: PlacementTestUiState.Item,
+    state: OnboardingUiState.Placement,
+    actions: OnboardingActions,
+) {
+    val media = MoonglishTheme.extendedColors
+    val locked = item.sending || state.saving
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            ClipTapTarget(item = item, enabled = !locked, onToggle = actions::onPlacementTogglePlay, modifier = Modifier.fillMaxSize())
+            when (val clip = item.clip) {
+                is PlacementClipStatus.Failed ->
+                    ClipFailure(
+                        title = if (clip.offline) R.string.placement_offline_title else R.string.placement_error_clip_title,
+                        body = if (clip.offline) R.string.placement_offline_body else R.string.placement_error_clip_body,
+                        offline = clip.offline,
+                        onRetry = actions::onPlacementRetry,
+                        modifier = Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
+                    )
+                PlacementClipStatus.Loading -> ClipLoading(R.string.placement_loading_first, Modifier.align(Alignment.Center))
+                PlacementClipStatus.Ready -> Unit
+            }
+            ClipControls(
+                item = item,
+                enabled = !locked,
+                actions = actions,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(end = MoonglishSpacing.sm, bottom = MoonglishSpacing.md),
             )
+        }
+        // Nenhum texto no degradê: dentro dele o contraste cai num quadro claro (P41).
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .height(MoonglishSpacing.xl)
+                .background(Brush.verticalGradient(listOf(Color.Transparent, media.mediaScrim))),
+        )
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(media.mediaScrim)
+                    .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = MoonglishSpacing.md)
+                    .semantics {
+                        isTraversalGroup = true
+                        traversalIndex = TRAVERSAL_FOOT
+                    },
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+        ) {
+            if (item.item.position == 1 && item.clip == PlacementClipStatus.Ready) {
+                Text(
+                    text = stringResource(R.string.placement_hint_listen),
+                    style = MoonglishTypography.supporting,
+                    color = media.onMedia,
+                    modifier = Modifier.fillMaxWidth().testTag(OnboardingTestTags.PLACEMENT_HINT_LISTEN),
+                )
+            }
+            PlacementSource(credit = item.item.clip.credit, modifier = Modifier.fillMaxWidth())
+            state.notice?.let { notice -> BeginnerFailureBanner(notice, state.noticeCount, state.saving, actions::onBeginnerRetry) }
+            BeginnerLink(saving = state.saving, enabled = !item.sending, color = media.onMedia, onClick = actions::onBeginner)
         }
     }
 }
 
+/**
+ * Modo respondendo: a parte de cima com o toque no trecho, o carregando ou o erro curto do trecho no lugar dele
+ * (o painel continua respondível) e os controles à esquerda; a linha da obra na faixa de 28 dp; o painel, que sobe
+ * como o exercício da S-09. Quando ele termina de subir, o foco vai para a pergunta (P33d), sem anúncio extra.
+ */
+@Composable
+private fun AnsweringLayout(
+    item: PlacementTestUiState.Item,
+    state: OnboardingUiState.Placement,
+    actions: OnboardingActions,
+    reducedMotion: Boolean,
+    rises: Boolean,
+    topHeight: Dp,
+    videoTop: Dp,
+) {
+    val media = MoonglishTheme.extendedColors
+    val locked = item.sending || state.saving
+    // [rises]: a pergunta sobe agora, com a animação e depois o foco nela. A página que já abre respondendo (a
+    // Activity recriada) mostra o painel parado.
+    val panelState = remember { MutableTransitionState(!rises) }
+    panelState.targetState = true
+    val questionFocus = remember { FocusRequester() }
+    LaunchedEffect(rises) {
+        if (!rises) return@LaunchedEffect
+        snapshotFlow { panelState.isIdle && panelState.currentState }.first { it }
+        questionFocus.requestFocusAfterFrame()
+    }
+    Column(Modifier.fillMaxSize()) {
+        Box(Modifier.fillMaxWidth().height(topHeight)) {
+            val clipArea =
+                Modifier.fillMaxSize().padding(
+                    top = videoTop,
+                    bottom = MoonglishSpacing.sm,
+                    start = MoonglishSize.touchMin + MoonglishSpacing.md,
+                    end = MoonglishSize.touchMin + MoonglishSpacing.md,
+                )
+            ClipTapTarget(item = item, enabled = !locked, onToggle = actions::onPlacementTogglePlay, modifier = clipArea)
+            when (item.clip) {
+                is PlacementClipStatus.Failed ->
+                    CompactClipFailure(
+                        onRetry = actions::onPlacementRetry,
+                        modifier = clipArea.testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
+                    )
+                PlacementClipStatus.Loading ->
+                    Box(clipArea, contentAlignment = Alignment.Center) { ClipLoading(R.string.placement_loading_first) }
+                PlacementClipStatus.Ready -> Unit
+            }
+            ClipControls(
+                item = item,
+                enabled = !locked,
+                actions = actions,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = MoonglishSpacing.sm, bottom = MoonglishSpacing.sm),
+            )
+        }
+        PlacementSource(
+            credit = item.item.clip.credit,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .semantics { traversalIndex = TRAVERSAL_FOOT }
+                    .background(media.mediaScrim)
+                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
+        )
+        AnimatedVisibility(
+            visibleState = panelState,
+            enter =
+                if (reducedMotion) {
+                    fadeIn(tween(MoonglishMotion.SHORT_MILLIS))
+                } else {
+                    slideInVertically(tween(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing)) { height -> height }
+                },
+            modifier = Modifier.weight(1f).clipToBounds(),
+        ) {
+            PlacementPanel(item = item, state = state, actions = actions, questionFocus = questionFocus)
+        }
+    }
+}
+
+/** O trecho inteiro é alvo de tocar e pausar, fora dos controles: "Trecho sem legenda, tocando" ou "pausado". */
+@Composable
+private fun ClipTapTarget(
+    item: PlacementTestUiState.Item,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(if (item.playing) R.string.placement_clip_a11y_playing else R.string.placement_clip_a11y_paused)
+    Box(
+        modifier =
+            modifier
+                .clickable(enabled = enabled && item.clip == PlacementClipStatus.Ready, onClick = onToggle)
+                .semantics {
+                    contentDescription = description
+                    role = Role.Button
+                    traversalIndex = TRAVERSAL_CLIP
+                }.testTag(OnboardingTestTags.PLACEMENT_CLIP),
+    )
+}
+
+/**
+ * Tocar e pausar e "Ouvir de novo" em discos `media-scrim` de 48 dp, com o rótulo embaixo, como a coluna da S-09.
+ * Com fonte grande os rótulos somem e aparecem ampliados ao tocar e segurar. Sem 0,75x, legenda nem barra de tempo.
+ */
+@Composable
+private fun ClipControls(
+    item: PlacementTestUiState.Item,
+    enabled: Boolean,
+    actions: OnboardingActions,
+    modifier: Modifier = Modifier,
+) {
+    val ready = enabled && item.clip == PlacementClipStatus.Ready
+    val showLabels = LocalDensity.current.fontScale < LARGE_FONT_SCALE
+    Column(
+        modifier =
+            modifier.semantics {
+                isTraversalGroup = true
+                traversalIndex = TRAVERSAL_CONTROLS
+            },
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        MediaDisc(
+            iconRes = if (item.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow,
+            label = stringResource(if (item.playing) R.string.lesson_pause else R.string.lesson_play),
+            description = stringResource(if (item.playing) R.string.placement_pause_a11y else R.string.placement_play_a11y),
+            enabled = ready,
+            onClick = actions::onPlacementTogglePlay,
+            testTag = OnboardingTestTags.PLACEMENT_PLAY,
+            showLabel = showLabels,
+        )
+        MediaDisc(
+            iconRes = R.drawable.ic_replay,
+            label = stringResource(R.string.placement_replay),
+            description = stringResource(R.string.placement_replay),
+            enabled = ready,
+            onClick = actions::onPlacementReplay,
+            testTag = OnboardingTestTags.PLACEMENT_REPLAY,
+            showLabel = showLabels,
+        )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MediaDisc(
+    iconRes: Int,
+    label: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    testTag: String,
+    showLabel: Boolean,
+) {
+    val media = MoonglishTheme.extendedColors
+    val disc: @Composable () -> Unit = {
+        FilledIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            colors = mediaDiscColors(),
+            modifier =
+                Modifier
+                    .size(MoonglishSize.touchMin)
+                    .semantics { contentDescription = description }
+                    .testTag(testTag),
+        ) { Icon(painter = painterResource(iconRes), contentDescription = null) }
+    }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        if (showLabel) {
+            disc()
+            Text(
+                text = label,
+                style = MoonglishTypography.label,
+                color = media.onMedia,
+                modifier =
+                    Modifier
+                        .clip(RoundedCornerShape(MoonglishRadius.sm))
+                        .background(media.mediaScrim)
+                        .padding(horizontal = MoonglishSpacing.xs)
+                        // O disco já tem o nome para o leitor de tela.
+                        .semantics { hideFromAccessibility() },
+            )
+        } else {
+            TooltipBox(
+                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Above),
+                tooltip = { PlainTooltip { Text(text = label, style = MoonglishTypography.label) } },
+                state = rememberTooltipState(),
+            ) { disc() }
+        }
+    }
+}
+
+/** Disco `media-scrim` com o ícone em `on-media`, como os controles por cima do vídeo da S-09. */
+@Composable
+private fun mediaDiscColors() =
+    IconButtonDefaults.filledIconButtonColors(
+        containerColor = MoonglishTheme.extendedColors.mediaScrim,
+        contentColor = MoonglishTheme.extendedColors.onMedia,
+    )
+
+/** Linha da obra: obra · origem, sem o nível do item; o leitor lê "Obra: ... Origem: ...". */
+@Composable
+private fun PlacementSource(
+    credit: Credit,
+    modifier: Modifier = Modifier,
+) {
+    val description = stringResource(R.string.placement_source_a11y, credit.workTitle, credit.origin)
+    Text(
+        text = stringResource(R.string.placement_source, credit.workTitle, credit.origin),
+        style = MoonglishTypography.label,
+        color = MoonglishTheme.extendedColors.onMedia,
+        modifier =
+            modifier
+                .testTag(OnboardingTestTags.PLACEMENT_SOURCE)
+                .clearAndSetSemantics { contentDescription = description },
+    )
+}
+
 /** Indicador circular do sistema em `on-media` e o texto, anunciado como região viva educada. */
 @Composable
-private fun ClipLoading(label: Int) {
+private fun ClipLoading(
+    label: Int,
+    modifier: Modifier = Modifier,
+) {
     val text = stringResource(label)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         modifier =
-            Modifier
+            modifier
                 .testTag(OnboardingTestTags.PLACEMENT_LOADING)
                 .clearAndSetSemantics {
                     contentDescription = text
@@ -527,7 +1042,7 @@ private fun ClipLoading(label: Int) {
     }
 }
 
-/** O que houve, o que fazer e "Tentar de novo" na área do trecho; nuvem cortada sem rede, alerta nos outros casos. */
+/** O que houve, o que fazer e "Tentar de novo" sobre `media-background`; nuvem cortada sem rede, alerta nos outros. */
 @Composable
 private fun ClipFailure(
     title: Int,
@@ -537,138 +1052,137 @@ private fun ClipFailure(
     modifier: Modifier = Modifier,
 ) {
     val onMedia = MoonglishTheme.extendedColors.onMedia
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MoonglishTheme.extendedColors.mediaBackground)
-                .verticalScroll(rememberScrollState())
-                .padding(MoonglishSpacing.md),
-    ) {
+    Box(modifier = modifier.background(MoonglishTheme.extendedColors.mediaBackground), contentAlignment = Alignment.Center) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
-            modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            modifier =
+                Modifier
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.md),
         ) {
-            Icon(
-                painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
-                contentDescription = null,
-                tint = onMedia,
-            )
-            Text(text = stringResource(title), style = MoonglishTypography.itemTitle, color = onMedia, textAlign = TextAlign.Center)
-            Text(text = stringResource(body), style = MoonglishTypography.supporting, color = onMedia, textAlign = TextAlign.Center)
-        }
-        Button(
-            onClick = onRetry,
-            modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_CLIP_RETRY),
-        ) {
-            Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label)
-        }
-    }
-}
-
-/** Tocar e pausar (48 dp, o rótulo muda com o estado) e "Ouvir de novo". Sem 0,75x, sem barra de tempo. */
-@Composable
-private fun PlacementControls(
-    item: PlacementTestUiState.Item,
-    onTogglePlay: () -> Unit,
-    onReplay: () -> Unit,
-) {
-    val ready = item.clip == PlacementClipStatus.Ready
-    val onMedia = MoonglishTheme.extendedColors.onMedia
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs),
-        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        IconButton(
-            onClick = onTogglePlay,
-            enabled = ready,
-            colors = IconButtonDefaults.iconButtonColors(contentColor = onMedia),
-            modifier = Modifier.size(MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_PLAY),
-        ) {
-            Icon(
-                painter = painterResource(if (item.playing) R.drawable.ic_pause else R.drawable.ic_play_arrow),
-                contentDescription = stringResource(if (item.playing) R.string.placement_pause_a11y else R.string.placement_play_a11y),
-            )
-        }
-        FilledTonalButton(
-            onClick = onReplay,
-            enabled = ready,
-            modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_REPLAY),
-        ) {
-            Icon(painter = painterResource(R.drawable.ic_replay), contentDescription = null)
-            Spacer(Modifier.width(MoonglishSpacing.sm))
-            Text(text = stringResource(R.string.placement_replay), style = MoonglishTypography.label)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Icon(
+                    painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+                    contentDescription = null,
+                    tint = onMedia,
+                )
+                Text(text = stringResource(title), style = MoonglishTypography.itemTitle, color = onMedia, textAlign = TextAlign.Center)
+                Text(text = stringResource(body), style = MoonglishTypography.supporting, color = onMedia, textAlign = TextAlign.Center)
+            }
+            RetryButton(onRetry)
         }
     }
-}
-
-/** Linha da obra: obra · origem, sem o nível do item; o leitor lê "Obra: ... Origem: ...". */
-@Composable
-private fun PlacementSource(
-    credit: Credit,
-    color: Color,
-    modifier: Modifier = Modifier,
-) {
-    val description = stringResource(R.string.placement_source_a11y, credit.workTitle, credit.origin)
-    Text(
-        text = stringResource(R.string.placement_source, credit.workTitle, credit.origin),
-        style = MoonglishTypography.label,
-        color = color,
-        modifier =
-            modifier
-                .testTag(OnboardingTestTags.PLACEMENT_SOURCE)
-                .clearAndSetSemantics { contentDescription = description },
-    )
 }
 
 /**
- * O painel, no tema do sistema: a pergunta (cabeçalho), a dica só no item 1 e as alternativas, que rolam com
- * fonte grande; no rodapé, fixos, as faixas de erro, "Responder" e "Sou iniciante". Carregando, o esqueleto e
- * nada no rodapé; com o teste sem começar, vazio.
+ * O trecho que não toca de novo depois do primeiro fim: só a parte de cima muda, com o alerta, o título e "Tentar de
+ * novo" no lugar do trecho, sem o texto longo (o espaço é menor). O painel continua respondível.
+ */
+@Composable
+private fun CompactClipFailure(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val onMedia = MoonglishTheme.extendedColors.onMedia
+    Column(
+        modifier = modifier.background(MoonglishTheme.extendedColors.mediaBackground),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs, Alignment.CenterVertically),
+    ) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+        ) {
+            Icon(painter = painterResource(R.drawable.ic_state_error), contentDescription = null, tint = onMedia)
+            Text(
+                text = stringResource(R.string.placement_error_clip_title),
+                style = MoonglishTypography.label,
+                color = onMedia,
+                textAlign = TextAlign.Center,
+            )
+        }
+        RetryButton(onRetry)
+    }
+}
+
+@Composable
+private fun RetryButton(onRetry: () -> Unit) {
+    Button(
+        onClick = onRetry,
+        modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_CLIP_RETRY),
+    ) {
+        Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label)
+    }
+}
+
+/**
+ * O painel, no tema do sistema: a pergunta (cabeçalho), a dica só no item 1 e as alternativas, que rolam por dentro
+ * quando não cabem (fonte grande); no rodapé, fixos e acima da navegação, as faixas de erro, "Responder" e "Sou
+ * iniciante". As margens são as da medida V7: 16 dp em cima e dos lados, 4 da pergunta até a dica, 16 até a 1ª
+ * alternativa, 8 entre elas e 8 + 8 da última até "Responder".
  */
 @Composable
 private fun PlacementPanel(
+    item: PlacementTestUiState.Item,
     state: OnboardingUiState.Placement,
-    test: PlacementTestUiState,
     actions: OnboardingActions,
-    largeFont: Boolean,
-    modifier: Modifier = Modifier,
+    questionFocus: FocusRequester,
 ) {
-    val item = (test as? PlacementTestUiState.Item)?.takeUnless { it.loading }
-    Column(
-        modifier = modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
-    ) {
-        Column(
+    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+        Surface(
             modifier =
                 Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                    .fillMaxSize()
+                    .semantics { traversalIndex = TRAVERSAL_PANEL }
+                    .testTag(OnboardingTestTags.PLACEMENT_PANEL),
+            color = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
         ) {
-            when {
-                item != null -> {
-                    if (largeFont) PlacementSource(credit = item.item.clip.credit, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    PlacementQuestion(item = item, enabled = !state.confirming && !state.saving, onSelect = actions::onPlacementSelect)
+            Column {
+                Column(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .testTag(OnboardingTestTags.PLACEMENT_PANEL_SCROLL)
+                            .verticalScroll(rememberScrollState())
+                            .padding(
+                                start = MoonglishSpacing.md,
+                                end = MoonglishSpacing.md,
+                                top = MoonglishSpacing.md,
+                                bottom = MoonglishSpacing.sm,
+                            ),
+                ) {
+                    PlacementQuestion(
+                        item = item,
+                        enabled = !state.confirming && !state.saving,
+                        focus = questionFocus,
+                        onSelect = actions::onPlacementSelect,
+                    )
                 }
-                test is PlacementTestUiState.StartFailed -> Unit
-                else -> PlacementSkeleton()
-            }
-        }
-        if (item != null) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                item.sendFailure?.let { failure -> SendFailureBanner(failure = failure, noticeCount = item.noticeCount) }
-                state.notice?.let { notice -> BeginnerFailureBanner(notice, state.noticeCount, state.saving, actions::onBeginnerRetry) }
-                AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
-                BeginnerLink(saving = state.saving, onClick = actions::onBeginner)
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                            .padding(start = MoonglishSpacing.md, end = MoonglishSpacing.md, top = MoonglishSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+                ) {
+                    item.sendFailure?.let { failure -> SendFailureBanner(failure = failure, noticeCount = item.noticeCount) }
+                    state.notice?.let { notice -> BeginnerFailureBanner(notice, state.noticeCount, state.saving, actions::onBeginnerRetry) }
+                    AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
+                    BeginnerLink(
+                        saving = state.saving,
+                        enabled = !item.sending,
+                        color = MaterialTheme.colorScheme.primary,
+                        onClick = actions::onBeginner,
+                    )
+                }
             }
         }
     }
@@ -679,6 +1193,7 @@ private fun PlacementPanel(
 private fun PlacementQuestion(
     item: PlacementTestUiState.Item,
     enabled: Boolean,
+    focus: FocusRequester,
     onSelect: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -686,16 +1201,17 @@ private fun PlacementQuestion(
         text = item.item.prompt,
         style = MoonglishTypography.itemTitle,
         color = colors.onSurface,
-        modifier = Modifier.fillMaxWidth().semantics { heading() }.testTag(OnboardingTestTags.PLACEMENT_QUESTION),
+        modifier = Modifier.fillMaxWidth().exercisePanelHeading(focus).testTag(OnboardingTestTags.PLACEMENT_QUESTION),
     )
     if (item.item.position == 1) {
         Text(
             text = stringResource(R.string.placement_hint_first),
             style = MoonglishTypography.supporting,
             color = colors.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().testTag(OnboardingTestTags.PLACEMENT_HINT),
+            modifier = Modifier.fillMaxWidth().padding(top = MoonglishSpacing.xs).testTag(OnboardingTestTags.PLACEMENT_HINT),
         )
     }
+    Spacer(Modifier.height(MoonglishSpacing.md))
     val options = item.item.options
     Column(
         modifier =
@@ -766,31 +1282,6 @@ private fun PlacementOptionRow(
     }
 }
 
-/** Esqueleto da pergunta e das 3 alternativas em `skeleton`, sem brilho; fora do leitor (o carregando fala). */
-@Composable
-private fun PlacementSkeleton() {
-    val color = MoonglishTheme.extendedColors.skeleton
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag(OnboardingTestTags.PLACEMENT_SKELETON).clearAndSetSemantics {},
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-    ) {
-        Box(
-            Modifier
-                .fillMaxWidth(SKELETON_QUESTION_FRACTION)
-                .height(MoonglishSpacing.lg)
-                .background(color, RoundedCornerShape(MoonglishRadius.sm)),
-        )
-        repeat(3) {
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .height(MoonglishSize.touchMin)
-                    .background(color, RoundedCornerShape(MoonglishRadius.md)),
-            )
-        }
-    }
-}
-
 /** "Sua resposta não foi enviada" (ou "Sem internet"), acima de "Responder", anunciada ao aparecer. */
 @Composable
 private fun SendFailureBanner(
@@ -837,8 +1328,9 @@ private fun BeginnerFailureBanner(
 }
 
 /**
- * "Responder", ativo só com uma alternativa escolhida (desativado, o leitor diz por quê). Depois de uma falha ao
- * enviar, "Tentar de novo" reenvia a mesma resposta; trocar a alternativa volta a "Responder".
+ * "Responder", ativo só com uma alternativa escolhida (desativado, o leitor diz por quê). Enviando, o indicador no
+ * lugar do texto, desativado, e o leitor ouve "Carregando o próximo trecho"; nada sobre acerto. Depois de uma falha
+ * ao enviar, "Tentar de novo" reenvia a mesma resposta; trocar a alternativa volta a "Responder".
  */
 @Composable
 private fun AnswerButton(
@@ -847,6 +1339,7 @@ private fun AnswerButton(
     onClick: () -> Unit,
 ) {
     val hint = stringResource(R.string.placement_answer_disabled_hint)
+    val sendingText = stringResource(R.string.placement_loading_next)
     val chosen = item.selectedOptionId != null
     Button(
         onClick = onClick,
@@ -855,32 +1348,53 @@ private fun AnswerButton(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = MoonglishSize.touchMin)
-                .semantics { if (!chosen) stateDescription = hint }
-                .testTag(OnboardingTestTags.PLACEMENT_ANSWER),
+                .semantics {
+                    when {
+                        item.sending -> {
+                            contentDescription = sendingText
+                            liveRegion = LiveRegionMode.Polite
+                        }
+                        !chosen -> stateDescription = hint
+                    }
+                }.testTag(OnboardingTestTags.PLACEMENT_ANSWER),
     ) {
-        Text(
-            text = stringResource(if (item.sendFailure != null) R.string.common_retry else R.string.placement_answer),
-            style = MoonglishTypography.label,
-        )
+        if (item.sending) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(MoonglishSpacing.lg).clearAndSetSemantics {},
+                strokeWidth = MoonglishSpacing.xs / 2,
+            )
+        } else {
+            Text(
+                text = stringResource(if (item.sendFailure != null) R.string.common_retry else R.string.placement_answer),
+                style = MoonglishTypography.label,
+            )
+        }
     }
 }
 
-/** "Sou iniciante, começar do A1" (M10), botão de texto; gravando, o carregando no lugar do texto. */
+/**
+ * "Sou iniciante, começar do A1" (M10), botão de texto em [color] (`on-media` no pé, `primary` no painel); gravando,
+ * o carregando no lugar do texto. Desativado enquanto a resposta é enviada.
+ */
 @Composable
 private fun BeginnerLink(
     saving: Boolean,
+    enabled: Boolean,
+    color: Color,
     onClick: () -> Unit,
 ) {
     val hint = stringResource(R.string.placement_beginner_hint)
+    val active = enabled && !saving
     TextButton(
         onClick = onClick,
-        enabled = !saving,
+        enabled = active,
+        colors = ButtonDefaults.textButtonColors(contentColor = color),
         modifier =
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = MoonglishSize.touchMin)
                 .semantics {
-                    if (!saving) {
+                    if (active) {
                         onClick(label = hint) {
                             onClick()
                             true
@@ -1011,11 +1525,25 @@ private val previewItem =
             ),
     )
 
-@Preview(name = "S-03 item, claro")
-@Preview(name = "S-03 item, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "S-03 item, fonte grande", fontScale = 2f)
+@Preview(name = "S-03 ouvindo", heightDp = 832, widthDp = 384)
+@Preview(name = "S-03 ouvindo, fonte grande", heightDp = 832, widthDp = 384, fontScale = 2f)
 @Composable
-private fun PlacementItemPreview() {
+private fun PlacementListeningPreview() {
+    MoonglishTheme {
+        PlacementScreen(
+            state = OnboardingUiState.Placement(),
+            test = PlacementTestUiState.Item(item = previewItem, clip = PlacementClipStatus.Ready, shown = true, playing = true),
+            actions = PreviewActions,
+            reducedMotion = true,
+        )
+    }
+}
+
+@Preview(name = "S-03 respondendo, claro", heightDp = 832, widthDp = 384)
+@Preview(name = "S-03 respondendo, escuro", heightDp = 832, widthDp = 384, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "S-03 respondendo, fonte grande", heightDp = 832, widthDp = 384, fontScale = 2f)
+@Composable
+private fun PlacementAnsweringPreview() {
     MoonglishTheme {
         PlacementScreen(
             state = OnboardingUiState.Placement(),
@@ -1024,6 +1552,7 @@ private fun PlacementItemPreview() {
                     item = previewItem,
                     clip = PlacementClipStatus.Ready,
                     shown = true,
+                    questionShown = true,
                     selectedOptionId = previewItem.options[1].id,
                 ),
             actions = PreviewActions,
@@ -1032,7 +1561,7 @@ private fun PlacementItemPreview() {
     }
 }
 
-@Preview(name = "S-03 resposta não enviada")
+@Preview(name = "S-03 resposta não enviada", heightDp = 832, widthDp = 384)
 @Composable
 private fun PlacementSendFailurePreview() {
     MoonglishTheme {
@@ -1043,6 +1572,7 @@ private fun PlacementSendFailurePreview() {
                     item = previewItem.copy(position = 3),
                     clip = PlacementClipStatus.Ready,
                     shown = true,
+                    questionShown = true,
                     selectedOptionId = previewItem.options[0].id,
                     sendFailure = FailureNotice.ERROR,
                 ),
@@ -1052,7 +1582,7 @@ private fun PlacementSendFailurePreview() {
     }
 }
 
-@Preview(name = "S-03 carregando")
+@Preview(name = "S-03 carregando", heightDp = 832, widthDp = 384)
 @Composable
 private fun PlacementLoadingPreview() {
     MoonglishTheme {
@@ -1065,13 +1595,13 @@ private fun PlacementLoadingPreview() {
     }
 }
 
-@Preview(name = "S-03 trecho não carregou")
+@Preview(name = "S-03 trecho não carregou", heightDp = 832, widthDp = 384)
 @Composable
 private fun PlacementClipFailurePreview() {
     MoonglishTheme {
         PlacementScreen(
             state = OnboardingUiState.Placement(),
-            test = PlacementTestUiState.Item(item = previewItem, clip = PlacementClipStatus.Failed(offline = true)),
+            test = PlacementTestUiState.Item(item = previewItem, clip = PlacementClipStatus.Failed(offline = true), shown = true),
             actions = PreviewActions,
             reducedMotion = true,
         )

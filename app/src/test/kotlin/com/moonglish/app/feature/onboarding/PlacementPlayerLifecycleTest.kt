@@ -149,7 +149,8 @@ class PlacementPlayerLifecycleTest {
         pass(AFTER_RETURN_MILLIS)
         assertFalse(rig.player.playing)
         assertFalse(item.playing)
-        node(OnboardingTestTags.PLACEMENT_QUESTION).assertIsDisplayed()
+        // O item na tela, no modo ouvindo (a pergunta só sobe no fim do trecho, formato vertical).
+        node(OnboardingTestTags.PLACEMENT_CLIP).assertIsDisplayed()
         assertPlayButton(playing = false)
     }
 
@@ -185,6 +186,8 @@ class PlacementPlayerLifecycleTest {
     fun aPauseBySystemAfterAnAnswerThatWasNotSentStillReachesTheScreen() {
         open()
         clipReady(1)
+        rig.player.emit(ClipPlayerEvent.Ended(PlacementServer.clipId(1)))
+        composeRule.waitForIdle()
         server.failNextAnswerBeforeServer = httpError(500)
         node(OnboardingTestTags.placementOption(1)).performClick()
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()

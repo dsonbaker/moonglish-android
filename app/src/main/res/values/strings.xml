@@ -550,6 +550,7 @@
     <string name="placement_source">%1$s · %2$s</string>
     <string name="placement_source_a11y">Obra: %1$s. Origem: %2$s</string>
     <string name="placement_hint_first">Ouça quantas vezes quiser antes de responder.</string>
+    <string name="placement_hint_listen">Ouça o trecho. A pergunta aparece quando ele terminar.</string>
     <string name="placement_answer">Responder</string>
     <string name="placement_answer_disabled_hint">Escolha uma alternativa para responder</string>
     <string name="placement_loading_first">Carregando o trecho</string>

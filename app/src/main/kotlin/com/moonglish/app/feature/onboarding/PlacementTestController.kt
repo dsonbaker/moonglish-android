@@ -20,6 +20,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -52,10 +53,15 @@ sealed interface PlacementTestUiState {
     ) : PlacementTestUiState
 
     /**
-     * Um item. [shown]: o trecho já ficou pronto uma vez e o painel (pergunta e alternativas) aparece; até lá, o
-     * carregando com o esqueleto. [selectedOptionId] continua marcada quando o envio falha ([sendFailure]), e o
-     * "Tentar de novo" reenvia a mesma resposta. [afterAnswer]: o item chegou depois de uma resposta ("Carregando
-     * o próximo trecho", com a barra ainda no item respondido).
+     * Um item. [shown]: o trecho já ficou pronto uma vez; até lá, o carregando. [selectedOptionId] continua marcada
+     * quando o envio falha ([sendFailure]), e o "Tentar de novo" reenvia a mesma resposta. [afterAnswer]: o item
+     * chegou depois de uma resposta ("Carregando o próximo trecho", com a barra ainda no item respondido).
+     *
+     * Formato vertical (ticket 05; estados.md, seção 9): [questionShown] é o primeiro fim do trecho, quando a
+     * pergunta sobe e a tela passa ao modo respondendo; vale até o item sair, também depois de "Ouvir de novo".
+     * [swapReady] diz que o item que chegou depois de uma resposta já pode entrar de baixo para cima (Q19): o player
+     * desenhou o primeiro quadro do trecho, ou passou [SWAP_TIMEOUT_MILLIS]. Até lá a tela continua no item
+     * respondido ([waitingToEnter]).
      */
     data class Item(
         val item: PlacementItem,
@@ -67,6 +73,8 @@ sealed interface PlacementTestUiState {
         val sendFailure: FailureNotice? = null,
         val noticeCount: Int = 0,
         val afterAnswer: Boolean = false,
+        val questionShown: Boolean = false,
+        val swapReady: Boolean = false,
     ) : PlacementTestUiState {
         /** O painel mostra o carregando: enviando a resposta, ou o trecho do item que ainda não ficou pronto. */
         val loading: Boolean get() = sending || (clip == PlacementClipStatus.Loading && !shown)
@@ -77,8 +85,18 @@ sealed interface PlacementTestUiState {
         /** O "N" de "Trecho N de até 8". */
         val shownPosition: Int get() = answered + 1
 
-        /** Dá para escolher e responder: o painel está na tela, o trecho não falhou e nada está sendo enviado. */
-        val answerable: Boolean get() = !loading && clip !is PlacementClipStatus.Failed
+        /**
+         * Dá para escolher e responder: o painel está na tela e nada está sendo enviado. O trecho que falha antes do
+         * primeiro fim tira a resposta (não dá para responder sem ouvir); depois dele, o aluno já ouviu uma vez e a
+         * pergunta continua respondível (estados.md, seção 9, "Erro: trecho não toca de novo").
+         */
+        val answerable: Boolean get() = !loading && (clip !is PlacementClipStatus.Failed || questionShown)
+
+        /**
+         * O item chegou depois de uma resposta e ainda espera o primeiro quadro do trecho, até 1 s (Q19): a tela
+         * continua no item respondido, com "Responder" carregando. Pronto, falhou ou com o tempo vencido, ele entra.
+         */
+        val waitingToEnter: Boolean get() = afterAnswer && !shown && !swapReady && clip == PlacementClipStatus.Loading
     }
 
     /** O teste acabou (cedo ou no 8º item): a barra completa e "Teste concluído", antes da S-04. */
@@ -161,6 +179,9 @@ class PlacementTestController(
     /** Renovar e carregar o trecho, e o tempo limite até ele ficar pronto. */
     private var loadJob: Job? = null
     private var autoPlayJob: Job? = null
+
+    /** O teto de 1 s da espera pelo primeiro quadro do item que chegou depois de uma resposta (Q19). */
+    private var swapJob: Job? = null
 
     private var placementId: String? = null
     private var playback: Playback? = null
@@ -311,6 +332,15 @@ class PlacementTestController(
         pendingAnswer = null
         autoPlayPending = true
         _state.value = PlacementTestUiState.Item(turn.item, afterAnswer = afterAnswer)
+        swapJob?.cancel()
+        if (afterAnswer) {
+            // Q19: o próximo trecho entra quando o primeiro quadro fica pronto, mas não espera mais que isto.
+            swapJob =
+                scope.launch {
+                    delay(SWAP_TIMEOUT_MILLIS)
+                    markSwapReady()
+                }
+        }
         loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
     }
 
@@ -396,7 +426,15 @@ class PlacementTestController(
                     }
                     playback = signed
                 }
-                ensurePlayer().load(clip.id, signed.hlsUrl, positionMs)
+                val loaded = ensurePlayer()
+                loaded.load(clip.id, signed.hlsUrl, positionMs)
+                if (item?.waitingToEnter == true) {
+                    // O mesmo player: `load` põe a página de novo à espera do primeiro quadro deste trecho.
+                    launch {
+                        loaded.firstFramePages.first { PAGE in it }
+                        markSwapReady()
+                    }
+                }
                 delay(LOAD_TIMEOUT_MILLIS)
                 if (item?.clip == PlacementClipStatus.Loading) failClip()
             }
@@ -420,7 +458,8 @@ class PlacementTestController(
             is ClipPlayerEvent.Ready -> onReady()
             is ClipPlayerEvent.Ended -> {
                 ended = true
-                updateItem { it.copy(playing = false) }
+                // O primeiro fim sobe a pergunta (V3); os seguintes só param o trecho.
+                updateItem { it.copy(playing = false, questionShown = true) }
             }
             is ClipPlayerEvent.PausedBySystem -> updateItem { it.copy(playing = false) }
             is ClipPlayerEvent.Failed -> onFailed(event.httpStatus)
@@ -500,9 +539,16 @@ class PlacementTestController(
         player?.pause()
     }
 
+    /** O item que chegou depois de uma resposta pode entrar (Q19). */
+    private fun markSwapReady() {
+        swapJob?.cancel()
+        updateItem { if (it.swapReady) it else it.copy(swapReady = true) }
+    }
+
     private fun stopClip() {
         loadJob?.cancel()
         autoPlayJob?.cancel()
+        swapJob?.cancel()
         playWhenReady = false
         player?.stop()
     }
@@ -539,6 +585,9 @@ class PlacementTestController(
 
         /** Trecho que não fica pronto neste tempo mostra o erro com "Tentar de novo" (como a Lição). */
         const val LOAD_TIMEOUT_MILLIS = 20_000L
+
+        /** O máximo que o próximo trecho espera pelo primeiro quadro antes de entrar (Q19). */
+        const val SWAP_TIMEOUT_MILLIS = 1_000L
 
         private const val PAGE = 0
         private const val DEFAULT_MAX_ITEMS = 8

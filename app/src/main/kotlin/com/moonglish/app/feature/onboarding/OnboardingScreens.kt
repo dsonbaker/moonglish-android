@@ -120,7 +120,11 @@ object OnboardingTestTags {
     const val PLACEMENT_CLIP_ERROR = "placement_clip_error"
     const val PLACEMENT_START_ERROR = "placement_start_error"
     const val PLACEMENT_CLIP_RETRY = "placement_clip_retry"
-    const val PLACEMENT_SKELETON = "placement_skeleton"
+    const val PLACEMENT_VIDEO = "placement_video"
+    const val PLACEMENT_PAGE = "placement_page"
+    const val PLACEMENT_PANEL = "placement_panel"
+    const val PLACEMENT_PANEL_SCROLL = "placement_panel_scroll"
+    const val PLACEMENT_HINT_LISTEN = "placement_hint_listen"
     const val PLACEMENT_QUESTION = "placement_question"
     const val PLACEMENT_HINT = "placement_hint"
     const val PLACEMENT_OPTIONS = "placement_options"
@@ -222,7 +226,19 @@ fun OnboardingFlow(
     val shownPlacementTest = remember { mutableStateOf(placementTest) }
     SideEffect { if (state is OnboardingUiState.Placement) shownPlacementTest.value = placementTest }
     val dark = isSystemInDarkTheme()
-    OnboardingSystemBars(darkStatusBarIcons = !dark && state !is OnboardingUiState.Placement, darkNavigationBarIcons = !dark)
+    // Na S-03 a barra de status fica sempre sobre o vídeo; a de navegação, sobre o pé escuro até a pergunta subir e
+    // sobre o painel (tema do sistema) depois (estados.md, seção 9, plataforma).
+    val placementOnMedia =
+        state is OnboardingUiState.Placement &&
+            when (placementTest) {
+                is PlacementTestUiState.Item -> !placementTest.questionShown && !placementTest.waitingToEnter
+                is PlacementTestUiState.Done -> false
+                else -> true
+            }
+    OnboardingSystemBars(
+        darkStatusBarIcons = !dark && state !is OnboardingUiState.Placement,
+        darkNavigationBarIcons = !dark && !placementOnMedia,
+    )
     Surface(
         // Raiz da UI da primeira abertura: as testTags viram resource-id para o Maestro.
         modifier = modifier.fillMaxSize().semantics { testTagsAsResourceId = true },

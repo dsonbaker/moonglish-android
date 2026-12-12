@@ -86,6 +86,12 @@ class PlacementErrorPathsTest {
         composeRule.waitForIdle()
     }
 
+    /** O trecho chega ao fim: na primeira vez, a pergunta sobe (formato vertical, ticket 05). */
+    private fun clipEnded(position: Int) {
+        rig.player.emit(ClipPlayerEvent.Ended(PlacementServer.clipId(position)))
+        composeRule.waitForIdle()
+    }
+
     private fun pass(millis: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
         composeRule.waitForIdle()
@@ -126,6 +132,7 @@ class PlacementErrorPathsTest {
         open()
         clipReady(1)
         assertTrue(rig.player.playing)
+        clipEnded(1)
 
         server.failNextAnswerBeforeServer = httpError(500)
         answer(2)
@@ -206,6 +213,7 @@ class PlacementErrorPathsTest {
         assertEquals(RENEWED_URL, lastLoadedUrl())
         assertGone(OnboardingTestTags.PLACEMENT_CLIP_ERROR)
         clipReady(1)
+        clipEnded(1)
         node(OnboardingTestTags.placementOption(0)).assertIsEnabled()
         assertGone(OnboardingTestTags.PLACEMENT_CLIP_ERROR)
     }
@@ -217,6 +225,7 @@ class PlacementErrorPathsTest {
         clipReady(1)
 
         // Sem internet, o envio falha; o aluno abre os créditos enquanto espera.
+        clipEnded(1)
         rig.connectivity.setOnline(false)
         answer(0)
         node(OnboardingTestTags.PLACEMENT_SEND_NOTICE).assertIsDisplayed()
@@ -236,6 +245,7 @@ class PlacementErrorPathsTest {
         assertPlayButton(playing = true)
 
         // O mesmo com o menu aberto: o item 3 chega sem o menu, tocando sozinho.
+        clipEnded(2)
         rig.connectivity.setOnline(false)
         answer(0)
         node(OnboardingTestTags.PLACEMENT_SEND_NOTICE).assertIsDisplayed()

@@ -116,6 +116,12 @@ class PlacementTestScreenTest {
         composeRule.waitForIdle()
     }
 
+    /** O trecho chega ao fim: na primeira vez, a pergunta sobe (formato vertical, ticket 05). */
+    private fun clipEnded(position: Int) {
+        rig.player.emit(ClipPlayerEvent.Ended(PlacementServer.clipId(position)))
+        composeRule.waitForIdle()
+    }
+
     /** O tempo do relógio do app passa (o carregando mínimo depois de "Responder", o "Teste concluído"). */
     private fun pass(millis: Long) {
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(millis))
@@ -127,6 +133,7 @@ class PlacementTestScreenTest {
         correct: Boolean,
     ) {
         val index = if (correct) 0 else 1
+        clipEnded(position)
         composeRule.onNodeWithTag(OnboardingTestTags.placementOption(index)).performClick()
         composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
@@ -146,14 +153,30 @@ class PlacementTestScreenTest {
             .toSet()
 
     /**
-     * Os textos de um item pronto, sem nada que diga se a resposta anterior estava certa. A linha da obra fica de
-     * fora: o leitor lê a versão com "Obra:" e "Origem:" (conferida pela descrição).
+     * Os textos de um item no modo ouvindo, com o trecho tocando: sem pergunta e sem nada que diga se a resposta
+     * anterior estava certa; a dica de escuta só no item 1. A linha da obra fica de fora, como em [itemTexts].
+     */
+    private fun listeningTexts(position: Int): Set<String> =
+        buildSet {
+            add(text(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
+            add(text(R.string.placement_no_subtitle))
+            add(text(R.string.lesson_pause))
+            add(text(R.string.placement_replay))
+            if (position == 1) add(text(R.string.placement_hint_listen))
+            add(text(R.string.placement_beginner))
+        }
+
+    /**
+     * Os textos de um item com a pergunta à vista (depois do primeiro fim, trecho parado), sem nada que diga se a
+     * resposta anterior estava certa. A linha da obra fica de fora: o leitor lê a versão com "Obra:" e "Origem:"
+     * (conferida pela descrição).
      */
     private fun itemTexts(position: Int): Set<String> {
         val item = server.item(position)
         return buildSet {
             add(text(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
             add(text(R.string.placement_no_subtitle))
+            add(text(R.string.lesson_play))
             add(text(R.string.placement_replay))
             add(item.prompt)
             if (position == 1) add(text(R.string.placement_hint_first))
@@ -173,19 +196,20 @@ class PlacementTestScreenTest {
         open()
         start()
 
-        // Carregando o item 1: o indicador com o texto, o esqueleto, e nada de "Sou iniciante" (ainda não há teste).
+        // Carregando o item 1: o indicador com o texto, sem pergunta, e nada de "Sou iniciante" (ainda não há teste).
         node(OnboardingTestTags.PLACEMENT_LOADING)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_first))))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
-        node(OnboardingTestTags.PLACEMENT_SKELETON).assertIsDisplayed()
+        assertGone(OnboardingTestTags.PLACEMENT_QUESTION)
         assertGone(OnboardingTestTags.PLACEMENT_BEGINNER)
         assertGone(OnboardingTestTags.PLACEMENT_ANSWER)
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(1)
 
+        // Modo ouvindo (formato vertical): o trecho tocando, sem a pergunta.
         assertGone(OnboardingTestTags.PLACEMENT_LOADING)
-        assertEquals(itemTexts(1), screenTexts())
+        assertEquals(listeningTexts(1), screenTexts())
         node(OnboardingTestTags.PLACEMENT_NO_SUBTITLE).assertIsDisplayed()
         node(OnboardingTestTags.PLACEMENT_CLIP)
             .assert(
@@ -210,6 +234,10 @@ class PlacementTestScreenTest {
                     ),
                 ),
             )
+
+        // O primeiro fim do trecho sobe a pergunta.
+        clipEnded(1)
+        assertEquals(itemTexts(1), screenTexts())
         node(OnboardingTestTags.PLACEMENT_QUESTION).assert(isHeading())
         node(OnboardingTestTags.PLACEMENT_HINT).assertIsDisplayed()
         node(OnboardingTestTags.PLACEMENT_PROGRESS)
@@ -286,23 +314,28 @@ class PlacementTestScreenTest {
         open()
         start()
         clipReady(1)
+        clipEnded(1)
 
         node(OnboardingTestTags.placementOption(1)).performClick()
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
 
-        // Enviando: o carregando do próximo trecho, o esqueleto, sem "Sou iniciante" e com o progresso no item 1.
-        node(OnboardingTestTags.PLACEMENT_LOADING)
+        // Enviando: "Responder" com o carregando do próximo trecho, "Sou iniciante" desativado e o progresso no item 1.
+        node(OnboardingTestTags.PLACEMENT_ANSWER)
+            .assertIsNotEnabled()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_next))))
-        node(OnboardingTestTags.PLACEMENT_SKELETON).assertIsDisplayed()
-        assertGone(OnboardingTestTags.PLACEMENT_BEGINNER)
+        node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsNotEnabled()
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
         pass(PlacementTestController.MIN_LOADING_MILLIS)
-        node(OnboardingTestTags.PLACEMENT_LOADING)
+        // O item 2 chegou, mas o trecho ainda não tem o primeiro quadro (Q19): a tela fica no item respondido.
+        node(OnboardingTestTags.PLACEMENT_ANSWER)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_next))))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(2)
 
-        // O item 2: só os textos de um item novo (sem dica), nenhuma alternativa marcada, a barra com 1 respondido.
+        // O item 2, no modo ouvindo: só os textos de um item novo (sem dica), a barra com 1 respondido.
+        assertEquals(listeningTexts(2), screenTexts())
+        clipEnded(2)
         assertEquals(itemTexts(2), screenTexts())
         assertGone(OnboardingTestTags.PLACEMENT_HINT)
         repeat(3) { node(OnboardingTestTags.placementOption(it)).assertIsNotSelected() }
@@ -318,6 +351,7 @@ class PlacementTestScreenTest {
         clipReady(1)
         // A1 e A2 com um acerto cada, B1 com os 2 errados: o teste para cedo, no item 6.
         listOf(true, false, true, false, false).forEachIndexed { index, correct -> answer(index + 1, correct) }
+        clipEnded(6)
         node(OnboardingTestTags.placementOption(1)).performClick()
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
@@ -340,6 +374,7 @@ class PlacementTestScreenTest {
         open()
         start()
         clipReady(1)
+        clipEnded(1)
         server.failNextAnswerBeforeServer = httpError(500)
 
         node(OnboardingTestTags.placementOption(2)).performClick()
@@ -370,6 +405,7 @@ class PlacementTestScreenTest {
         open()
         start()
         clipReady(1)
+        clipEnded(1)
         rig.connectivity.setOnline(false)
 
         node(OnboardingTestTags.placementOption(0)).performClick()
@@ -399,7 +435,9 @@ class PlacementTestScreenTest {
         node(OnboardingTestTags.PLACEMENT_CLIP_ERROR).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.placement_error_clip_title), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.placement_error_clip_body), useUnmergedTree = true).assertIsDisplayed()
-        repeat(3) { node(OnboardingTestTags.placementOption(it)).assertIsNotEnabled() }
+        // A pergunta não sobe sem ouvir o trecho: nenhuma alternativa para responder.
+        assertGone(OnboardingTestTags.PLACEMENT_OPTIONS)
+        assertGone(OnboardingTestTags.PLACEMENT_ANSWER)
         node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsDisplayed().assertIsEnabled()
         assertTarget(OnboardingTestTags.PLACEMENT_CLIP_RETRY)
 
@@ -414,6 +452,7 @@ class PlacementTestScreenTest {
         )
         clipReady(1)
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        clipEnded(1)
         node(OnboardingTestTags.placementOption(0)).assertIsEnabled()
     }
 
@@ -447,6 +486,8 @@ class PlacementTestScreenTest {
         rig.connectivity.setOnline(true)
         composeRule.waitForIdle()
         clipReady(1)
+        node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsDisplayed()
+        clipEnded(1)
         node(OnboardingTestTags.PLACEMENT_QUESTION).assertIsDisplayed()
         node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsDisplayed()
         assertEquals(3, rig.api.placementCalls)
@@ -511,12 +552,13 @@ class PlacementTestScreenTest {
     }
 
     @Test
-    fun largeFontKeepsEverythingReachableWithTheSourceInThePanel() {
+    fun largeFontKeepsEverythingReachableWithTheSourceBelowTheClip() {
         open(fontScale = 2f)
         start()
         clipReady(1)
+        clipEnded(1)
 
-        // A linha da obra desce para o painel; "Responder" e "Sou iniciante" seguem fixos e com 48 dp.
+        // A linha da obra fica na faixa entre o trecho e o painel; "Responder" e "Sou iniciante" seguem fixos e com 48 dp.
         node(OnboardingTestTags.PLACEMENT_SOURCE).assertIsDisplayed()
         node(OnboardingTestTags.PLACEMENT_ANSWER).assertIsDisplayed()
         node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsDisplayed()

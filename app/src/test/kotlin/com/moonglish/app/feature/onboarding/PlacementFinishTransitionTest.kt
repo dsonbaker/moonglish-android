@@ -85,6 +85,12 @@ class PlacementFinishTransitionTest {
         composeRule.waitForIdle()
     }
 
+    /** O trecho chega ao fim pela primeira vez: a pergunta sobe (formato vertical, ticket 05). */
+    private fun clipEnded(position: Int) {
+        rig.player.emit(ClipPlayerEvent.Ended(PlacementServer.clipId(position)))
+        composeRule.waitForIdle()
+    }
+
     private fun answer(correct: Boolean) {
         composeRule.onNodeWithTag(OnboardingTestTags.placementOption(if (correct) 0 else 1)).performClick()
         composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
@@ -121,11 +127,14 @@ class PlacementFinishTransitionTest {
         // A1 e A2 com um acerto cada, B1 com os 2 errados: o teste para cedo, no item 6.
         listOf(true, false, true, false, false, false).forEachIndexed { index, correct ->
             clipReady(index + 1)
+            clipEnded(index + 1)
             answer(correct)
         }
         assertEquals(PlacementTestUiState.Done(PlacementServer.MAX_ITEMS), vm.placementTest.value)
         assertPlacementShowsFinished()
-        val skeletonWhileDone = count(OnboardingTestTags.PLACEMENT_SKELETON)
+        // O item respondido fica parado como estava no envio (estados.md, seção 9, momento 6).
+        val questionWhileDone = count(OnboardingTestTags.PLACEMENT_QUESTION)
+        assertEquals(1, questionWhileDone)
 
         // Daqui em diante a tela só anda quando o teste manda, quadro a quadro.
         composeRule.mainClock.autoAdvance = false
@@ -142,7 +151,7 @@ class PlacementFinishTransitionTest {
             if (count(OnboardingTestTags.PLACEMENT) == 0) break
             if (count(OnboardingTestTags.RESULT) > 0) transitionFrames++
             assertPlacementShowsFinished()
-            assertEquals(skeletonWhileDone, count(OnboardingTestTags.PLACEMENT_SKELETON))
+            assertEquals(questionWhileDone, count(OnboardingTestTags.PLACEMENT_QUESTION))
         }
         assertTrue("a troca para a S-04 tem quadros com a S-03 saindo", transitionFrames > 0)
         assertEquals(0, count(OnboardingTestTags.PLACEMENT))
