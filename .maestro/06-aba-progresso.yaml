@@ -1,0 +1,209 @@
+# Progresso diário, ticket 06, subtarefa d: a aba Progresso (S-07), caminho feliz. Regras no hub:
+# docs/specs/progresso-diario/ (ticket 06) e docs/design/progresso-diario/estados.md (S-07).
+# Textos iguais a strings.xml.
+#
+# 1. Estado limpo, consentimento recusado (consent_decline), meta padrão de 3 lições.
+# 2. Aba Progresso (tab_progress): a S-07 (progress_screen) com o título, o cartão "O que aparece
+#    aqui" (progress_intro, progress_intro_title) com "Ver lições de hoje" (progress_today_action, só
+#    com 0 lições) e os blocos: sequência (progress_streak), XP da semana e total (progress_xp_week,
+#    progress_xp_total), lições e reduções (progress_lessons, progress_reductions), todos com 0.
+# 3. "Ver lições de hoje" leva a Hoje (tab_today selecionada, today_feed).
+# 4. A primeira lição até a S-11, com as respostas certas (2 acertos, +20 XP).
+# 5. De volta à aba Progresso: "1 lição concluída" (plural da 06e, progress_lessons_done) e o XP
+#    somado, "20 XP esta semana" e "20 XP no total". Sem lição nova, o cartão perde "Ver lições de
+#    hoje".
+# 6. Tocar na sequência (progress_streak) abre a S-16 (streak_sheet, streak_sheet_title "Sequência").
+#
+# Contra o que roda: a api local real em 127.0.0.1:4010, com adb reverse tcp:4010 tcp:4010, o banco
+# moonglish-db com 3 lições publicadas e o app debug já instalado. Os totais vêm do servidor, e o
+# mock do contrato não guarda conclusões. Cada execução com clearState cria um aluno anônimo novo,
+# então tudo começa em 0. Os trechos vêm do HLS real do conteúdo, por isso o aparelho precisa de
+# internet. Respostas certas da lição 1 "Juro que vou matar ela" (do banco): "Juro que vou matar
+# ela." e "I swear I'm _____ kill her." (gonna).
+#
+# Fora do fluxo, já cobertos por testes de unidade no app: os estados da S-07 (carregando, erro com
+# progress_error_retry, offline e números antigos com progress_stale_retry), as regras dos números, a
+# fonte grande (uma coluna) e o plural (0, 1 e muitos): ProgressTabScreensTest, ProgressTabStatesTest,
+# ProgressTabAccessibilityTest e ProgressTabPluralTest.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId). Os blocos de número são lidos inteiros
+# pela descrição ("0 lições concluídas", "20 XP no total"), e no Galaxy essa descrição fica num nó da
+# árvore de acessibilidade sem o resource-id do bloco. Por isso os números são conferidos pelo texto
+# inteiro da descrição, que é o que se confere, igual a progress_block_a11y e progress_xp_block_a11y.
+#
+# Sem espera fixa: assertVisible (que já espera), extendedWaitUntil com tetos, scrollUntilVisible e
+# repeat que para quando o resultado aparece. 30 s: abrir o app limpo e cada passo depois de um
+# toque. 90 s: a lição abrir o exercício depois das etapas 1 e 2 com o trecho real.
+appId: com.moonglish.app
+name: 06 Aba Progresso
+tags:
+  - progresso-diario-06
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+
+# S-07 com 0 lições
+- tapOn:
+    id: tab_progress
+- extendedWaitUntil:
+    visible:
+      id: progress_streak
+    timeout: 30000
+- assertVisible:
+    id: progress_screen
+- assertVisible:
+    id: tab_progress
+    selected: true
+- assertVisible:
+    id: progress_title
+    text: "Progresso"
+- assertVisible:
+    text: "O que aparece aqui"
+    childOf:
+      id: progress_intro
+- assertVisible:
+    id: progress_today_action
+- assertVisible:
+    text: "Sequência de 0 dias\\. Maior: 0 dias\\. Congelamentos: \\d de 2\\. Abre a sequência\\."
+- assertVisible:
+    id: progress_xp_section
+    text: "XP"
+- assertVisible:
+    text: "0 XP esta semana"
+- assertVisible:
+    text: "0 XP no total"
+- scrollUntilVisible:
+    element:
+      text: "0 reduções entendidas"
+    direction: DOWN
+    timeout: 10000
+- assertVisible:
+    id: progress_lessons_section
+    text: "Lições"
+- assertVisible:
+    text: "0 lições concluídas"
+- takeScreenshot: 06-progresso--01-zero
+
+# "Ver lições de hoje" leva a Hoje
+- scrollUntilVisible:
+    element:
+      id: progress_today_action
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: progress_today_action
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+- assertVisible:
+    id: tab_today
+    selected: true
+
+# A primeira lição até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "Juro que vou matar ela."
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+
+# S-07 com 1 lição: plural no singular e XP somado
+- tapOn:
+    id: tab_progress
+- extendedWaitUntil:
+    visible:
+      text: "20 XP no total"
+    timeout: 30000
+- assertVisible:
+    text: "20 XP esta semana"
+- assertNotVisible:
+    id: progress_today_action
+- scrollUntilVisible:
+    element:
+      text: "1 lição concluída"
+    direction: DOWN
+    timeout: 10000
+- takeScreenshot: 06-progresso--02-uma-licao
+
+# A sequência abre a S-16
+- scrollUntilVisible:
+    element:
+      id: progress_streak
+    direction: UP
+    timeout: 10000
+- tapOn:
+    id: progress_streak
+- extendedWaitUntil:
+    visible:
+      id: streak_sheet
+    timeout: 30000
+- assertVisible:
+    id: streak_sheet_title
+    text: "Sequência"
+- takeScreenshot: 06-progresso--03-s16

@@ -3,13 +3,14 @@
 # LI-H2-21 (plano de teste no hub: qa/plans/licao.md).
 #
 # Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse): a lista padrão é o exemplo
-# `lista-com-proxima`, com 4 lições e a terceira em destaque.
+# `lista-com-proxima`, com 4 lições e a terceira em destaque. Também passa contra a api local real
+# (ticket 06, subtarefa d), que é o que a aba Progresso usa no aceite.
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): tab_today, tab_friends,
-# tab_progress, tab_account, today_feed, coming_soon_today_action, account_analytics_toggle e
-# coming_soon_privacy_policy. A S-40 (ModalBottomSheet, numa janela à parte) liga o
-# testTagsAsResourceId no próprio sheet: consent_decline (corrigido na 03g; hub:
-# qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
+# tab_progress, tab_account, today_feed, coming_soon_today_action, progress_screen, progress_intro,
+# progress_today_action, account_analytics_toggle e coming_soon_privacy_policy. A S-40
+# (ModalBottomSheet, numa janela à parte) liga o testTagsAsResourceId no próprio sheet:
+# consent_decline (corrigido na 03g; hub: qa/bugs/2026-11-28-s40-tags-sem-resource-id.md).
 # Sem espera fixa: só assertVisible (que já espera), extendedWaitUntil e scrollUntilVisible.
 # Capturas: takeScreenshot grava em ~/.maestro/tests/<data>/ ou em --test-output-dir, nunca no repo.
 appId: com.moonglish.app
@@ -61,16 +62,24 @@ tags:
     id: account_analytics_toggle
 - takeScreenshot: 02-amigos
 
-# Progresso
+# Progresso: desde a 06b é a S-07 (progress_screen), não mais a casca "chega em breve". Aluno novo,
+# então o cartão "O que aparece aqui" (progress_intro_title) traz "Ver lições de hoje"
+# (progress_today_action), no lugar do coming_soon_today_action da casca.
 - tapOn:
     id: tab_progress
-- assertVisible: "Progresso chega em breve" # progress_soon_title
-- assertVisible: "Aqui você vai ver as lições concluídas e as reduções que já entendeu."
+- extendedWaitUntil:
+    visible:
+      id: progress_screen
+    timeout: 15000
+- assertVisible:
+    text: "O que aparece aqui"
+    childOf:
+      id: progress_intro
 - assertVisible:
     id: tab_progress
     selected: true
 - assertVisible:
-    id: coming_soon_today_action
+    id: progress_today_action
 - assertNotVisible:
     id: coming_soon_privacy_policy
 - assertNotVisible:

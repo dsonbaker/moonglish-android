@@ -6,7 +6,8 @@
 # 2. Conta: "Meta diária" (account_daily_goal) e a opção de 1 lição (account_daily_goal_option_1);
 #    o sheet fecha sozinho ao escolher.
 # 3. Hoje: a faixa (today_goal_strip) mostra 0 de 1. A faixa é um nó só para o leitor de tela
-#    (clearAndSetSemantics), então o texto conferido é a descrição "Meta de hoje: 0 de 1 lição."
+#    (clearAndSetSemantics), então o texto conferido é a descrição. Desde a 03c ela começa pela
+#    sequência: "Sequência de 0 dias. Meta de hoje: 0 de 1 lição."
 # 4. A primeira lição até a S-11, com as respostas certas.
 # 5. S-11 na variação que cumpre a meta: "Meta do dia cumprida", filho do título (lesson_done_title), e
 #    "1 de 1 lição hoje" (lesson_done_goal_met_count). Nessa variação o bloco comum
@@ -75,7 +76,7 @@ tags:
 - extendedWaitUntil:
     visible:
       id: today_goal_strip
-      text: "Meta de hoje: 0 de 1 lição."
+      text: "Sequência de 0 dias. Meta de hoje: 0 de 1 lição."
     timeout: 30000
 - takeScreenshot: 02-meta--01-hoje-0-de-1
 
