@@ -68,7 +68,10 @@ data class LessonListDto(
     val lessons: List<LessonSummaryDto>,
 )
 
-/** `Problem` (RFC 9457). `title` e `detail` são para quem desenvolve: nunca aparecem na tela. */
+/**
+ * `Problem` (RFC 9457). `title` e `detail` são para quem desenvolve: nunca aparecem na tela. [cefrLevel] só
+ * vem no 409 `learner_has_level` (Teste de nível): o nível que o aluno já tem.
+ */
 @Serializable
 data class ProblemDto(
     val type: String = "about:blank",
@@ -76,6 +79,13 @@ data class ProblemDto(
     val status: Int = 0,
     val code: String? = null,
     val detail: String? = null,
+    @SerialName("cefr_level") val cefrLevel: String? = null,
+)
+
+/** `LearnerLevel`: o nível do aluno gravado (`POST /v1/placement/beginner`). Fica como texto, como nas lições. */
+@Serializable
+data class LearnerLevelDto(
+    @SerialName("cefr_level") val cefrLevel: String,
 )
 
 /**
@@ -341,6 +351,10 @@ data class WeekXpDto(
  * da S-16 (`streak_week`, fora de `streak`) e os totais da S-07 (ticket 06: [xp], [lessonsCompleted] e
  * [reductionsUnderstood]). Sequência, avisos, semana e totais são opcionais aqui para um servidor antigo.
  * [timezone] é dado pessoal (indica a região): nunca vai para log nem para evento.
+ *
+ * Abertura do app (Teste de nível, L7): [cefrLevel] é o nível do aluno (nulo sem nível) e
+ * [onboardingCompleted] diz se a primeira abertura foi concluída. Os dois são opcionais aqui: um servidor
+ * antigo, sem eles, não conhece o teste de nível, e a abertura segue para Hoje como antes.
  */
 @Serializable
 data class ProgressDto(
@@ -353,9 +367,12 @@ data class ProgressDto(
     val xp: WeekXpDto? = null,
     @SerialName("lessons_completed") val lessonsCompleted: Int? = null,
     @SerialName("reductions_understood") val reductionsUnderstood: Int? = null,
+    @SerialName("cefr_level") val cefrLevel: String? = null,
+    @SerialName("onboarding_completed") val onboardingCompleted: Boolean? = null,
 ) {
     override fun toString(): String =
-        "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, today=$today, streak=$streak, " +
+        "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, cefrLevel=$cefrLevel, onboardingCompleted=$onboardingCompleted, " +
+            "today=$today, streak=$streak, " +
             "pendingNotices=${pendingNotices.size}, streakWeek=${streakWeek.size}, xp=$xp, " +
             "lessonsCompleted=$lessonsCompleted, reductionsUnderstood=$reductionsUnderstood)"
 }
@@ -364,15 +381,35 @@ data class ProgressDto(
  * `ProgressSettingsRequest` (`PATCH /v1/progress/settings`). Campo nulo sai do corpo
  * (`explicitNulls = false`) e fica como está no servidor; o corpo leva [dailyGoal] ou [timezone].
  * [changedAt] só vai com a meta que ficou na fila sem rede (R4.1). [timezone] nunca vai para log.
+ *
+ * [onboardingCompleted] (Teste de nível, L7) só vai como `true`, junto com [dailyGoal], no "Fazer a primeira
+ * lição" da S-04 ([onboardingGoal]); nas outras mudanças fica nulo e sai do corpo. O contrato não aceita
+ * `false`: o construtor recusa.
  */
 @Serializable
 data class ProgressSettingsRequestDto(
     @SerialName("daily_goal") val dailyGoal: Int?,
     val timezone: String?,
     @SerialName("changed_at") val changedAt: String?,
+    @SerialName("onboarding_completed") val onboardingCompleted: Boolean? = null,
 ) {
+    init {
+        require(onboardingCompleted != false) { "onboarding_completed só vai como true" }
+        require(onboardingCompleted == null || dailyGoal != null) { "onboarding_completed só vai junto com daily_goal" }
+    }
+
     override fun toString(): String =
-        "ProgressSettingsRequestDto(dailyGoal=$dailyGoal, timezone=${if (timezone == null) "null" else "<oculto>"}, changedAt=$changedAt)"
+        "ProgressSettingsRequestDto(dailyGoal=$dailyGoal, timezone=${if (timezone == null) "null" else "<oculto>"}, " +
+            "changedAt=$changedAt, onboardingCompleted=$onboardingCompleted)"
+
+    companion object {
+        /** A meta da S-04 com a primeira abertura concluída, no mesmo pedido (L7). */
+        fun onboardingGoal(
+            dailyGoal: Int,
+            timezone: String?,
+        ): ProgressSettingsRequestDto =
+            ProgressSettingsRequestDto(dailyGoal = dailyGoal, timezone = timezone, changedAt = null, onboardingCompleted = true)
+    }
 }
 
 /**

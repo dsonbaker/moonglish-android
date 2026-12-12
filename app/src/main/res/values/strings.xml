@@ -460,6 +460,8 @@
     <string name="analytics_consent_title">Enviar dados de uso para melhorar o app?</string>
     <string name="analytics_consent_intro">Se você aceitar, o Moonglish envia ao PostHog, um serviço de análise de apps:</string>
     <string name="analytics_consent_item_lessons">As lições que você abre, conclui ou deixa no meio</string>
+    <!-- Teste de nível, decisão L5: os eventos do teste (docs/design/teste-de-nivel/textos.md). -->
+    <string name="analytics_consent_item_placement">O início do teste de nível, o nível que ele dá, se ele acaba antes do 8º trecho e se você escolhe começar do A1. Suas respostas no teste não entram.</string>
     <string name="analytics_consent_item_answers">Se você acertou ou errou cada exercício</string>
     <string name="analytics_consent_item_stages">As etapas de legenda que você usa</string>
     <string name="analytics_consent_item_reports">A categoria dos problemas que você reporta</string>
@@ -521,4 +523,59 @@
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>
+
+    <!-- Teste de nível: S-02 Boas-vindas (docs/design/teste-de-nivel/textos.md e estados.md, seção 7) -->
+    <string name="welcome_problem">“Entendo lendo, mas não entendo ouvindo.”</string>
+    <string name="welcome_body">Se é o seu caso, aqui você treina o ouvido com trechos curtos de cenas de verdade.</string>
+    <string name="welcome_test_hint">Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa.</string>
+    <string name="welcome_start">Começar</string>
+    <string name="welcome_offline_title">Sem internet</string>
+    <string name="welcome_offline_body">O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
+    <string name="welcome_offline_a11y">Sem internet. O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
+
+    <!-- Teste de nível: S-03, só com "Sou iniciante" e a confirmação neste ticket (estados.md, seção 9) -->
+    <string name="placement_title_a11y">Teste de nível</string>
+    <string name="placement_back_a11y">Voltar</string>
+    <string name="placement_back_hint">Sai do teste. As respostas até aqui não ficam salvas.</string>
+    <string name="placement_beginner">Sou iniciante, começar do A1</string>
+    <string name="placement_beginner_hint">Pede confirmação e encerra o teste com o nível A1.</string>
+    <string name="placement_beginner_saving">Salvando o nível A1</string>
+    <!-- Também na S-02, quando "Começar" não consegue saber por onde a abertura segue. -->
+    <string name="placement_error_start_title">Não deu para começar o teste</string>
+    <string name="placement_error_start_body">Confira a conexão e toque em Tentar de novo.</string>
+    <string name="placement_offline_title">Sem internet</string>
+    <string name="placement_error_beginner_title">Não deu para salvar o nível A1</string>
+    <string name="placement_error_beginner_body">Confira a conexão e toque em Tentar de novo, ou continue o teste.</string>
+    <string name="placement_beginner_confirm_title">Começar do A1?</string>
+    <string name="placement_beginner_confirm_body">O teste termina aqui e o seu nível fica A1. Depois não dá para refazer o teste.</string>
+    <string name="placement_beginner_confirm_accept">Começar do A1</string>
+    <string name="placement_beginner_confirm_cancel">Continuar o teste</string>
+
+    <!-- Teste de nível: S-04 Resultado do nível (estados.md, seção 10) -->
+    <string name="placement_result_label">Seu nível</string>
+    <!-- %1$s = sigla do nível, %2$s = nome do nível. -->
+    <string name="placement_result_a11y">Seu nível: %1$s, %2$s</string>
+    <string name="placement_level_name_a1">Iniciante</string>
+    <string name="placement_level_name_a2">Básico</string>
+    <string name="placement_level_name_b1">Intermediário</string>
+    <string name="placement_level_name_b2">Intermediário avançado</string>
+    <string name="placement_level_phrase_a1">Você reconhece palavras do dia a dia e frases simples, ditas com calma.</string>
+    <string name="placement_level_phrase_a2">Você entende frases curtas de situações do dia a dia, como um pedido ou uma apresentação, quando a fala é clara.</string>
+    <string name="placement_level_phrase_b1">Você entende o principal de conversas e cenas sobre assuntos conhecidos, quando a fala é clara.</string>
+    <string name="placement_level_phrase_b2">Você acompanha conversas e cenas na velocidade normal da fala, mesmo quando são longas.</string>
+    <string name="placement_result_beginner">Você escolheu começar do A1.</string>
+    <!-- %1$s = sigla do nível do aluno. -->
+    <string name="placement_scale_a11y">Escala dos níveis do app: A1, A2, B1 e B2. Você está no %1$s.</string>
+    <string name="placement_goal_title">Sua meta diária</string>
+    <string name="placement_goal_body">Escolha quantas lições quer fazer por dia. Dá para mudar depois em Conta.</string>
+    <plurals name="placement_goal_option">
+        <item quantity="one">%1$d lição</item>
+        <item quantity="other">%1$d lições</item>
+    </plurals>
+    <string name="placement_start_lesson">Fazer a primeira lição</string>
+    <string name="placement_goal_saving">Salvando a meta</string>
+    <string name="placement_goal_error_title">Não deu para salvar a meta</string>
+    <string name="placement_goal_error_body">Seu nível já está salvo. Toque em Tentar de novo para salvar a meta e abrir a primeira lição.</string>
+    <string name="placement_goal_offline_title">Sem internet</string>
+    <string name="placement_goal_offline_body">Seu nível já está salvo. Quando a conexão voltar, toque em Tentar de novo.</string>
 </resources>

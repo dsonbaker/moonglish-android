@@ -72,6 +72,8 @@ private const val STACKED_BUTTONS_FONT_SCALE = 1.5f
 private val consentItems =
     listOf(
         R.string.analytics_consent_item_lessons,
+        // Os eventos do teste de nível (decisão L5), entre as lições e as respostas.
+        R.string.analytics_consent_item_placement,
         R.string.analytics_consent_item_answers,
         R.string.analytics_consent_item_stages,
         R.string.analytics_consent_item_reports,

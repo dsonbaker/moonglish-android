@@ -263,6 +263,14 @@ class DailyProgressRepository(
         if (isOnline()) scope.launch { sync() } else markOffline()
     }
 
+    /**
+     * A resposta da meta gravada fora daqui (a S-04 do Teste de nível, com a primeira abertura concluída): a
+     * meta escolhida e os números do servidor passam a valer, como numa resposta de [sync].
+     */
+    fun onServerProgress(progress: ProgressDto) {
+        applyProgress(progress, includeToday = true)
+    }
+
     override fun onNoticeShown(notice: StreakNotice) {
         synchronized(lock) {
             val choice = pendingNotice?.takeIf { it.notice == notice } ?: return

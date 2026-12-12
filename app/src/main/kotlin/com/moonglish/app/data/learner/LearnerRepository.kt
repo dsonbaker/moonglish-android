@@ -18,6 +18,9 @@ import java.util.UUID
  * `installation_id` e continua o mesmo aluno.
  *
  * As falhas de rede e HTTP sobem como exceção para quem chama converter com `apiCall`.
+ *
+ * Teste de nível (L7): o 201 diz que o aluno acabou de nascer, sem nível. [createdInThisProcess] guarda isso
+ * para a abertura ir direto à S-02, sem pedir o progresso.
  */
 class LearnerRepository(
     private val api: MoonglishApi,
@@ -26,6 +29,11 @@ class LearnerRepository(
     private val newInstallationId: () -> String = { UUID.randomUUID().toString() },
 ) {
     private val mutex = Mutex()
+
+    /** O aluno foi criado (201) neste processo: ainda não tem nível. */
+    @Volatile
+    var createdInThisProcess: Boolean = false
+        private set
 
     /** Token válido para `Authorization: Bearer`. Com [forceRefresh], pede um novo à API. */
     suspend fun accessToken(forceRefresh: Boolean = false): String =
@@ -37,7 +45,11 @@ class LearnerRepository(
             }
             val installationId =
                 stored.installationId ?: newInstallationId().also { store.saveInstallationId(it) }
-            val response = api.createAnonymousLearner(AnonymousLearnerRequest(installationId))
+            val raw = api.createAnonymousLearner(AnonymousLearnerRequest(installationId))
+            if (!raw.isSuccessful) throw HttpException(raw)
+            // Corpo vazio num 2xx é resposta fora do contrato (vira InvalidResponse no apiCall).
+            val response = requireNotNull(raw.body()) { "aluno anônimo sem corpo" }
+            if (raw.code() == HTTP_CREATED) createdInThisProcess = true
             val fresh =
                 LearnerSession(
                     learnerId = response.learnerId,
@@ -68,6 +80,7 @@ class LearnerRepository(
 
     private companion object {
         const val HTTP_UNAUTHORIZED = 401
+        const val HTTP_CREATED = 201
 
         /** Renova um pouco antes de vencer, para a chamada não sair com um token no limite. */
         val EXPIRY_MARGIN: Duration = Duration.ofMinutes(1)

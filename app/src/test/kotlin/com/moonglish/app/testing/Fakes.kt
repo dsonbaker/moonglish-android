@@ -29,6 +29,7 @@ import com.moonglish.app.data.network.ContentReportDto
 import com.moonglish.app.data.network.ContentReportRequestDto
 import com.moonglish.app.data.network.ExerciseAttemptRequestDto
 import com.moonglish.app.data.network.ExerciseAttemptResultDto
+import com.moonglish.app.data.network.LearnerLevelDto
 import com.moonglish.app.data.network.LessonCompletionDto
 import com.moonglish.app.data.network.LessonCompletionRequestDto
 import com.moonglish.app.data.network.LessonDto
@@ -72,14 +73,21 @@ class FakeMoonglishApi : MoonglishApi {
     /** Respostas de `listLessons`, uma por chamada; a última se repete. */
     val lessonResponses = mutableListOf<() -> LessonListDto>({ LessonListDto(emptyList()) })
 
-    override suspend fun createAnonymousLearner(request: AnonymousLearnerRequest): AnonymousLearnerSessionDto {
+    /** `installation_id` que o servidor já conhece: a primeira chamada de cada um responde 201, as outras 200. */
+    private val knownInstallations = mutableSetOf<String>()
+
+    override suspend fun createAnonymousLearner(request: AnonymousLearnerRequest): Response<AnonymousLearnerSessionDto> {
         anonymousRequests += request
         anonymousError?.let { throw it }
-        return AnonymousLearnerSessionDto(
-            learnerId = learnerId,
-            accessToken = "token-${anonymousRequests.size}",
-            tokenType = "Bearer",
-            expiresAt = expiresAt,
+        val status = if (knownInstallations.add(request.installationId)) 201 else 200
+        return Response.success(
+            status,
+            AnonymousLearnerSessionDto(
+                learnerId = learnerId,
+                accessToken = "token-${anonymousRequests.size}",
+                tokenType = "Bearer",
+                expiresAt = expiresAt,
+            ),
         )
     }
 
@@ -207,6 +215,16 @@ class FakeMoonglishApi : MoonglishApi {
         authorizations += authorization
         settingsCalls += request
         return settingsResponse(request)
+    }
+
+    /** Resposta de "Sou iniciante"; sem valor, grava A1. */
+    var beginnerResponse: () -> LearnerLevelDto = { LearnerLevelDto("A1") }
+    var beginnerCalls = 0
+
+    override suspend fun choosePlacementBeginner(authorization: String): LearnerLevelDto {
+        authorizations += authorization
+        beginnerCalls++
+        return beginnerResponse()
     }
 }
 

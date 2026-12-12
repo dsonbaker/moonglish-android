@@ -1,5 +1,6 @@
 package com.moonglish.app.data.network
 
+import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.GET
 import retrofit2.http.Header
@@ -9,14 +10,18 @@ import retrofit2.http.Path
 
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
- * conclusões, o Reporte e o progresso (meta diária e fuso).
+ * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura) e o "Sou iniciante".
  */
 interface MoonglishApi {
-    /** Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. */
+    /**
+     * Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. Vem com a resposta inteira
+     * porque o status conta: 201 é o aluno que acabou de nascer, e a abertura vai direto à S-02 (L7). Quem
+     * chama trata o status de erro.
+     */
     @POST("v1/learners/anonymous")
     suspend fun createAnonymousLearner(
         @Body request: AnonymousLearnerRequest,
-    ): AnonymousLearnerSessionDto
+    ): Response<AnonymousLearnerSessionDto>
 
     /** Lições em ordem fixa, com o estado para o aluno do token. */
     @GET("v1/lessons")
@@ -89,4 +94,13 @@ interface MoonglishApi {
         @Header("Authorization") authorization: String,
         @Body request: ProgressSettingsRequestDto,
     ): ProgressDto
+
+    /**
+     * "Sou iniciante, começar do A1" (`choosePlacementBeginner`, S-03): grava A1 como nível do aluno. Sem
+     * corpo. O aluno que já tem nível recebe 409 `learner_has_level` com o nível dele.
+     */
+    @POST("v1/placement/beginner")
+    suspend fun choosePlacementBeginner(
+        @Header("Authorization") authorization: String,
+    ): LearnerLevelDto
 }

@@ -1,0 +1,127 @@
+package com.moonglish.app.testing
+
+import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.data.consent.ConsentPromptGate
+import com.moonglish.app.data.learner.LearnerRepository
+import com.moonglish.app.data.learner.LearnerSession
+import com.moonglish.app.data.learner.StoredLearner
+import com.moonglish.app.data.network.DayProgressDto
+import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.network.ProgressDto
+import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
+import com.moonglish.app.data.onboarding.OnboardingRepository
+import com.moonglish.app.data.onboarding.OnboardingStore
+import com.moonglish.app.data.onboarding.StoredOnboarding
+import com.moonglish.app.feature.onboarding.OnboardingViewModel
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.ResponseBody.Companion.toResponseBody
+import retrofit2.HttpException
+import retrofit2.Response
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/** O que o aparelho guarda da primeira abertura, em memória e sobrevivendo entre "processos" do teste. */
+class InMemoryOnboardingStore(
+    var stored: StoredOnboarding = StoredOnboarding(),
+) : OnboardingStore {
+    override suspend fun read(): StoredOnboarding = stored
+
+    override suspend fun write(onboarding: StoredOnboarding) {
+        stored = onboarding
+    }
+}
+
+/** Erro HTTP com o corpo `application/problem+json` do contrato (e o `cefr_level` do 409 `learner_has_level`). */
+fun problemError(
+    status: Int,
+    code: String,
+    cefrLevel: String? = null,
+): HttpException {
+    val level = cefrLevel?.let { ""","cefr_level":"$it"""" } ?: ""
+    val body = """{"type":"about:blank","title":"Conflict","status":$status,"code":"$code"$level}"""
+    return HttpException(Response.error<Any>(status, body.toResponseBody("application/problem+json".toMediaType())))
+}
+
+/** `Progress` do contrato com o nível e a primeira abertura (L7); `null` em [completed] é o servidor antigo. */
+fun progressDto(
+    cefrLevel: String?,
+    completed: Boolean?,
+    dailyGoal: Int = 3,
+): ProgressDto =
+    ProgressDto(
+        dailyGoal = dailyGoal,
+        timezone = "America/Sao_Paulo",
+        today = DayProgressDto(date = "2026-11-29", lessonsCompleted = 0, goalMet = false),
+        cefrLevel = cefrLevel,
+        onboardingCompleted = completed,
+    )
+
+/** O fuso do celular nos testes da primeira abertura. */
+val ONBOARDING_ZONE: ZoneId = ZoneId.of("America/Sao_Paulo")
+
+/** Sessão de um aluno que já existia antes do teste de nível, válida no [TEST_NOW]. */
+val OLD_LEARNER: StoredLearner =
+    StoredLearner(
+        installationId = "6f1c2b7e-3a4d-4e5f-9a8b-1c2d3e4f5a6b",
+        session = LearnerSession("0197c9e0-7a00-7000-8000-000000000001", "token-antigo", Instant.parse("2026-12-28T12:00:00Z")),
+    )
+
+/**
+ * A primeira abertura montada como no app, com a API falsa no lugar da rede: aluno anônimo de verdade
+ * ([LearnerRepository]), as chamadas reais ([NetworkOnboardingRemote]) e o [OnboardingRepository]. Cada
+ * [viewModel] é um processo novo (aluno, gate da S-40 e ViewModel), com o mesmo aparelho ([sessions], [store],
+ * [consent]).
+ */
+class OnboardingRig(
+    val api: FakeMoonglishApi = FakeMoonglishApi(),
+    val sessions: InMemoryLearnerSessionStore = InMemoryLearnerSessionStore(),
+    val store: InMemoryOnboardingStore = InMemoryOnboardingStore(),
+    val connectivity: FakeConnectivityMonitor = FakeConnectivityMonitor(),
+    val consent: FakeConsentRepository = FakeConsentRepository(),
+    val events: AnalyticsEvents = RecordingAnalyticsEvents(),
+) {
+    /** O progresso que a meta diária recebeu da S-04. */
+    val savedProgress = mutableListOf<ProgressDto>()
+
+    lateinit var learner: LearnerRepository
+        private set
+
+    lateinit var gate: ConsentPromptGate
+        private set
+
+    lateinit var repository: OnboardingRepository
+        private set
+
+    /** O corpo de cada `PATCH /v1/progress/settings`, como sai no fio. */
+    val settingsJson: List<String>
+        get() = api.settingsCalls.map { NetworkModule.json.encodeToString(ProgressSettingsRequestDto.serializer(), it) }
+
+    fun viewModel(): OnboardingViewModel {
+        learner =
+            LearnerRepository(
+                api = api,
+                store = sessions,
+                clock = Clock.fixed(TEST_NOW, ZoneOffset.UTC),
+                newInstallationId = { "0d6c5b4a-3f2e-4d1c-8b7a-6f5e4d3c2b1a" },
+            )
+        gate = ConsentPromptGate(consent)
+        repository =
+            OnboardingRepository(
+                remote = NetworkOnboardingRemote(api = api, learner = learner, json = NetworkModule.json),
+                store = store,
+                isOnline = connectivity::isOnline,
+                onProgressSaved = { savedProgress += it },
+                zone = { ONBOARDING_ZONE },
+            )
+        return OnboardingViewModel(
+            repository = repository,
+            connectivity = connectivity,
+            consent = consent,
+            promptGate = gate,
+            events = events,
+        )
+    }
+}

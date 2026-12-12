@@ -1,0 +1,30 @@
+package com.moonglish.app.navigation
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.moonglish.app.feature.onboarding.OnboardingFlow
+import com.moonglish.app.feature.onboarding.OnboardingUiState
+import com.moonglish.app.feature.onboarding.OnboardingViewModel
+
+/**
+ * A raiz da UI: a primeira abertura (S-02, S-40, S-03 e S-04) até ela ser concluída, e depois a casca com as
+ * abas ([MoonglishApp]). A casca, e com ela Hoje, só nasce em [OnboardingUiState.Today]: a lista de lições é
+ * pedida com o nível do aluno já gravado, e o onboarding não fica na pilha (o voltar em Hoje não volta à S-04).
+ */
+@Composable
+fun MoonglishRoot(
+    privacyPolicyUrl: String,
+    modifier: Modifier = Modifier,
+    reminderOpens: Int = 0,
+    onboardingViewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory),
+) {
+    val state by onboardingViewModel.uiState.collectAsStateWithLifecycle()
+    if (state == OnboardingUiState.Today) {
+        MoonglishApp(privacyPolicyUrl = privacyPolicyUrl, modifier = modifier, reminderOpens = reminderOpens)
+    } else {
+        OnboardingFlow(state = state, actions = onboardingViewModel, privacyPolicyUrl = privacyPolicyUrl, modifier = modifier)
+    }
+}

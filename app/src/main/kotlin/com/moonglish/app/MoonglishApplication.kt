@@ -7,6 +7,7 @@ import com.moonglish.app.analytics.ConsentAwareReminderEvents
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.PostHogSdk
 import com.moonglish.app.analytics.bindAnalyticsToConsent
+import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.reminder.ReminderRepository
 import com.moonglish.app.di.ApiSettings
@@ -57,6 +58,10 @@ class MoonglishApplication : Application() {
     lateinit var opening: AppOpening
         private set
 
+    /** Primeira abertura (Teste de nível): a rota da abertura, o "Sou iniciante" e a meta da S-04. */
+    lateinit var onboarding: OnboardingRepository
+        private set
+
     override fun onCreate() {
         super.onCreate()
         container =
@@ -86,6 +91,7 @@ class MoonglishApplication : Application() {
         // A meta diária lê o que ficou guardado e conversa com o servidor na abertura do app e a cada volta da
         // rede. Não começa aqui: o processo também sobe sem Activity, pelo alarme do lembrete (04f).
         dailyProgress = container.createDailyProgress(analytics)
+        onboarding = container.createOnboarding(dailyProgress)
         // O lembrete lê o que ficou guardado e agenda de novo (o celular pode ter reiniciado ou mudado de fuso).
         reminder =
             container

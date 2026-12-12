@@ -65,6 +65,8 @@ class ConsentSheetTest {
         listOf(
             R.string.analytics_consent_intro,
             R.string.analytics_consent_item_lessons,
+            // Teste de nível, L5: os eventos do teste entram entre as lições e as respostas.
+            R.string.analytics_consent_item_placement,
             R.string.analytics_consent_item_answers,
             R.string.analytics_consent_item_stages,
             R.string.analytics_consent_item_reports,

@@ -39,7 +39,7 @@ import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
 
 /**
- * Expressões do Lumi (`mascot`, CONTEXT.md) usadas na lição: a animação aprovada no hub (05f, Lottie
+ * Expressões do Lumi (`mascot`, CONTEXT.md) usadas na lição e na primeira abertura: a animação aprovada no hub (05f, Lottie
  * em `res/raw`, cópia byte a byte de `animations/lottie/`) e o quadro parado, convertido do SVG-mestre
  * de `assets/illustrations/characters/lumi/` pelo `svg2platform.py`. O último quadro de cada animação é
  * igual ao quadro parado. Expressão sem [animation] só aparece parada.
@@ -70,6 +70,12 @@ enum class MascotExpression(
      * animação aprovada). Descansa, nunca culpa (D-16).
      */
     SLEEPING(null, R.drawable.ill_lumi_dormindo, "sleeping"),
+
+    /**
+     * S-02 Boas-vindas (Teste de nível, estados.md seção 6): o Lumi ouvindo, só o quadro parado. As antenas
+     * apontam para o som: o problema da tela é ouvir.
+     */
+    LISTENING(null, R.drawable.ill_lumi_ouvindo, "listening"),
 }
 
 /** Vibração leve da reação: uma para o acerto e outra, diferente, para o erro (D-25, estados.md seção 6). */

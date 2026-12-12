@@ -23,6 +23,9 @@ import com.moonglish.app.data.lessons.NetworkLessonsRepository
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.onboarding.DataStoreOnboardingStore
+import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
+import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
@@ -66,6 +69,10 @@ private val Context.dailyProgressDataStore: DataStore<Preferences> by preference
 
 private val Context.reminderDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreReminderStore.FILE_NAME,
+)
+
+private val Context.onboardingDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreOnboardingStore.FILE_NAME,
 )
 
 /**
@@ -178,6 +185,18 @@ class AppContainer(
                     DailyGoalRules.dayProgress(dailyProgressStore.read(), date).dayMet
             },
             scope = appScope,
+        )
+
+    /**
+     * Primeira abertura (Teste de nível): a rota da abertura (L7), o "Sou iniciante" e a meta da S-04, que vai
+     * para a meta diária ([dailyProgress]). Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
+     */
+    fun createOnboarding(dailyProgress: DailyProgressRepository): OnboardingRepository =
+        OnboardingRepository(
+            remote = NetworkOnboardingRemote(api = api, learner = learnerRepository, json = NetworkModule.json),
+            store = DataStoreOnboardingStore(appContext.onboardingDataStore),
+            isOnline = connectivity::isOnline,
+            onProgressSaved = dailyProgress::onServerProgress,
         )
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */

@@ -14,10 +14,14 @@ sealed interface ApiError {
     /** Sem resposta do servidor: sem rede, DNS, conexão recusada ou tempo esgotado. */
     data object Network : ApiError
 
-    /** Resposta HTTP de erro, com o `code` estável do Problem Details (RFC 9457) quando veio. */
+    /**
+     * Resposta HTTP de erro, com o `code` estável do Problem Details (RFC 9457) quando veio. [cefrLevel] é o
+     * nível que o aluno já tem, só no 409 `learner_has_level` (Teste de nível).
+     */
     data class Http(
         val status: Int,
         val code: String?,
+        val cefrLevel: String? = null,
     ) : ApiError
 
     /** Resposta fora do contrato (JSON que não bate com os modelos). */
@@ -79,13 +83,13 @@ suspend inline fun <T> apiCall(
 
 /** Lê o `code` do corpo `application/problem+json`; sem corpo legível, fica só o status. */
 fun HttpException.toApiError(json: Json): ApiError.Http {
-    val problemCode =
+    val problem =
         try {
             response()
                 ?.errorBody()
                 ?.string()
                 ?.takeIf { it.isNotBlank() }
-                ?.let { json.decodeFromString<ProblemDto>(it).code }
+                ?.let { json.decodeFromString<ProblemDto>(it) }
         } catch (unreadable: IOException) {
             null
         } catch (invalid: SerializationException) {
@@ -93,5 +97,5 @@ fun HttpException.toApiError(json: Json): ApiError.Http {
         } catch (invalid: IllegalArgumentException) {
             null
         }
-    return ApiError.Http(status = code(), code = problemCode)
+    return ApiError.Http(status = code(), code = problem?.code, cefrLevel = problem?.cefrLevel)
 }
