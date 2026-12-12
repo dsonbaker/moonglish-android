@@ -40,9 +40,10 @@ fun interface ReminderNotifier {
 }
 
 /**
- * O alarme do lembrete no `AlarmManager` do sistema: `setWindow` com `RTC_WAKEUP` e janela de até 15 min
- * ([ReminderRules.WINDOW_MILLIS]), sem alarme exato (sem `SCHEDULE_EXACT_ALARM` nem `USE_EXACT_ALARM`,
- * spec seção 11). O alarme leva o instante agendado, para o recebedor saber de que dia ele é.
+ * O alarme do lembrete no `AlarmManager` do sistema: `setAndAllowWhileIdle` com `RTC_WAKEUP`, inexato e
+ * sem permissão nova (spec seção 11). É o tipo que o sistema deixa disparar em Doze e com a Economia de
+ * energia, dentro da cota de alarmes do app; um alarme de janela comum fica retido até o app abrir (bug do
+ * QA da 04c). O alarme leva o instante agendado, para o recebedor saber de que dia ele é.
  */
 class AlarmReminderScheduler(
     context: Context,
@@ -54,7 +55,7 @@ class AlarmReminderScheduler(
         val manager = alarms ?: return false
         val operation = ReminderAlarmReceiver.pendingIntent(context, at, PendingIntent.FLAG_UPDATE_CURRENT) ?: return false
         return try {
-            manager.setWindow(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), ReminderRules.WINDOW_MILLIS, operation)
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at.toEpochMilli(), operation)
             true
         } catch (refused: RuntimeException) {
             // Raro (limite de alarmes do sistema): a S-20 volta o interruptor e avisa.

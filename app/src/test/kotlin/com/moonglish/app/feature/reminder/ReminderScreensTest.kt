@@ -580,13 +580,24 @@ class ReminderScreensTest {
         composeRule.onNodeWithTag(ReminderTestTags.OPEN_SETTINGS).performClick()
         assertEquals(1, shell.settingsOpened)
 
-        // Permitido nos ajustes: de volta, o lembrete guardado segue ligado, sem ligar de novo.
+        // Permitido nos ajustes: de volta, o aviso some e o interruptor funciona desligado, para o aluno ligar
+        // (estados.md seção 11, 04d).
         shell.access.allowed = true
         shell.access.needsRequest = false
         composeRule.runOnIdle { shell.viewModel.refresh() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(ReminderTestTags.BLOCKED).assertDoesNotExist()
-        composeRule.onNodeWithTag(ReminderTestTags.TOGGLE).assertIsEnabled().assertIsOn()
+        composeRule.onNodeWithTag(ReminderTestTags.TOGGLE).assertIsEnabled().assertIsOff()
+        composeRule.onNodeWithTag(ReminderTestTags.TIME_ROW).assertDoesNotExist()
+        assertEquals(false, shell.rig.store.stored.enabled)
+        assertTrue(
+            shell.rig.events.names
+                .none { it == ReminderEvents.REMINDER_DISABLED },
+        )
+        // Ligar de novo volta ao horário guardado.
+        composeRule.onNodeWithTag(ReminderTestTags.TOGGLE).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(ReminderTestTags.TOGGLE).assertIsOn()
         composeRule.onNodeWithTag(ReminderTestTags.TIME_ROW).assert(hasText(clock(seven30)))
     }
 

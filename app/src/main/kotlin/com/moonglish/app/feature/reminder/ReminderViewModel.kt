@@ -85,6 +85,8 @@ class ReminderViewModel(
         val permissionRequest: Boolean = false,
         val confirmation: LocalTime? = null,
         val scheduleError: Boolean = false,
+        /** O sistema ainda mostra o pedido de permissão depois de 1 recusa (`shouldShowRequestPermissionRationale`). */
+        val canAskAgain: Boolean = false,
         /** Sobe a cada volta para o app: a permissão e "hoje" são lidos de novo. */
         val refreshes: Int = 0,
     )
@@ -104,7 +106,7 @@ class ReminderViewModel(
         return ReminderUiState(
             enabled = state.enabled,
             time = state.timeOrNull,
-            blocked = ReminderRules.blocked(state, access.allowed(), access.needsRequest()),
+            blocked = ReminderRules.blocked(state, access.allowed(), access.needsRequest(), ui.canAskAgain),
             cardTime = suggested?.takeIf { ReminderRules.cardVisible(state) },
             reofferTime = (suggested ?: repository.proposedTime()).takeIf { ReminderRules.reofferVisible(state, today) },
             sheet = ui.sheet,
@@ -132,11 +134,13 @@ class ReminderViewModel(
         repository.saveTime(time)
         when {
             access.allowed() -> finishEnable(time, sheet.source)
-            access.needsRequest() -> {
+            // Primeira vez ou depois de 1 recusa: o pedido do sistema sai de novo (estados.md seção 12).
+            ReminderRules.asksSystem(repository.state.value, access.needsRequest(), local.value.canAskAgain) -> {
                 repository.onPermissionAsked()
                 local.update { it.copy(permissionRequest = true) }
             }
-            // Bloqueado no celular: o sistema não mostra pedido nenhum, e a permissão termina negada (L5).
+            // Bloqueado no celular (2 recusas, ou Android 12 com as notificações desligadas): o sistema não
+            // mostra pedido nenhum, o app vai direto ao aviso e a permissão termina negada (L5).
             else -> denied(sheet.source)
         }
     }
@@ -146,9 +150,15 @@ class ReminderViewModel(
         local.update { it.copy(permissionRequest = false) }
     }
 
-    /** Resposta do pedido do sistema (S-30); sem o diálogo na tela (2 recusas), chega negada na hora. */
-    fun onPermissionResult(granted: Boolean) {
-        local.update { it.copy(permissionRequest = false) }
+    /**
+     * Resposta do pedido do sistema (S-30); sem o diálogo na tela (2 recusas), chega negada na hora.
+     * [canAskAgain] diz se o sistema ainda mostra o pedido num novo toque (depois de 1 recusa).
+     */
+    fun onPermissionResult(
+        granted: Boolean,
+        canAskAgain: Boolean = false,
+    ) {
+        local.update { it.copy(permissionRequest = false, canAskAgain = canAskAgain) }
         val sheet = local.value.sheet ?: return
         if (granted && access.allowed()) finishEnable(sheet.time, sheet.source) else denied(sheet.source)
     }
@@ -197,13 +207,18 @@ class ReminderViewModel(
     }
 
     /**
-     * O app voltou para a frente (inclusive dos ajustes do sistema, S-38): a permissão é lida de novo. Se
-     * ficou permitida com a S-21 no aviso de bloqueado, ela volta para a escolha da hora.
+     * O app voltou para a frente (inclusive dos ajustes do sistema, S-38): a permissão é lida de novo, com
+     * [canAskAgain] quando a tela sabe dizer se o sistema ainda mostra o pedido. Bloqueado com o lembrete
+     * ligado, ele desliga sem `reminder_disabled` (L11); permitido de novo, o aviso some e o interruptor fica
+     * desligado, para o aluno ligar (estados.md seção 11). Se ficou permitida com a S-21 no aviso de
+     * bloqueado, ela volta para a escolha da hora.
      */
-    fun refresh() {
+    fun refresh(canAskAgain: Boolean? = null) {
+        val allowed = access.allowed()
+        if (allowed) repository.onAllowed() else repository.onBlocked()
         local.update { ui ->
-            val sheet = ui.sheet?.takeIf { it.denied && access.allowed() }?.copy(denied = false) ?: ui.sheet
-            ui.copy(sheet = sheet, refreshes = ui.refreshes + 1)
+            val sheet = ui.sheet?.takeIf { it.denied && allowed }?.copy(denied = false) ?: ui.sheet
+            ui.copy(sheet = sheet, canAskAgain = canAskAgain ?: ui.canAskAgain, refreshes = ui.refreshes + 1)
         }
     }
 

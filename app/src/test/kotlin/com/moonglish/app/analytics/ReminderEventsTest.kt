@@ -283,14 +283,15 @@ class ReminderEventsTest {
         access.allowed = false
         viewModel.refresh()
         assertEquals(true, viewModel.uiState.value.blocked)
-        // O alarme do dia chega e nada sai, sem desligar o lembrete.
+        // O lembrete desliga sem evento (04d, estados.md seção 11); o alarme do dia que ainda chegasse não mostra nada.
         setup.rig.moveTo(today, "19:35")
         runBlocking { setup.rig.repository.onAlarm(at(today, "19:30")) }
         // O interruptor da S-20 fica indisponível com o bloqueio: tocar não desliga.
         viewModel.onToggle(true)
 
         assertTrue(setup.names.none { it == ReminderEvents.REMINDER_DISABLED })
-        assertEquals(true, setup.rig.store.stored.enabled)
+        assertEquals(false, setup.rig.store.stored.enabled)
+        assertEquals(true, setup.rig.store.stored.blockedOff)
         assertTrue(setup.names.isEmpty())
     }
 }

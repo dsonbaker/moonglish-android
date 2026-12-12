@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import android.text.format.DateFormat
 import androidx.activity.compose.LocalActivity
@@ -82,6 +83,7 @@ import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.core.app.ActivityCompat
 import com.moonglish.app.R
 import com.moonglish.app.data.reminder.ReminderSource
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -199,6 +201,22 @@ fun rememberNotificationPermissionRequester(onResult: (Boolean) -> Unit): Notifi
     val latest by rememberUpdatedState(onResult)
     val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted -> latest(granted) }
     return remember(launcher) { NotificationPermissionRequester { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+}
+
+/**
+ * Se o sistema ainda mostra o pedido de POST_NOTIFICATIONS num novo toque: depois de 1 recusa, sim; depois
+ * de 2, não (estados.md seção 12). Lido na tela, que é quem tem a Activity.
+ */
+@Composable
+fun rememberNotificationRationale(): () -> Boolean {
+    val activity = LocalActivity.current
+    return remember(activity) {
+        {
+            activity != null &&
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
 }
 
 /**

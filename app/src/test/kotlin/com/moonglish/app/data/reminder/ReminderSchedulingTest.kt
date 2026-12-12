@@ -108,6 +108,8 @@ class ReminderSchedulingTest {
 
     @Before
     fun setUp() {
+        // O lembrete do próprio app reagenda ao abrir, fora da thread principal: espera ele terminar antes.
+        ReminderHarness.awaitAppReminderStarted(app)
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         // O lembrete que o app agendou ao abrir sai da conta: cada teste agenda o seu.
         alarms.scheduledAlarms.mapNotNull { it.operation }.forEach { context.getSystemService(AlarmManager::class.java).cancel(it) }
@@ -124,8 +126,9 @@ class ReminderSchedulingTest {
         val alarm = onlyAlarm()
         assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
         assertEquals(at(today, "19:30").toEpochMilli(), alarm.triggerAtMs)
-        assertTrue(alarm.windowLengthMs in 1..ReminderRules.WINDOW_MILLIS)
-        assertEquals(15 * 60 * 1000L, ReminderRules.WINDOW_MILLIS)
+        // 04d: inexato e liberado em Doze e na Economia de energia (allow-while-idle), não alarme exato.
+        assertTrue(alarm.isAllowWhileIdle)
+        assertTrue(alarm.windowLengthMs != 0L)
 
         // Às 20:00, 19:30 de hoje já passou: o primeiro fica para amanhã.
         rig.moveTo(today, "20:00")

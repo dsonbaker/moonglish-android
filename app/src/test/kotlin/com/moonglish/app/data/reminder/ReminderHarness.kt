@@ -1,8 +1,12 @@
 package com.moonglish.app.data.reminder
 
+import android.os.Looper
+import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.ReminderEventSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import org.robolectric.Shadows.shadowOf
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -10,6 +14,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** O que os testes do lembrete dividem: relógio falso, arquivo em memória e os falsos do sistema. */
 internal object ReminderHarness {
@@ -117,6 +122,26 @@ internal object ReminderHarness {
             clock.instant = at(date, time, zone())
         }
     }
+
+    /**
+     * Espera o lembrete do próprio app terminar a leitura e o reagendamento da abertura, que rodam fora da
+     * thread principal e chamam o `AlarmManager` do Robolectric, servido pela thread principal. Por isso a
+     * espera roda a fila da thread principal em vez de bloqueá-la; passou do prazo, o teste falha.
+     */
+    fun awaitAppReminderStarted(app: MoonglishApplication) {
+        val done = AtomicBoolean(false)
+        CoroutineScope(Dispatchers.Unconfined).launch {
+            app.reminder.awaitStarted()
+            done.set(true)
+        }
+        val deadline = System.nanoTime() + START_DEADLINE_NANOS
+        while (!done.get()) {
+            shadowOf(Looper.getMainLooper()).idle()
+            check(System.nanoTime() < deadline) { "o lembrete do app não terminou de abrir" }
+        }
+    }
+
+    private const val START_DEADLINE_NANOS = 10_000_000_000L
 
     fun rig(
         stored: ReminderState = ReminderState(),

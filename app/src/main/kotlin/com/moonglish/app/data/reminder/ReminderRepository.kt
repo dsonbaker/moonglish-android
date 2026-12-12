@@ -53,13 +53,25 @@ class ReminderRepository(
     /** O que mudou antes de o arquivo ser lido: vale por cima do guardado. */
     private val beforeLoad = mutableListOf<(ReminderState) -> ReminderState>()
 
+    private val startDone = CompletableDeferred<Unit>()
+
     /** Lê o que ficou guardado e agenda o lembrete de novo (uma vez por processo). */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            load()
-            reschedule()
+            try {
+                load()
+                reschedule()
+            } finally {
+                startDone.complete(Unit)
+            }
         }
+    }
+
+    /** Espera a leitura e o reagendamento da abertura terminarem (eles rodam fora da tela). */
+    suspend fun awaitStarted() {
+        start()
+        startDone.await()
     }
 
     /** Hoje no fuso do celular. */
@@ -164,6 +176,22 @@ class ReminderRepository(
         if (!scheduler.schedule(at)) return false
         update { it.copy(time = time.toStored()) }
         return true
+    }
+
+    /**
+     * O app viu o celular bloqueando as notificações com o lembrete ligado: desliga e cancela o alarme, sem
+     * `reminder_disabled` (L11). Na volta com a permissão dada, ele aparece desligado (estados.md seção 11).
+     */
+    fun onBlocked() {
+        if (!_state.value.enabled) return
+        scheduler.cancel()
+        update(ReminderRules::offByBlock)
+    }
+
+    /** O celular voltou a permitir as notificações: o aviso de bloqueado some. */
+    fun onAllowed() {
+        if (!_state.value.blockedOff) return
+        update { it.copy(blockedOff = false) }
     }
 
     /** O toque na notificação abriu o app (`reminder_opened`, com a variação). */

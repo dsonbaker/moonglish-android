@@ -6,7 +6,7 @@
     <!-- Saber se há rede: Hoje mostra "Sem internet" e tenta de novo quando a rede volta (H1). Sem pedido ao aluno. -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Lembrete diário (S-21, S-30): pedida só quando o aluno toca em "Ativar lembrete", no Android 13+.
-         Sem alarme exato: o lembrete usa a janela de até 15 min do AlarmManager (spec, seção 11). -->
+         Sem alarme exato: o lembrete é um alarme inexato que dispara em Doze (setAndAllowWhileIdle). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- O lembrete agendado volta depois de o celular reiniciar. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />

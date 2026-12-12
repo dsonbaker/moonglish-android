@@ -24,9 +24,6 @@ import java.util.Locale
  *   lição, a 2 usa a versão `_generic`.
  */
 object ReminderRules {
-    /** Quanto o Android pode atrasar o aviso para juntar alarmes (spec, seção 11): no máximo 15 min. */
-    const val WINDOW_MILLIS: Long = 15 * 60 * 1_000L
-
     /** Quantas variações de texto se alternam (marketing/lifecycle/push/lembrete-diario-01 a 04). */
     const val VARIATIONS = 4
 
@@ -134,6 +131,7 @@ object ReminderRules {
             time = time.toStored(),
             enabledOn = today.toString(),
             offer = OfferStage.CLOSED,
+            blockedOff = false,
         )
 
     /** Quantos dias o lembrete ficou ligado até [today] (`reminder_disabled`). */
@@ -159,14 +157,33 @@ object ReminderRules {
 
     /**
      * As notificações estão bloqueadas pelo celular (S-20, S-38): o sistema não deixa o aviso sair e não é
-     * só o pedido do Android 13+ ainda não feito ([needsRequest] sem [ReminderState.permissionAsked]).
-     * Permissão revogada com o lembrete ligado conta como bloqueada, sem desligar o lembrete (L11).
+     * só o pedido do Android 13+ ainda por fazer. O pedido ainda sai sem [ReminderState.permissionAsked] e,
+     * depois de 1 recusa, enquanto o sistema ainda mostra o pedido ([canAskAgain], estados.md seção 12).
+     * Permissão revogada com o lembrete ligado também conta como bloqueada ([ReminderState.blockedOff]).
      */
     fun blocked(
         state: ReminderState,
         allowed: Boolean,
         needsRequest: Boolean,
-    ): Boolean = !allowed && (!needsRequest || state.permissionAsked || state.enabled)
+        canAskAgain: Boolean = false,
+    ): Boolean = !allowed && (!needsRequest || state.enabled || state.blockedOff || (state.permissionAsked && !canAskAgain))
+
+    /**
+     * "Ativar lembrete" chama o pedido do sistema (S-30): no Android 13+ sem a permissão, na primeira vez e
+     * depois de 1 recusa. Depois de 2, o sistema não mostra mais o pedido e o app vai direto ao aviso.
+     */
+    fun asksSystem(
+        state: ReminderState,
+        needsRequest: Boolean,
+        canAskAgain: Boolean,
+    ): Boolean = needsRequest && (!state.permissionAsked || canAskAgain)
+
+    /**
+     * O celular bloqueou as notificações com o lembrete ligado: ele desliga, sem `reminder_disabled` (L11), e
+     * fica marcado como desligado pelo bloqueio. Na volta dos ajustes com a permissão dada, o interruptor
+     * aparece desligado, para o aluno ligar (estados.md seção 11).
+     */
+    fun offByBlock(state: ReminderState): ReminderState = if (state.enabled) state.copy(enabled = false, blockedOff = true) else state
 
     /** O que fazer quando o alarme do dia [scheduledDate] toca em [today]. */
     fun decide(
@@ -314,6 +331,8 @@ data class ReminderState(
     val reofferOn: String? = null,
     /** O app já pediu POST_NOTIFICATIONS (Android 13+): daí em diante, negado é bloqueado. */
     val permissionAsked: Boolean = false,
+    /** O lembrete desligou porque o celular bloqueou as notificações (S-20 bloqueada, sem evento). */
+    val blockedOff: Boolean = false,
     /** A variação da próxima notificação (1 a 4). */
     val nextVariation: Int = 1,
     /** O dia da última notificação que saiu: no máximo 1 por dia. */

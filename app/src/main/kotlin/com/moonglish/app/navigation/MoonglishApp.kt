@@ -94,6 +94,7 @@ import com.moonglish.app.feature.reminder.ReminderViewModel
 import com.moonglish.app.feature.reminder.formatReminderTime
 import com.moonglish.app.feature.reminder.openNotificationSettings
 import com.moonglish.app.feature.reminder.rememberNotificationPermissionRequester
+import com.moonglish.app.feature.reminder.rememberNotificationRationale
 import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
@@ -139,8 +140,11 @@ fun MoonglishApp(
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
     reminderOpens: Int = 0,
+    notificationRationale: () -> Boolean = rememberNotificationRationale(),
     notificationPermission: NotificationPermissionRequester =
-        rememberNotificationPermissionRequester(onResult = reminderViewModel::onPermissionResult),
+        rememberNotificationPermissionRequester(onResult = { granted ->
+            reminderViewModel.onPermissionResult(granted, notificationRationale())
+        }),
     openNotificationSettings: () -> Unit = rememberNotificationSettingsOpener(),
 ) {
     val navigationState = rememberNavigationState()
@@ -207,7 +211,7 @@ fun MoonglishApp(
         todayViewModel.onForeground()
     }
     // A volta dos ajustes do sistema (S-38) ou de outro app: a permissão de notificação é lida de novo.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reminderViewModel.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reminderViewModel.refresh(notificationRationale()) }
 
     // Lembrete diário (ticket 04). O pedido de POST_NOTIFICATIONS só sai depois do toque em "Ativar lembrete"
     // na S-21, nunca na abertura (OB-02).
