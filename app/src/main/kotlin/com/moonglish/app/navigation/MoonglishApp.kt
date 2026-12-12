@@ -86,6 +86,8 @@ import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
+import com.moonglish.app.feature.progress.ProgressScreen
+import com.moonglish.app.feature.progress.ProgressViewModel
 import com.moonglish.app.feature.reminder.NotificationPermissionRequester
 import com.moonglish.app.feature.reminder.NotificationsScreen
 import com.moonglish.app.feature.reminder.ReminderCardSlot
@@ -129,6 +131,9 @@ object MoonglishAppTestTags {
  * ([reminderViewModel]); a Conta leva à S-20. [reminderOpens] sobe a cada toque na notificação do
  * lembrete, que traz Hoje para a tela. [notificationPermission] pede a POST_NOTIFICATIONS (S-30) e
  * [openNotificationSettings] abre os ajustes do celular (S-38).
+ *
+ * Progresso (ticket 06): a S-07 lê os números pelo [progressViewModel], do mesmo repositório de Hoje; o bloco
+ * da sequência abre a mesma S-16 de Hoje.
  */
 @Composable
 fun MoonglishApp(
@@ -139,6 +144,7 @@ fun MoonglishApp(
     consentViewModel: ConsentViewModel = viewModel(factory = ConsentViewModel.Factory),
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
+    progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
     reminderOpens: Int = 0,
     notificationRationale: () -> Boolean = rememberNotificationRationale(),
     notificationPermission: NotificationPermissionRequester =
@@ -169,7 +175,8 @@ fun MoonglishApp(
     val goalMetConfirm by todayViewModel.goalMetConfirm.collectAsStateWithLifecycle()
     val streakNotice by todayViewModel.notice.collectAsStateWithLifecycle()
     val progressSync by todayViewModel.syncState.collectAsStateWithLifecycle()
-    // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta e pelo aviso da abertura.
+    // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta, pelo aviso da abertura e pelo bloco
+    // da sequência na S-07.
     var streakSheetOpen by rememberSaveable { mutableStateOf(false) }
     // Estável entre recomposições: a faixa do topo não recompõe só porque o lambda mudou.
     val openStreak: () -> Unit =
@@ -315,13 +322,22 @@ fun MoonglishApp(
                     goalReminder = goalReminder,
                 )
             }
-            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS).forEach { destination ->
-                entry(destination.route) {
-                    ComingSoonScreen(
-                        content = comingSoonContentFor(destination),
-                        onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
-                    )
-                }
+            entry(TopLevelDestination.FRIENDS.route) {
+                ComingSoonScreen(
+                    content = comingSoonContentFor(TopLevelDestination.FRIENDS),
+                    onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                )
+            }
+            entry(TopLevelDestination.PROGRESS.route) {
+                val progressState by progressViewModel.uiState.collectAsStateWithLifecycle()
+                // Cada vez que a aba aparece, os números guardados ficam na tela e o progresso é buscado de novo.
+                LaunchedEffect(progressViewModel) { progressViewModel.onShown() }
+                ProgressScreen(
+                    state = progressState,
+                    onRetry = progressViewModel::retry,
+                    onOpenStreak = openStreak,
+                    onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                )
             }
             entry(TopLevelDestination.ACCOUNT.route) {
                 AccountScreen(

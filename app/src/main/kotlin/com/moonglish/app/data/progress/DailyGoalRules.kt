@@ -272,11 +272,13 @@ data class DailyProgressSnapshot(
     val shownNotices: Map<String, String> = emptyMap(),
     /** Os dias de que um aviso já falou: o aviso do servidor sobre um dia já avisado sem rede não volta. */
     val shownNoticeDates: Set<String> = emptySet(),
+    /** Os totais da S-07 (XP, lições concluídas, reduções entendidas) da última resposta do servidor. */
+    val totals: StoredTotals? = null,
 ) {
     override fun toString(): String =
         "DailyProgressSnapshot(dailyGoal=$dailyGoal, serverTimezone=<oculto>, serverDays=$serverDays, " +
             "completions=${completions.size}, metDates=$metDates, pendingGoal=$pendingGoal, streak=$streak, " +
-            "serverNotices=${serverNotices.size}, shownNotices=${shownNotices.size})"
+            "serverNotices=${serverNotices.size}, shownNotices=${shownNotices.size}, totals=$totals)"
 }
 
 @Serializable

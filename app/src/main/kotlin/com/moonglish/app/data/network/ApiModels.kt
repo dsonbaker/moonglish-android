@@ -325,10 +325,21 @@ data class StreakWeekDayDto(
 )
 
 /**
+ * `WeekXp`: o XP da semana (segunda a domingo no fuso do aluno, a partir de [weekStart]) e o de sempre
+ * ([total]), para a S-07.
+ */
+@Serializable
+data class WeekXpDto(
+    val week: Int,
+    @SerialName("week_start") val weekStart: String,
+    val total: Int,
+)
+
+/**
  * `Progress` (`getProgress` e a resposta de `updateProgressSettings`), só com o que o app usa: a meta
- * diária, o fuso que o servidor tem do aluno, o dia de hoje, a sequência, os avisos pendentes e a semana
- * da S-16 (`streak_week`, fora de `streak`). XP da semana e totais (ticket 06) são ignorados
- * (`ignoreUnknownKeys`). Sequência, avisos e semana são opcionais aqui para um servidor antigo.
+ * diária, o fuso que o servidor tem do aluno, o dia de hoje, a sequência, os avisos pendentes, a semana
+ * da S-16 (`streak_week`, fora de `streak`) e os totais da S-07 (ticket 06: [xp], [lessonsCompleted] e
+ * [reductionsUnderstood]). Sequência, avisos, semana e totais são opcionais aqui para um servidor antigo.
  * [timezone] é dado pessoal (indica a região): nunca vai para log nem para evento.
  */
 @Serializable
@@ -339,10 +350,14 @@ data class ProgressDto(
     val streak: StreakDto? = null,
     @SerialName("pending_notices") val pendingNotices: List<ProgressNoticeDto> = emptyList(),
     @SerialName("streak_week") val streakWeek: List<StreakWeekDayDto> = emptyList(),
+    val xp: WeekXpDto? = null,
+    @SerialName("lessons_completed") val lessonsCompleted: Int? = null,
+    @SerialName("reductions_understood") val reductionsUnderstood: Int? = null,
 ) {
     override fun toString(): String =
         "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, today=$today, streak=$streak, " +
-            "pendingNotices=${pendingNotices.size}, streakWeek=${streakWeek.size})"
+            "pendingNotices=${pendingNotices.size}, streakWeek=${streakWeek.size}, xp=$xp, " +
+            "lessonsCompleted=$lessonsCompleted, reductionsUnderstood=$reductionsUnderstood)"
 }
 
 /**

@@ -17,9 +17,12 @@ data class ComingSoonContent(
     val showPrivacyPolicy: Boolean,
 )
 
-/** Abas ainda sem conteúdo. Hoje não entra: desde o ticket 03 é o feed vertical (S-05). */
+/**
+ * Abas ainda sem conteúdo. Hoje não entra: desde o ticket 03 é o feed vertical (S-05). Progresso também não:
+ * desde o ticket 06 do Progresso diário é a S-07 com os números.
+ */
 val comingSoonDestinations: List<TopLevelDestination> =
-    listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS, TopLevelDestination.ACCOUNT)
+    listOf(TopLevelDestination.FRIENDS, TopLevelDestination.ACCOUNT)
 
 fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
     when (destination) {
@@ -33,15 +36,7 @@ fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
                 showTodayAction = true,
                 showPrivacyPolicy = false,
             )
-        TopLevelDestination.PROGRESS ->
-            ComingSoonContent(
-                screenTitleRes = R.string.tab_progress,
-                iconRes = R.drawable.ic_tab_progress_outlined,
-                titleRes = R.string.progress_soon_title,
-                bodyRes = R.string.progress_soon_body,
-                showTodayAction = true,
-                showPrivacyPolicy = false,
-            )
+        TopLevelDestination.PROGRESS -> throw IllegalArgumentException("Progresso é a S-07, não um aviso")
         TopLevelDestination.ACCOUNT ->
             ComingSoonContent(
                 screenTitleRes = R.string.tab_account,

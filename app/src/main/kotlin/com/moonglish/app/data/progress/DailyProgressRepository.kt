@@ -84,7 +84,13 @@ interface DailyProgressSource {
     /** Como foi a última conversa com o servidor: a S-16 avisa quando os números são da última vez. */
     val syncState: StateFlow<ProgressSyncState>
 
-    /** Busca o progresso de novo (S-16 aberta e "Tentar de novo"). */
+    /**
+     * Os totais da S-07 (XP da semana e total, lições concluídas, reduções entendidas) da última resposta do
+     * servidor, guardados no aparelho; nulos enquanto o aparelho não tem nenhum.
+     */
+    val totals: StateFlow<ProgressTotals?>
+
+    /** Busca o progresso de novo (S-16 e S-07 abertas e "Tentar de novo"). */
     fun refreshFromServer()
 
     /** O app voltou para a frente: é uma abertura nova, com o progresso buscado de novo e o aviso dela. */
@@ -105,6 +111,7 @@ interface DailyProgressSource {
                 override val streak: StateFlow<StreakSummary> = MutableStateFlow(StreakSummary.NEW_LEARNER)
                 override val notice: StateFlow<StreakNotice?> = MutableStateFlow(null)
                 override val syncState: StateFlow<ProgressSyncState> = MutableStateFlow(ProgressSyncState.FRESH)
+                override val totals: StateFlow<ProgressTotals?> = MutableStateFlow(null)
 
                 override fun start() = Unit
 
@@ -165,6 +172,9 @@ enum class ProgressSyncState {
  *   por até [NOTICE_WAIT_MILLIS]; sem ela (sem rede, falha ou demora), vale o cálculo do aparelho. O aviso
  *   escolhido fica em [notice] até ser fechado; quando ele aparece ([onNoticeShown]), os ids e os dias dele
  *   ficam guardados e o evento sai (L6), uma vez.
+ * - Totais da S-07 (ticket 06, [ProgressTotalsRules]): o XP da semana e o total, as lições concluídas e as
+ *   reduções entendidas da última resposta do progresso ficam guardados e saem em [totals]; o XP de outra
+ *   semana aparece como 0 até a resposta seguinte.
  *
  * Tudo roda em [scope], o escopo do processo; o que muda é gravado em [store] na hora.
  */
@@ -216,6 +226,9 @@ class DailyProgressRepository(
 
     private val _syncState = MutableStateFlow(ProgressSyncState.LOADING)
     override val syncState: StateFlow<ProgressSyncState> = _syncState.asStateFlow()
+
+    private val _totals = MutableStateFlow<ProgressTotals?>(null)
+    override val totals: StateFlow<ProgressTotals?> = _totals.asStateFlow()
 
     /** O aviso desta abertura já foi escolhido (ou nenhum). */
     private var noticeDecided = false
@@ -511,6 +524,9 @@ class DailyProgressRepository(
             }
             // Os avisos pendentes trocam inteiros: o que o servidor tirou (L2) não aparece mais.
             next = next.copy(serverNotices = StreakRules.storedNotices(progress.pendingNotices))
+            // Os totais da S-07 valem mesmo numa resposta pedida antes de uma conclusão confirmada: são
+            // os mais novos que o aparelho tem, e a próxima resposta traz a conclusão.
+            ProgressTotalsRules.stored(progress)?.let { next = next.copy(totals = it) }
             if (DailyGoalRules.dayProgress(next, date).dayMet) next = next.copy(metDates = next.metDates + date.toString())
             set(DailyGoalRules.prune(next, date))
         }
@@ -581,6 +597,7 @@ class DailyProgressRepository(
             streakWeek = current.streakWeek.ifEmpty { stored.streakWeek },
             shownNotices = stored.shownNotices + current.shownNotices,
             shownNoticeDates = stored.shownNoticeDates + current.shownNoticeDates,
+            totals = current.totals ?: stored.totals,
         )
 
     private suspend fun refreshAtMidnight() {
@@ -639,6 +656,7 @@ class DailyProgressRepository(
         _today.value = DailyGoalRules.dayProgress(current, date)
         _goalStop.value = stop?.takeIf { it.first == date }?.second
         _streak.value = StreakRules.compute(current, date).summary
+        _totals.value = current.totals?.let { ProgressTotalsRules.shown(it, date) }
     }
 
     private fun persist() {

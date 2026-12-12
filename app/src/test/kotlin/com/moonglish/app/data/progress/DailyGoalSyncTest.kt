@@ -19,6 +19,7 @@ import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
 import com.moonglish.app.data.network.StreakDto
+import com.moonglish.app.data.network.WeekXpDto
 import com.moonglish.app.data.sync.OutboxStore
 import com.moonglish.app.data.sync.OutboxSubmission
 import com.moonglish.app.feature.lesson.ExerciseFlowHarness
@@ -191,6 +192,10 @@ class DailyGoalSyncTest {
                 timezone = "America/Sao_Paulo",
                 today = DayProgressDto("2026-12-10", 0, false),
                 streak = StreakDto(current = 0, longest = 0, streakFreezesAvailable = 1),
+                // Os totais da S-07 (ticket 06) também são lidos.
+                xp = WeekXpDto(week = 0, weekStart = "2026-12-07", total = 0),
+                lessonsCompleted = 0,
+                reductionsUnderstood = 0,
             ),
             progress,
         )
@@ -297,7 +302,14 @@ class DailyGoalSyncTest {
                 server.enqueue(json(200, PROGRESS_JSON))
 
                 assertEquals(
-                    ApiResult.Success(progressDto(goal = 1).copy(streak = StreakDto(current = 0, longest = 0, streakFreezesAvailable = 1))),
+                    ApiResult.Success(
+                        progressDto(goal = 1).copy(
+                            streak = StreakDto(current = 0, longest = 0, streakFreezesAvailable = 1),
+                            xp = WeekXpDto(week = 0, weekStart = "2026-12-07", total = 0),
+                            lessonsCompleted = 0,
+                            reductionsUnderstood = 0,
+                        ),
+                    ),
                     remote.progress(),
                 )
                 val patched =

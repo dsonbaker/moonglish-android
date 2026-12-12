@@ -413,12 +413,16 @@ internal fun StreakSheetContent(
 
 /**
  * Erro: "Não deu para atualizar" com "Tentar de novo"; sem internet: "Sem internet", sem ação. Um bloco
- * em `surface` (não é erro do aluno: sem cor de erro), anunciado como mensagem educada.
+ * em `surface` (não é erro do aluno: sem cor de erro), anunciado como mensagem educada. A S-07 usa o mesmo
+ * aviso sobre `surface-container` ([containerColor]), com as tags dela.
  */
 @Composable
-private fun StaleNumbers(
+internal fun StaleNumbers(
     status: ProgressSyncState,
     onRetry: () -> Unit,
+    containerColor: Color = MaterialTheme.colorScheme.surface,
+    tag: String = StreakTestTags.SHEET_STALE,
+    retryTag: String = StreakTestTags.SHEET_RETRY,
 ) {
     val (icon, text) =
         when (status) {
@@ -427,13 +431,13 @@ private fun StaleNumbers(
             ProgressSyncState.LOADING, ProgressSyncState.FRESH -> return
         }
     Surface(
-        color = MaterialTheme.colorScheme.surface,
+        color = containerColor,
         shape = MoonglishShapes.medium,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                .testTag(StreakTestTags.SHEET_STALE),
+                .testTag(tag),
     ) {
         Row(
             modifier = Modifier.padding(MoonglishSpacing.md),
@@ -457,7 +461,7 @@ private fun StaleNumbers(
                         modifier =
                             Modifier
                                 .heightIn(min = MoonglishSize.touchMin)
-                                .testTag(StreakTestTags.SHEET_RETRY),
+                                .testTag(retryTag),
                     ) { Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label) }
                 }
             }

@@ -330,14 +330,49 @@
     <string name="progress_stale_offline">Sem internet. Estes são os números do aparelho. Eles se ajustam quando a conexão voltar.</string>
     <string name="streak_close">Fechar</string>
 
-    <!-- S-06 a S-08: aviso "chega em breve" (estados.md, seção 7) -->
+    <!-- S-06 e S-08: aviso "chega em breve" (estados.md, seção 7). Progresso saiu da casca no ticket 06. -->
     <string name="friends_soon_title">Amigos chega em breve</string>
     <string name="friends_soon_body">Aqui você vai ver os amigos que convidar e o ranking da semana.</string>
-    <string name="progress_soon_title">Progresso chega em breve</string>
-    <string name="progress_soon_body">Aqui você vai ver as lições concluídas e as reduções que já entendeu.</string>
     <string name="account_soon_title">Conta chega em breve</string>
     <string name="account_soon_body">Aqui vão ficar seus dados, a assinatura e as configurações.</string>
     <string name="soon_action_today">Ver lições de hoje</string>
+
+    <!-- S-07 Progresso (progresso-diario/estados.md, seção 9; textos em progresso-diario/textos.md). Os avisos de
+         números antigos são progress_stale_error e progress_stale_offline, da S-16; o botão do vazio é
+         soon_action_today. -->
+    <string name="progress_title">Progresso</string>
+    <plurals name="progress_streak_days">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <plurals name="progress_streak_best">
+        <item quantity="one">Maior: %1$d dia</item>
+        <item quantity="other">Maior: %1$d dias</item>
+    </plurals>
+    <string name="progress_streak_freezes">Congelamentos: %1$d de 2</string>
+    <!-- Leitura do bloco da sequência: "Sequência de 5 dias. Maior: 12 dias. Congelamentos: 1 de 2. Abre a
+         sequência." O Android não aceita dois plurais numa string: a quantidade é a sequência atual (%1$d) e
+         %2$s é a frase da maior já no plural dela (progress_streak_best). -->
+    <plurals name="progress_streak_a11y">
+        <item quantity="one">Sequência de %1$d dia. %2$s. Congelamentos: %3$d de 2. Abre a sequência.</item>
+        <item quantity="other">Sequência de %1$d dias. %2$s. Congelamentos: %3$d de 2. Abre a sequência.</item>
+    </plurals>
+    <string name="progress_xp_section">XP</string>
+    <string name="progress_xp_week">esta semana</string>
+    <string name="progress_xp_total">no total</string>
+    <string name="progress_lessons_section">Lições</string>
+    <string name="progress_lessons_done">lições concluídas</string>
+    <string name="progress_reductions">reduções entendidas</string>
+    <string name="progress_reductions_help">Reduções entendidas são as lições em que você acertou o completar ouvindo.</string>
+    <string name="progress_intro_title">O que aparece aqui</string>
+    <string name="progress_intro_body">Cada lição concluída soma XP, conta para a meta do dia e faz a sequência andar. As reduções entendidas são as lições em que você acertou o completar ouvindo.</string>
+    <string name="progress_loading_a11y">Carregando seu progresso</string>
+    <string name="progress_error_title">Não deu para carregar seu progresso</string>
+    <string name="progress_error_body">Confira a conexão e tente de novo.</string>
+    <!-- Leitura de cada bloco como um elemento só, sem texto próprio: "140 XP esta semana" (número, XP e o
+         rótulo) e "23 lições concluídas" (número e rótulo). -->
+    <string name="progress_xp_block_a11y" translatable="false">%1$s %2$s %3$s</string>
+    <string name="progress_block_a11y" translatable="false">%1$s %2$s</string>
 
     <!-- S-08 Conta: grupo Prática diária com a Meta diária (progresso-diario/estados.md, seção 10, Q8) -->
     <string name="account_practice_section">Prática diária</string>

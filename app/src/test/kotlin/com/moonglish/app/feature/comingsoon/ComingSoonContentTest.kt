@@ -23,9 +23,16 @@ class ComingSoonContentTest {
     }
 
     @Test
+    fun progressIsTheS07NotAComingSoonNotice() {
+        // Ticket 06 do Progresso diário: a aba Progresso saiu da casca.
+        assertFalse(TopLevelDestination.PROGRESS in comingSoonDestinations)
+        assertThrows(IllegalArgumentException::class.java) { comingSoonContentFor(TopLevelDestination.PROGRESS) }
+    }
+
+    @Test
     fun todayActionAppearsOnEveryComingSoonTab() {
         assertEquals(
-            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.PROGRESS, TopLevelDestination.ACCOUNT),
+            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.ACCOUNT),
             comingSoonDestinations,
         )
         comingSoonDestinations.forEach {
@@ -37,8 +44,6 @@ class ComingSoonContentTest {
     fun usesCopyKeysFromDesignStates() {
         assertEquals(R.string.friends_soon_title, comingSoonContentFor(TopLevelDestination.FRIENDS).titleRes)
         assertEquals(R.string.friends_soon_body, comingSoonContentFor(TopLevelDestination.FRIENDS).bodyRes)
-        assertEquals(R.string.progress_soon_title, comingSoonContentFor(TopLevelDestination.PROGRESS).titleRes)
-        assertEquals(R.string.progress_soon_body, comingSoonContentFor(TopLevelDestination.PROGRESS).bodyRes)
         assertEquals(R.string.account_soon_title, comingSoonContentFor(TopLevelDestination.ACCOUNT).titleRes)
         assertEquals(R.string.account_soon_body, comingSoonContentFor(TopLevelDestination.ACCOUNT).bodyRes)
     }

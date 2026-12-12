@@ -34,12 +34,15 @@ import com.moonglish.app.feature.account.AccountTestTags
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
 import com.moonglish.app.feature.consent.ConsentTestTags
 import com.moonglish.app.feature.consent.ConsentViewModel
+import com.moonglish.app.feature.progress.ProgressTestTags
+import com.moonglish.app.feature.progress.ProgressViewModel
 import com.moonglish.app.feature.today.TodayTestTags
 import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
+import com.moonglish.app.testing.FakeDailyProgressSource
 import com.moonglish.app.testing.FakeLessonsRepository
 import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
@@ -60,6 +63,7 @@ class MoonglishAppTest {
     private val openedUris = mutableListOf<String>()
     private val lessons = contractLessons()
     private val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
+    private val progress = FakeDailyProgressSource()
 
     private fun setApp(
         openResult: LinkOpenResult = LinkOpenResult.CUSTOM_TAB,
@@ -73,6 +77,7 @@ class MoonglishAppTest {
         val todayViewModel = TodayViewModel(FakeLessonsRepository(ApiResult.Success(lessons)), FakeConnectivityMonitor())
         val consentViewModel = ConsentViewModel(consentRepository, ConsentPromptGate(consentRepository))
         val lessonViewModel = fakeLessonFeedViewModel()
+        val progressViewModel = ProgressViewModel(progress)
         composeRule.setContent {
             MoonglishTheme {
                 MoonglishApp(
@@ -81,6 +86,7 @@ class MoonglishAppTest {
                     todayViewModel = todayViewModel,
                     consentViewModel = consentViewModel,
                     lessonViewModel = lessonViewModel,
+                    progressViewModel = progressViewModel,
                 )
             }
         }
@@ -153,12 +159,14 @@ class MoonglishAppTest {
     }
 
     @Test
-    fun progressTabShowsItsNotice() {
+    fun progressTabShowsTheS07InsteadOfTheNotice() {
         setApp()
 
         composeRule.onNodeWithTag(TopLevelDestination.PROGRESS.testTag).performClick()
 
-        composeRule.onNodeWithText(text(R.string.progress_soon_title)).assertIsDisplayed()
+        // Ticket 06 do Progresso diário: a aba saiu da casca e mostra a S-07 (aqui, o erro sem números).
+        composeRule.onNodeWithTag(ProgressTestTags.SCREEN).assertIsDisplayed()
+        composeRule.onNodeWithTag(ComingSoonTestTags.TODAY_ACTION).assertDoesNotExist()
         composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).assertDoesNotExist()
         composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).assertDoesNotExist()
     }
