@@ -4,9 +4,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 
@@ -21,7 +19,8 @@ data class StoredOnboarding(
 )
 
 interface OnboardingStore {
-    suspend fun read(): StoredOnboarding
+    /** O estado guardado, ou `null` quando o aparelho nunca guardou nenhum (primeira leitura nesta versão). */
+    suspend fun read(): StoredOnboarding?
 
     suspend fun write(onboarding: StoredOnboarding)
 }
@@ -34,15 +33,16 @@ interface OnboardingStore {
 class DataStoreOnboardingStore(
     private val dataStore: DataStore<Preferences>,
 ) : OnboardingStore {
-    override suspend fun read(): StoredOnboarding {
+    override suspend fun read(): StoredOnboarding? {
         val prefs =
-            dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .first()
-        return StoredOnboarding(
-            completed = prefs[COMPLETED] ?: false,
-            level = PlacementLevel.fromApi(prefs[LEVEL]),
-        )
+            try {
+                dataStore.data.first()
+            } catch (failure: IOException) {
+                // Arquivo ilegível: o aparelho já tinha estado, só não dá para ler; vale "não sei".
+                return StoredOnboarding()
+            }
+        val completed = prefs[COMPLETED] ?: return null
+        return StoredOnboarding(completed = completed, level = PlacementLevel.fromApi(prefs[LEVEL]))
     }
 
     override suspend fun write(onboarding: StoredOnboarding) {

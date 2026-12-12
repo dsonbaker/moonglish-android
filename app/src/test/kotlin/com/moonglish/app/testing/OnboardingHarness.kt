@@ -25,9 +25,10 @@ import java.time.ZoneOffset
 
 /** O que o aparelho guarda da primeira abertura, em memória e sobrevivendo entre "processos" do teste. */
 class InMemoryOnboardingStore(
-    var stored: StoredOnboarding = StoredOnboarding(),
+    /** `null`: o aparelho nunca guardou estado de primeira abertura (instalação nova ou versão anterior). */
+    var stored: StoredOnboarding? = null,
 ) : OnboardingStore {
-    override suspend fun read(): StoredOnboarding = stored
+    override suspend fun read(): StoredOnboarding? = stored
 
     override suspend fun write(onboarding: StoredOnboarding) {
         stored = onboarding
@@ -116,12 +117,19 @@ class OnboardingRig(
                 onProgressSaved = { savedProgress += it },
                 zone = { ONBOARDING_ZONE },
             )
-        return OnboardingViewModel(
+        return reopen()
+    }
+
+    /**
+     * O app reaberto pelo ícone com o processo vivo: um ViewModel novo com o mesmo aluno, o mesmo gate da S-40
+     * e o mesmo [repository] do último [viewModel].
+     */
+    fun reopen(): OnboardingViewModel =
+        OnboardingViewModel(
             repository = repository,
             connectivity = connectivity,
             consent = consent,
             promptGate = gate,
             events = events,
         )
-    }
 }

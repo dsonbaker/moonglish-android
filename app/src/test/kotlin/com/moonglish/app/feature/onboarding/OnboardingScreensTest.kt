@@ -38,6 +38,7 @@ import com.moonglish.app.data.consent.AnalyticsConsent
 import com.moonglish.app.data.consent.ConsentPreferences
 import com.moonglish.app.data.network.LearnerLevelDto
 import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.data.onboarding.StoredOnboarding
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.consent.ConsentTestTags
 import com.moonglish.app.feature.today.MascotExpression
@@ -126,10 +127,14 @@ class OnboardingScreensTest {
 
     private fun newLearner(consent: ConsentPreferences = ConsentPreferences()) = OnboardingRig(consent = FakeConsentRepository(consent))
 
-    /** Aluno que já tem sessão e, no servidor, o nível [level] com a primeira abertura por concluir. */
+    /**
+     * Aluno desta versão (sessão e estado de primeira abertura já guardados por um processo anterior) com, no
+     * servidor, o nível [level] e a primeira abertura por concluir.
+     */
     private fun learnerOnResult(level: String) =
         OnboardingRig().apply {
             sessions.stored = OLD_LEARNER
+            store.stored = StoredOnboarding()
             api.progressResponse = { progressDto(cefrLevel = level, completed = false) }
         }
 
@@ -356,7 +361,7 @@ class OnboardingScreensTest {
         assertEquals(listOf("""{"daily_goal":2,"timezone":"America/Sao_Paulo","onboarding_completed":true}"""), rig.settingsJson)
         assertEquals(OnboardingUiState.Today, vm.uiState.value)
         assertEquals(1, rig.savedProgress.size)
-        assertTrue(rig.store.stored.completed)
+        assertEquals(true, rig.store.stored?.completed)
     }
 
     @Test
@@ -409,7 +414,7 @@ class OnboardingScreensTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag(OnboardingTestTags.WELCOME).assertIsDisplayed()
-        assertEquals(null, rig.store.stored.level)
+        assertEquals(null, rig.store.stored?.level)
     }
 
     @Test

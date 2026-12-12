@@ -30,6 +30,18 @@ class OnboardingRouteTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    /**
+     * Aluno desta versão: sessão e estado de primeira abertura guardados por um processo anterior. A rota sai
+     * do servidor.
+     */
+    private fun learnerRig(progress: () -> ProgressDto): OnboardingRig =
+        OnboardingRig().apply {
+            sessions.stored = OLD_LEARNER
+            store.stored = StoredOnboarding()
+            api.progressResponse = progress
+        }
+
+    /** Aparelho de antes do teste de nível: sessão guardada e nenhum estado de primeira abertura (02d2, C4). */
     private fun oldLearnerRig(progress: () -> ProgressDto): OnboardingRig =
         OnboardingRig().apply {
             sessions.stored = OLD_LEARNER
@@ -39,7 +51,7 @@ class OnboardingRouteTest {
     @Test
     fun learnerWithoutLevelOpensOnWelcome() =
         runTest {
-            val rig = oldLearnerRig { progressDto(cefrLevel = null, completed = false) }
+            val rig = learnerRig { progressDto(cefrLevel = null, completed = false) }
 
             val vm = rig.viewModel()
             assertEquals(OnboardingUiState.Opening, vm.uiState.value)
@@ -53,7 +65,7 @@ class OnboardingRouteTest {
     fun levelWithoutCompletedOpeningOpensTheResultWithGoalThreeMarked() =
         runTest {
             // L2: o app fechou na S-04 antes de gravar a meta; o nível continua gravado no servidor.
-            val rig = oldLearnerRig { progressDto(cefrLevel = "A1", completed = false) }
+            val rig = learnerRig { progressDto(cefrLevel = "A1", completed = false) }
 
             val vm = rig.viewModel()
             advanceUntilIdle()
@@ -67,7 +79,7 @@ class OnboardingRouteTest {
     @Test
     fun completedOpeningGoesToToday() =
         runTest {
-            val rig = oldLearnerRig { progressDto(cefrLevel = "B1", completed = true) }
+            val rig = learnerRig { progressDto(cefrLevel = "B1", completed = true) }
 
             val vm = rig.viewModel()
             advanceUntilIdle()
@@ -115,7 +127,7 @@ class OnboardingRouteTest {
             val first = rig.viewModel()
             advanceUntilIdle()
             assertEquals(OnboardingUiState.Today, first.uiState.value)
-            assertTrue(rig.store.stored.completed)
+            assertEquals(true, rig.store.stored?.completed)
 
             // Próxima abertura sem rede: Hoje, que mostra o próprio "Sem internet". Nada é pedido ao servidor.
             rig.connectivity.setOnline(false)
@@ -172,7 +184,7 @@ class OnboardingRouteTest {
     fun openingWithoutNetworkAfterTheLevelWasSavedShowsTheResultAgain() =
         runTest {
             // L2: o nível foi gravado e a meta não; o app abre sem rede na S-04 com o nível guardado.
-            val rig = oldLearnerRig { progressDto(cefrLevel = "A1", completed = false) }
+            val rig = learnerRig { progressDto(cefrLevel = "A1", completed = false) }
             rig.store.stored = StoredOnboarding(completed = false, level = PlacementLevel.A1)
             rig.connectivity.setOnline(false)
 
@@ -184,25 +196,26 @@ class OnboardingRouteTest {
         }
 
     @Test
-    fun oldLearnerOpeningWithoutNetworkForTheFirstTimeGoesToTodayWhenTheNetworkComesBack() =
+    fun oldLearnerOpeningWithoutNetworkForTheFirstTimeGoesStraightToToday() =
         runTest {
-            // Primeira abertura depois da atualização, sem rede: o aparelho ainda não sabe a rota.
+            // Decisão do dono (02d2, C4): aparelho com aluno de antes desta versão conta como primeira abertura
+            // concluída. Sem rede na primeira abertura depois da atualização: Hoje, sem S-02 nem S-40. Antes
+            // (02d) este teste fixava a S-02 com "Sem internet" até a rede voltar.
             val rig = oldLearnerRig { progressDto(cefrLevel = "A2", completed = true) }
             rig.connectivity.setOnline(false)
 
             val vm = rig.viewModel()
             advanceUntilIdle()
-            assertEquals(FailureNotice.OFFLINE, (vm.uiState.value as OnboardingUiState.Welcome).notice)
 
-            rig.connectivity.setOnline(true)
-            advanceUntilIdle()
             assertEquals(OnboardingUiState.Today, vm.uiState.value)
+            assertEquals(StoredOnboarding(completed = true), rig.store.stored)
+            assertEquals(0, rig.api.progressCalls)
         }
 
     @Test
     fun serverErrorAtOpeningShowsTheWelcomeAndStartAsksAgain() =
         runTest {
-            val rig = oldLearnerRig { throw httpError(500) }
+            val rig = learnerRig { throw httpError(500) }
 
             val vm = rig.viewModel()
             advanceUntilIdle()

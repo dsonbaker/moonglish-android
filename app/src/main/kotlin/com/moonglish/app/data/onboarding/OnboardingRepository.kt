@@ -25,6 +25,9 @@ interface OnboardingRemote {
 
     /** `PATCH /v1/progress/settings` com a meta da S-04 e `onboarding_completed: true`. */
     suspend fun completeOnboarding(request: ProgressSettingsRequestDto): ApiResult<ProgressDto>
+
+    /** Sem rede: o aparelho tem token do aluno anônimo guardado antes deste processo. */
+    suspend fun learnerSavedBeforeThisProcess(): Boolean
 }
 
 /** As chamadas reais, com o token do aluno anônimo (renovado uma vez num 401, como as outras). */
@@ -48,6 +51,8 @@ class NetworkOnboardingRemote(
 
     override suspend fun completeOnboarding(request: ProgressSettingsRequestDto): ApiResult<ProgressDto> =
         apiCall(json) { learner.withAuthorization { authorization -> api.updateProgressSettings(authorization, request) } }
+
+    override suspend fun learnerSavedBeforeThisProcess(): Boolean = learner.hasSessionFromBeforeThisProcess()
 }
 
 /** A rota da abertura, ou por que ela não saiu. */
@@ -100,8 +105,9 @@ sealed interface GoalOutcome {
  * Primeira abertura (Teste de nível, H1, H3, H4 e L7): a rota da abertura, o "Sou iniciante" e a meta da S-04.
  *
  * - Rota ([resolveRoute]): primeira abertura concluída guardada no aparelho vai para Hoje sem rede (ela nunca
- *   volta atrás). Senão, o aluno que nasceu agora (201) vai direto à S-02; os outros, pela resposta de
- *   `GET /v1/progress` ([OpeningRules]). Cada resposta fica guardada ([store]).
+ *   volta atrás); o aparelho com aluno de antes desta versão conta como concluído ([stored]). Senão, o aluno que nasceu agora (201) e ainda não tem nível guardado vai direto à S-02; os
+ *   outros, pela resposta de `GET /v1/progress` ([OpeningRules]), e sem resposta, pelo nível guardado. Cada
+ *   resposta fica guardada ([store]); só o servidor dizendo "sem nível" apaga o nível guardado.
  * - "Sou iniciante" ([chooseBeginner]): 200 grava A1; 409 `learner_has_level` segue com o nível que veio e
  *   decide entre S-04 e Hoje pelo progresso (sem resposta dele, a S-04).
  * - Meta da S-04 ([completeOnboarding]): o corpo vem de [goalRequest] e quem chama reenvia o mesmo no "Tentar
@@ -116,23 +122,22 @@ class OnboardingRepository(
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
     suspend fun resolveRoute(): RouteResolution {
-        val stored = store.read()
+        val stored = stored()
         if (stored.completed) return RouteResolution.Resolved(OpeningRoute.Today)
         if (!isOnline()) return RouteResolution.Unresolved(offline = true, lastKnownLevel = stored.level)
         when (val learner = remote.learnerIsNew()) {
             is ApiResult.Failure -> return unresolved(learner.error, stored.level)
             is ApiResult.Success ->
-                if (learner.value) {
-                    remember(OpeningRoute.Welcome)
-                    return RouteResolution.Resolved(OpeningRoute.Welcome)
-                }
+                // O atalho do 201 vale só enquanto o aparelho não guardou nível: depois do "Sou iniciante" nesta
+                // mesma execução, quem decide é o progresso (L2, L7), e o atalho não grava nada.
+                if (learner.value && stored.level == null) return RouteResolution.Resolved(OpeningRoute.Welcome)
         }
         return when (val progress = remote.progress()) {
             is ApiResult.Success -> {
                 val route =
                     OpeningRules.routeOf(progress.value)
                         ?: return RouteResolution.Unresolved(offline = false, lastKnownLevel = stored.level)
-                remember(route)
+                if (route == OpeningRoute.Welcome) forgetLevel() else remember(route)
                 RouteResolution.Resolved(route)
             }
             is ApiResult.Failure -> unresolved(progress.error, stored.level)
@@ -140,7 +145,7 @@ class OnboardingRepository(
     }
 
     /** O nível guardado da última resposta, com a primeira abertura por concluir. */
-    suspend fun lastKnownLevel(): PlacementLevel? = store.read().takeUnless { it.completed }?.level
+    suspend fun lastKnownLevel(): PlacementLevel? = stored().takeUnless { it.completed }?.level
 
     suspend fun chooseBeginner(): BeginnerOutcome {
         if (!isOnline()) return BeginnerOutcome.Failed(offline = true)
@@ -176,7 +181,7 @@ class OnboardingRepository(
             is ApiResult.Failure -> {
                 val error = result.error
                 if (error is ApiError.Http && error.status == HTTP_CONFLICT && error.code == LEARNER_HAS_NO_LEVEL) {
-                    remember(OpeningRoute.Welcome)
+                    forgetLevel()
                     GoalOutcome.NoLevel
                 } else {
                     GoalOutcome.Failed(offline = error.isOffline())
@@ -211,14 +216,37 @@ class OnboardingRepository(
         level: PlacementLevel?,
     ): RouteResolution = RouteResolution.Unresolved(offline = error.isOffline(), lastKnownLevel = level)
 
+    /**
+     * Guarda a rota que o servidor confirmou. A S-02 não passa por aqui: mostrar a S-02 nunca apaga um nível
+     * guardado (o atalho do 201, o voltar da S-03 e as aberturas sem resposta deixam o aparelho como está).
+     */
     private suspend fun remember(route: OpeningRoute) {
-        store.write(
-            when (route) {
-                OpeningRoute.Welcome -> StoredOnboarding()
-                is OpeningRoute.LevelResult -> StoredOnboarding(level = route.level)
-                OpeningRoute.Today -> store.read().copy(completed = true)
-            },
-        )
+        when (route) {
+            OpeningRoute.Welcome -> Unit
+            is OpeningRoute.LevelResult -> store.write(StoredOnboarding(level = route.level))
+            OpeningRoute.Today -> store.write(stored().copy(completed = true))
+        }
+    }
+
+    /**
+     * O estado guardado. Na primeira leitura desta versão (nada guardado ainda), o aparelho que já tinha token
+     * do aluno anônimo é de antes do teste de nível e conta como primeira abertura concluída: Hoje, mesmo sem
+     * rede ou com o servidor lento, sem S-02 nem S-40 (decisão do dono, 02d2 C4). A instalação nova grava o
+     * estado vazio já aqui, antes de o token dela nascer, e por isso nunca cai nessa regra.
+     */
+    private suspend fun stored(): StoredOnboarding {
+        store.read()?.let { return it }
+        val initial = StoredOnboarding(completed = remote.learnerSavedBeforeThisProcess())
+        store.write(initial)
+        return initial
+    }
+
+    /**
+     * O servidor respondeu que o aluno não tem nível (`cefr_level` nulo no progresso ou 409
+     * `learner_has_no_level`): o nível guardado era de outra resposta e deixa de valer.
+     */
+    private suspend fun forgetLevel() {
+        store.write(StoredOnboarding())
     }
 
     private fun ApiError.isOffline(): Boolean = this == ApiError.Network && !isOnline()

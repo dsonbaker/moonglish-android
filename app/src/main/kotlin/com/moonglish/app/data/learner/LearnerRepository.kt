@@ -20,7 +20,8 @@ import java.util.UUID
  * As falhas de rede e HTTP sobem como exceção para quem chama converter com `apiCall`.
  *
  * Teste de nível (L7): o 201 diz que o aluno acabou de nascer, sem nível. [createdInThisProcess] guarda isso
- * para a abertura ir direto à S-02, sem pedir o progresso.
+ * para a abertura ir direto à S-02, sem pedir o progresso. [hasSessionFromBeforeThisProcess] reconhece o aparelho
+ * que já tinha aluno antes desta versão (02d2, C4).
  */
 class LearnerRepository(
     private val api: MoonglishApi,
@@ -34,6 +35,19 @@ class LearnerRepository(
     @Volatile
     var createdInThisProcess: Boolean = false
         private set
+
+    /** Este processo já pediu uma sessão à API (201 ou 200): o token guardado não é mais o de antes. */
+    @Volatile
+    private var sessionFetchedInThisProcess: Boolean = false
+
+    /**
+     * Há token guardado que veio de antes deste processo, sem pedir nada à API. Lê o aparelho antes de olhar o
+     * flag: uma sessão salva no meio da leitura já está com o flag ligado e não conta.
+     */
+    suspend fun hasSessionFromBeforeThisProcess(): Boolean {
+        val saved = store.read().session != null
+        return saved && !sessionFetchedInThisProcess
+    }
 
     /** Token válido para `Authorization: Bearer`. Com [forceRefresh], pede um novo à API. */
     suspend fun accessToken(forceRefresh: Boolean = false): String =
@@ -50,6 +64,7 @@ class LearnerRepository(
             // Corpo vazio num 2xx é resposta fora do contrato (vira InvalidResponse no apiCall).
             val response = requireNotNull(raw.body()) { "aluno anônimo sem corpo" }
             if (raw.code() == HTTP_CREATED) createdInThisProcess = true
+            sessionFetchedInThisProcess = true
             val fresh =
                 LearnerSession(
                     learnerId = response.learnerId,
