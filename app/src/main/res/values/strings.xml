@@ -361,8 +361,17 @@
     <string name="progress_xp_week">esta semana</string>
     <string name="progress_xp_total">no total</string>
     <string name="progress_lessons_section">Lições</string>
-    <string name="progress_lessons_done">lições concluídas</string>
-    <string name="progress_reductions">reduções entendidas</string>
+    <!-- Rótulos dos blocos com plural pelo número do bloco (dono, 2026-12-12). O 0 usa a forma "outros"
+         ("0 lições concluídas"): o código passa a quantidade por pluralQuantity, porque o pt do CLDR põe o 0
+         na forma "um". -->
+    <plurals name="progress_lessons_done">
+        <item quantity="one">lição concluída</item>
+        <item quantity="other">lições concluídas</item>
+    </plurals>
+    <plurals name="progress_reductions">
+        <item quantity="one">redução entendida</item>
+        <item quantity="other">reduções entendidas</item>
+    </plurals>
     <string name="progress_reductions_help">Reduções entendidas são as lições em que você acertou o completar ouvindo.</string>
     <string name="progress_intro_title">O que aparece aqui</string>
     <string name="progress_intro_body">Cada lição concluída soma XP, conta para a meta do dia e faz a sequência andar. As reduções entendidas são as lições em que você acertou o completar ouvindo.</string>

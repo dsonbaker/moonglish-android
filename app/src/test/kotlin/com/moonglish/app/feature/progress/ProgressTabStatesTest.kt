@@ -153,7 +153,7 @@ class ProgressTabStatesTest {
         composeRule.onNodeWithTag(ProgressTestTags.STREAK).assert(hasContentDescription("Sequência de 1 dia", substring = true))
         composeRule
             .onNodeWithTag(ProgressTestTags.LESSONS)
-            .assert(hasContentDescription(context.getString(R.string.progress_block_a11y, "1", text(R.string.progress_lessons_done))))
+            .assert(hasContentDescription("1 lição concluída"))
         composeRule.onNodeWithTag(ProgressTestTags.XP_TOTAL).assert(hasContentDescription("30 XP no total"))
         assertTrue("o cartão fica acima dos números", top(ProgressTestTags.INTRO) < top(ProgressTestTags.STREAK))
     }

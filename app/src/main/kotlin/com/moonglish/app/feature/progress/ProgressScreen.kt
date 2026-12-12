@@ -39,6 +39,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsPropertyKey
+import androidx.compose.ui.semantics.SemanticsPropertyReceiver
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -98,7 +100,17 @@ object ProgressTestTags {
 
     /** O número visível de [block] ("progress_xp_week_value"), para conferir o tamanho e o corte. */
     fun value(block: String): String = "${block}_value"
+
+    /** O rótulo visível de [block] ("progress_lessons_label"), com o texto em [ProgressShownText]. */
+    fun label(block: String): String = "${block}_label"
 }
+
+/**
+ * O texto que um rótulo de bloco mostra na tela, só para os testes: o leitor de tela lê o bloco inteiro pela
+ * descrição dele, e esta chave não sobe para o bloco (a fusão fica com o valor do pai).
+ */
+val ProgressShownText = SemanticsPropertyKey<String>(name = "ProgressShownText", mergePolicy = { parent, _ -> parent })
+private var SemanticsPropertyReceiver.shownText by ProgressShownText
 
 /** Separador de milhar do pt-BR (1.240), em qualquer idioma do celular: o app é em português (estados.md seção 9). */
 private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
@@ -227,8 +239,11 @@ private fun ProgressBlocks(
     val reductions = formatProgressNumber(totals.reductionsUnderstood)
     val weekLabel = stringResource(R.string.progress_xp_week)
     val totalLabel = stringResource(R.string.progress_xp_total)
-    val lessonsLabel = stringResource(R.string.progress_lessons_done)
-    val reductionsLabel = stringResource(R.string.progress_reductions)
+    // Plural pelo número do bloco, com o 0 na forma "outros" ("0 lições concluídas").
+    val lessonsLabel =
+        pluralStringResource(R.plurals.progress_lessons_done, pluralQuantity(totals.lessonsCompleted))
+    val reductionsLabel =
+        pluralStringResource(R.plurals.progress_reductions, pluralQuantity(totals.reductionsUnderstood))
 
     StreakBlock(streak = streak, onOpenStreak = onOpenStreak, placeholder = placeholder)
     Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
@@ -346,7 +361,14 @@ private fun SectionTitle(
  * Um texto de dentro de um bloco: o bloco é lido inteiro pela descrição dele, então o texto sai da leitura
  * (fica só a [tag] dos testes).
  */
-private fun Modifier.readByBlock(tag: String? = null): Modifier = clearAndSetSemantics { if (tag != null) testTag = tag }
+private fun Modifier.readByBlock(
+    tag: String? = null,
+    shown: String? = null,
+): Modifier =
+    clearAndSetSemantics {
+        if (tag != null) testTag = tag
+        if (shown != null) shownText = shown
+    }
 
 /** A cor dos blocos: `surface-container` sobre o fundo `surface`; no esqueleto, `skeleton`. */
 @Composable
@@ -395,7 +417,7 @@ private fun NumberBlock(
                 text = label,
                 style = MoonglishTypography.supporting,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.readByBlock(),
+                modifier = Modifier.readByBlock(ProgressTestTags.label(tag), shown = label),
             )
         }
     }

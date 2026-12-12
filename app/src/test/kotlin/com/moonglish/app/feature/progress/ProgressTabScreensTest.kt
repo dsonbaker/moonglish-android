@@ -145,8 +145,8 @@ class ProgressTabScreensTest {
         assertEquals("Congelamentos: 1 de 2", context.getString(R.string.progress_streak_freezes, 1))
         assertEquals("esta semana", text(R.string.progress_xp_week))
         assertEquals("no total", text(R.string.progress_xp_total))
-        assertEquals("lições concluídas", text(R.string.progress_lessons_done))
-        assertEquals("reduções entendidas", text(R.string.progress_reductions))
+        assertEquals("lições concluídas", context.resources.getQuantityString(R.plurals.progress_lessons_done, 23))
+        assertEquals("reduções entendidas", context.resources.getQuantityString(R.plurals.progress_reductions, 15))
     }
 
     @Test
