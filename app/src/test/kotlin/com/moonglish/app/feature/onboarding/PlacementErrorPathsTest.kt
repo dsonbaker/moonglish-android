@@ -239,6 +239,8 @@ class PlacementErrorPathsTest {
         rig.connectivity.setOnline(true)
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(2)
+        // O trecho toca 300 ms depois de a troca terminar (estados.md, seção 9).
+        pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertProgress(2)
         assertGone(LessonTestTags.CREDITS_SHEET)
         assertTrue(rig.player.playing)
@@ -256,6 +258,7 @@ class PlacementErrorPathsTest {
         rig.connectivity.setOnline(true)
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(3)
+        pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertProgress(3)
         assertGone(OnboardingTestTags.PLACEMENT_MENU_CREDITS)
         assertGone(LessonTestTags.CREDITS_SHEET)

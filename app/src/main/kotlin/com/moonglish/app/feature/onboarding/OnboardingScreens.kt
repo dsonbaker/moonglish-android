@@ -121,6 +121,12 @@ object OnboardingTestTags {
     const val PLACEMENT_START_ERROR = "placement_start_error"
     const val PLACEMENT_CLIP_RETRY = "placement_clip_retry"
     const val PLACEMENT_VIDEO = "placement_video"
+
+    /** A superfície do player (a `TextureView` do trecho), dentro de [PLACEMENT_VIDEO]. */
+    const val PLACEMENT_VIDEO_SURFACE = "placement_video_surface"
+
+    /** O último quadro do trecho como imagem parada, na página do item respondido. */
+    const val PLACEMENT_FROZEN_FRAME = "placement_frozen_frame"
     const val PLACEMENT_PAGE = "placement_page"
     const val PLACEMENT_PANEL = "placement_panel"
     const val PLACEMENT_PANEL_SCROLL = "placement_panel_scroll"
@@ -180,6 +186,9 @@ interface OnboardingActions {
 
     /** Leitor de tela ligado: o trecho toca depois do anúncio do item. */
     fun onPlacementScreenReader(enabled: Boolean)
+
+    /** A troca de baixo para cima (ou o esmaecimento) que mostra o item [itemId] terminou na tela. */
+    fun onPlacementItemSettled(itemId: String)
 
     fun onBeginner()
 

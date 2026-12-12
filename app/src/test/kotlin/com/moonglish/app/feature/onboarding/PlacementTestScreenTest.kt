@@ -332,6 +332,8 @@ class PlacementTestScreenTest {
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(2)
+        // O trecho toca 300 ms depois de a troca terminar (estados.md, seção 9).
+        pass(PlacementTestController.SWAP_SETTLE_MILLIS)
 
         // O item 2, no modo ouvindo: só os textos de um item novo (sem dica), a barra com 1 respondido.
         assertEquals(listeningTexts(2), screenTexts())

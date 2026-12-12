@@ -40,13 +40,24 @@ class PlacementDriver(
         scope.testScheduler.runCurrent()
     }
 
-    /** O trecho do item atual fica pronto: o item aparece e toca sozinho. */
+    /**
+     * O trecho do item atual fica pronto: o item aparece e toca sozinho. O item que chegou depois de uma resposta
+     * entra de baixo para cima: a tela avisa o fim da troca ([settleSwap]) e ele toca 300 ms depois.
+     */
     fun showItem(): PlacementTestUiState.Item {
         scope.testScheduler.runCurrent()
         rig.player.emit(ClipPlayerEvent.Ready(item.item.clip.id))
         scope.testScheduler.runCurrent()
         assertTrue(item.shown)
+        if (item.afterAnswer) settleSwap()
         return item
+    }
+
+    /** A troca de baixo para cima do item atual termina na tela e passam os 300 ms até o trecho tocar sozinho. */
+    fun settleSwap() {
+        vm.onPlacementItemSettled(item.item.id)
+        scope.testScheduler.advanceTimeBy(PlacementTestController.SWAP_SETTLE_MILLIS)
+        scope.testScheduler.runCurrent()
     }
 
     /** Escolhe e responde o item na tela; [correct] diz qual alternativa (só o servidor falso sabe a certa). */

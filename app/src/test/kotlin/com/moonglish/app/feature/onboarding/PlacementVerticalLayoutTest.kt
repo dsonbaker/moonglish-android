@@ -300,6 +300,8 @@ class PlacementVerticalLayoutTest {
         assertClipScale(ContentScale.Crop)
         assertNoScrollOrPageActions()
         clipReady(2)
+        // O trecho toca 300 ms depois de a troca terminar (estados.md, seção 9).
+        pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertTrue(rig.player.playing)
 
         // Sem o primeiro quadro, a troca começa em 1 s e a página nova mostra o carregando do trecho.

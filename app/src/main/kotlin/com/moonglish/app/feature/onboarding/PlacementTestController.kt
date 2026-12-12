@@ -121,10 +121,12 @@ enum class PlacementHold {
  * O teste de escuta da S-03 (spec H2; estados.md, seção 9; contrato `/v1/placement`), com o player da Lição
  * ([ClipPlayer], Media3 e HLS assinado) sem legenda e na velocidade normal.
  *
- * - [begin] começa um teste novo do item 1 (o servidor descarta o anterior). Cada item toca sozinho uma vez,
- *   quando o trecho fica pronto (depois do anúncio, com leitor de tela), sem laço; "Ouvir de novo" repete à
- *   vontade. A reprodução vencida ou recusada (401, 403) é renovada em `POST /v1/clips/{id}/playback`, como na
- *   Lição, sem erro na tela.
+ * - [begin] começa um teste novo do item 1 (o servidor descarta o anterior). Cada item toca sozinho uma vez, sem
+ *   laço; "Ouvir de novo" repete à vontade. O item 1 (e o do recomeço) toca quando o trecho fica pronto; o item que
+ *   entra de baixo para cima depois de uma resposta toca [SWAP_SETTLE_MILLIS] depois de a tela avisar o fim da troca
+ *   ([onItemSettled]; com "Reduzir movimento", o fim do esmaecimento). Com leitor de tela, os dois esperam ainda o
+ *   anúncio do item (estados.md, seção 9, momento 5 e tabela de tempos). A reprodução vencida ou recusada (401,
+ *   403) é renovada em `POST /v1/clips/{id}/playback`, como na Lição, sem erro na tela.
  * - Responder envia o item e a alternativa; o painel mostra o carregando por pelo menos [MIN_LOADING_MILLIS], o
  *   mesmo para qualquer resposta, e nada diz se estava certa. Se o envio falha, a alternativa continua marcada e
  *   [retry] reenvia exatamente o mesmo par, que o servidor trata como reenvio: nenhum item é pulado.
@@ -183,10 +185,19 @@ class PlacementTestController(
     /** O teto de 1 s da espera pelo primeiro quadro do item que chegou depois de uma resposta (Q19). */
     private var swapJob: Job? = null
 
+    /** Os 300 ms entre o fim da troca na tela e o toque automático do item que entrou. */
+    private var settleJob: Job? = null
+
     private var placementId: String? = null
     private var playback: Playback? = null
     private var renewedAfterRefusal = false
     private var autoPlayPending = false
+
+    /**
+     * A troca do item já terminou na tela há [SWAP_SETTLE_MILLIS]: o toque automático pode sair. Começa verdadeiro
+     * no item que não troca (item 1, recomeço do 409) e falso no que chega depois de uma resposta.
+     */
+    private var swapSettled = true
     private var playWhenReady = false
     private var ended = false
 
@@ -259,13 +270,31 @@ class PlacementTestController(
     /** Tocar e pausar, e o toque no trecho. */
     fun togglePlay() {
         val current = item ?: return
+        dropAutoPlay(current)
         if (current.playing) pause() else play()
+    }
+
+    /**
+     * A tela terminou de mostrar o item [itemId]: a troca de baixo para cima (ou o esmaecimento, com "Reduzir
+     * movimento") acabou. O item que chegou depois de uma resposta toca sozinho [SWAP_SETTLE_MILLIS] depois disso,
+     * se nada o segurou. Para os outros itens não muda nada, e o aviso repetido do mesmo item é ignorado.
+     */
+    fun onItemSettled(itemId: String) {
+        val current = item ?: return
+        if (current.item.id != itemId || swapSettled || settleJob?.isActive == true) return
+        settleJob =
+            scope.launch {
+                delay(SWAP_SETTLE_MILLIS)
+                swapSettled = true
+                autoPlayWhenReady()
+            }
     }
 
     /** "Ouvir de novo": do início, quantas vezes o aluno quiser, sempre na velocidade normal. */
     fun replay() {
         val current = item ?: return
         if (current.clip != PlacementClipStatus.Ready || current.sending || holds.isNotEmpty()) return
+        dropAutoPlay(current)
         ended = false
         if (playback?.isExpiredAt(now()) == true) {
             loadClip(positionMs = 0, thenPlay = true, afterRefusal = false)
@@ -278,6 +307,9 @@ class PlacementTestController(
     /** Algo passou a segurar o trecho: ele para e nada toca sozinho até soltar (e nem depois). */
     fun hold(reason: PlacementHold) {
         holds += reason
+        // Segurado com o trecho pronto: o toque automático deste item não sai mais (o que ainda carrega toca se
+        // estiver solto quando ficar pronto).
+        if (item?.clip == PlacementClipStatus.Ready) autoPlayPending = false
         autoPlayJob?.cancel()
         if (item?.playing == true) pause()
     }
@@ -331,6 +363,9 @@ class PlacementTestController(
         ended = false
         pendingAnswer = null
         autoPlayPending = true
+        settleJob?.cancel()
+        // O item que chega depois de uma resposta entra deslizando e só toca depois da troca; os outros não trocam.
+        swapSettled = !afterAnswer
         _state.value = PlacementTestUiState.Item(turn.item, afterAnswer = afterAnswer)
         swapJob?.cancel()
         if (afterAnswer) {
@@ -475,18 +510,33 @@ class PlacementTestController(
                 playWhenReady = false
                 play()
             }
-            autoPlayPending -> {
-                // Toca sozinho uma vez por item; segurado (segundo plano, confirmação, menu), não toca depois.
-                autoPlayPending = false
-                if (holds.isEmpty()) {
-                    autoPlayJob =
-                        scope.launch {
-                            if (screenReader) delay(SCREEN_READER_ANNOUNCEMENT_MILLIS)
-                            play()
-                        }
-                }
-            }
+            // Toca sozinho uma vez por item; segurado (segundo plano, confirmação, menu), não toca depois.
+            autoPlayPending -> if (holds.isEmpty()) autoPlayWhenReady() else autoPlayPending = false
         }
+    }
+
+    /**
+     * O toque automático do item, quando as duas coisas já aconteceram: o trecho ficou pronto e a troca terminou na
+     * tela há [SWAP_SETTLE_MILLIS] (o item 1 não troca). Com leitor de tela, espera ainda o anúncio do item.
+     */
+    private fun autoPlayWhenReady() {
+        val current = item ?: return
+        if (!autoPlayPending || !swapSettled || current.clip != PlacementClipStatus.Ready || current.sending) return
+        autoPlayPending = false
+        if (holds.isNotEmpty()) return
+        autoPlayJob?.cancel()
+        autoPlayJob =
+            scope.launch {
+                if (screenReader) delay(SCREEN_READER_ANNOUNCEMENT_MILLIS)
+                play()
+            }
+    }
+
+    /** O aluno tocou ou pausou o trecho pronto: o toque automático que ainda esperava não sai mais. */
+    private fun dropAutoPlay(current: PlacementTestUiState.Item) {
+        if (current.clip != PlacementClipStatus.Ready) return
+        autoPlayPending = false
+        autoPlayJob?.cancel()
     }
 
     private fun onFailed(httpStatus: Int?) {
@@ -535,6 +585,8 @@ class PlacementTestController(
     private fun holdClip() {
         loadJob?.cancel()
         autoPlayJob?.cancel()
+        settleJob?.cancel()
+        autoPlayPending = false
         playWhenReady = false
         player?.pause()
     }
@@ -549,6 +601,7 @@ class PlacementTestController(
         loadJob?.cancel()
         autoPlayJob?.cancel()
         swapJob?.cancel()
+        settleJob?.cancel()
         playWhenReady = false
         player?.stop()
     }
@@ -588,6 +641,9 @@ class PlacementTestController(
 
         /** O máximo que o próximo trecho espera pelo primeiro quadro antes de entrar (Q19). */
         const val SWAP_TIMEOUT_MILLIS = 1_000L
+
+        /** Fim da troca de item na tela até o trecho novo tocar sozinho, como no feed (estados.md, seção 9). */
+        const val SWAP_SETTLE_MILLIS = 300L
 
         private const val PAGE = 0
         private const val DEFAULT_MAX_ITEMS = 8

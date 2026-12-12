@@ -10,6 +10,7 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -147,6 +148,7 @@ import com.moonglish.app.feature.today.rememberScreenReaderEnabled
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import com.moonglish.app.media.ClipFrame
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import java.time.Instant
@@ -184,6 +186,17 @@ private const val TRAVERSAL_FOOT = 3f
  */
 val PlacementClipContentScale = SemanticsPropertyKey<ContentScale>("PlacementClipContentScale")
 private var SemanticsPropertyReceiver.clipContentScale by PlacementClipContentScale
+
+/** De que item é a página da camada do item (o id dele), para os testes da troca. O leitor de tela não lê. */
+val PlacementPageKey = SemanticsPropertyKey<String>("PlacementPageKey")
+private var SemanticsPropertyReceiver.placementPageKey by PlacementPageKey
+
+/**
+ * Se a superfície do player aparece ([OnboardingTestTags.PLACEMENT_VIDEO_SURFACE]): escondida na página do item
+ * respondido, que mostra o último quadro parado. Só para os testes; o leitor de tela não lê.
+ */
+val PlacementSurfaceShown = SemanticsPropertyKey<Boolean>("PlacementSurfaceShown")
+private var SemanticsPropertyReceiver.surfaceShown by PlacementSurfaceShown
 
 /**
  * S-03 Teste de nível no formato vertical do feed e da Lição (estados.md, seção 9, versão 1.1; spec 13c, V1 a V7).
@@ -340,8 +353,18 @@ private fun PlacementPages(
     val key = page.pageKey()
     val shownPages = remember { mutableMapOf<String, PlacementTestUiState>() }
     SideEffect { shownPages[key] = page }
-    AnimatedContent(
-        targetState = key,
+    val transition = updateTransition(targetState = key, label = "item do teste")
+    // O fim da troca (o deslize ou, com "Remover animações", o esmaecimento) é o que libera o toque automático do item
+    // que entrou, 300 ms depois (estados.md, seção 9, momento 5). A página que abre parada (a Activity recriada)
+    // avisa logo; o controlador ignora o aviso de quem não trocou.
+    val latestActions by rememberUpdatedState(actions)
+    LaunchedEffect(transition) {
+        snapshotFlow { transition.currentState.takeIf { it == transition.targetState && !transition.isRunning } }
+            .filterNotNull()
+            .distinctUntilChanged()
+            .collect { settled -> if (settled != PAGE_START) latestActions.onPlacementItemSettled(settled) }
+    }
+    transition.AnimatedContent(
         transitionSpec = {
             if (!reducedMotion && initialState != PAGE_START && targetState != PAGE_START) {
                 val slide = tween<IntOffset>(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing)
@@ -350,10 +373,14 @@ private fun PlacementPages(
                 fadeIn(tween(MoonglishMotion.SHORT_MILLIS)) togetherWith fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
             }
         },
-        label = "item do teste",
     ) { pageKey ->
         val shown = if (pageKey == key) page else shownPages[pageKey] ?: page
-        Box(Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_PAGE)) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .semantics { placementPageKey = pageKey }
+                .testTag(OnboardingTestTags.PLACEMENT_PAGE),
+        ) {
             when (shown) {
                 is PlacementTestUiState.Item ->
                     PlacementItemPage(
@@ -363,6 +390,7 @@ private fun PlacementPages(
                         player = player,
                         reducedMotion = reducedMotion,
                         videoTop = videoTop,
+                        outgoing = pageKey != key,
                     )
                 is PlacementTestUiState.StartFailed ->
                     key(shown.noticeCount) {
@@ -617,6 +645,13 @@ private fun NoSubtitleLabel(modifier: Modifier = Modifier) {
 /**
  * A página de um item. O vídeo fica sempre no mesmo lugar da árvore: no primeiro fim ele só encolhe da tela cheia
  * (Crop) para a parte de cima (Fit), sem recriar a superfície, e o quadro pausado continua na tela.
+ *
+ * O player é um só, e o próximo trecho carrega nele antes de esta página sair. Por isso, de "Responder" até sair
+ * (enviando, à espera do primeiro quadro do próximo trecho, "Teste concluído" e a troca), a página fica parada no
+ * último quadro do trecho ([rememberFrozenFrame]), e a superfície do player fica escondida atrás dele: ela continua
+ * recebendo o trecho novo, cujo primeiro quadro libera a troca (Q19), sem mostrá-lo. Na troca, a página que sai
+ * ([outgoing]) solta a superfície, e a que entra é a única com o player. Se o envio falha, a superfície volta, ainda
+ * com o quadro do trecho do item.
  */
 @Composable
 private fun PlacementItemPage(
@@ -626,12 +661,15 @@ private fun PlacementItemPage(
     player: Player?,
     reducedMotion: Boolean,
     videoTop: Dp,
+    outgoing: Boolean,
 ) {
     val answering = item.questionShown
     // A pergunta sobe (com a animação e o foco nela) só na página que o aluno ouviu até o fim aqui.
     val listenedHere = remember { !item.questionShown }
     val videoView = remember { mutableStateOf<TextureView?>(null) }
     val still = rememberStillFrame(answering = answering, view = videoView, frameShown = item.shown)
+    val frozen = item.sending || outgoing
+    val frozenFrame = rememberFrozenFrame(frozen = frozen, view = videoView)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val topHeight = maxHeight * TOP_FRACTION
         val videoArea =
@@ -663,9 +701,12 @@ private fun PlacementItemPage(
             )
         }
         PlacementVideo(
-            player = player.takeIf { item.clip !is PlacementClipStatus.Failed },
+            player = player.takeIf { item.clip !is PlacementClipStatus.Failed && !outgoing },
             contentScale = if (answering) ContentScale.Fit else ContentScale.Crop,
             onTextureView = { videoView.value = it },
+            frozenFrame = frozenFrame?.image,
+            // A superfície só some depois da leitura do quadro, para a página não piscar sem imagem.
+            showSurface = !frozen || frozenFrame == null,
             modifier = videoArea,
         )
         if (answering) {
@@ -684,12 +725,18 @@ private fun PlacementItemPage(
     }
 }
 
-/** O vídeo do trecho, decorativo para o leitor: o toque fica no alvo por cima ([ClipTapTarget]). */
+/**
+ * O vídeo do trecho, decorativo para o leitor: o toque fica no alvo por cima ([ClipTapTarget]). Com [frozenFrame], o
+ * último quadro do trecho parado por cima, no mesmo enquadramento; sem [showSurface], a superfície do player fica
+ * na árvore (e recebe os quadros), mas não aparece.
+ */
 @Composable
 private fun PlacementVideo(
     player: Player?,
     contentScale: ContentScale,
     onTextureView: (TextureView?) -> Unit,
+    frozenFrame: ImageBitmap?,
+    showSurface: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Box(
@@ -703,11 +750,51 @@ private fun PlacementVideo(
                 player = player,
                 contentScale = contentScale,
                 onTextureView = onTextureView,
-                modifier = Modifier.fillMaxSize().clearAndSetSemantics {},
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { alpha = if (showSurface) 1f else 0f }
+                        .testTag(OnboardingTestTags.PLACEMENT_VIDEO_SURFACE)
+                        .clearAndSetSemantics { surfaceShown = showSurface },
                 shutter = {},
             )
         }
+        if (frozenFrame != null) {
+            Image(
+                bitmap = frozenFrame,
+                contentDescription = null,
+                contentScale = contentScale,
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .testTag(OnboardingTestTags.PLACEMENT_FROZEN_FRAME)
+                        .clearAndSetSemantics {},
+            )
+        }
     }
+}
+
+/** A leitura do último quadro do trecho; [image] é `null` quando ela falhou (sem superfície, por exemplo). */
+private class FrozenFrame(
+    val image: ImageBitmap?,
+)
+
+/**
+ * O quadro em que o trecho estava quando a página ficou parada ([frozen]), lido da `TextureView` uma vez, antes de o
+ * player receber o próximo trecho (o carregando de "Responder" dura pelo menos 300 ms). `null` enquanto a página não
+ * está parada ou a leitura ainda não aconteceu.
+ */
+@Composable
+private fun rememberFrozenFrame(
+    frozen: Boolean,
+    view: State<TextureView?>,
+): FrozenFrame? {
+    val grabber = LocalPlacementFrameGrabber.current
+    val frame = remember { mutableStateOf<FrozenFrame?>(null) }
+    LaunchedEffect(frozen, grabber) {
+        frame.value = if (frozen) FrozenFrame(view.value?.let(grabber::grab)) else null
+    }
+    return frame.value
 }
 
 /**
@@ -1484,6 +1571,8 @@ private object PreviewActions : OnboardingActions {
     override fun onPlacementForeground(foreground: Boolean) = Unit
 
     override fun onPlacementScreenReader(enabled: Boolean) = Unit
+
+    override fun onPlacementItemSettled(itemId: String) = Unit
 
     override fun onBeginner() = Unit
 

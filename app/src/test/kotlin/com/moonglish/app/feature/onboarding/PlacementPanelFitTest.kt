@@ -181,6 +181,8 @@ class PlacementPanelFitTest {
 
         override fun onPlacementScreenReader(enabled: Boolean) = Unit
 
+        override fun onPlacementItemSettled(itemId: String) = Unit
+
         override fun onBeginner() = Unit
 
         override fun onBeginnerCancel() = Unit

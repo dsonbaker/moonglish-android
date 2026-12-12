@@ -260,6 +260,10 @@ class OnboardingViewModel(
         test.screenReader = enabled
     }
 
+    override fun onPlacementItemSettled(itemId: String) {
+        if (_uiState.value is OnboardingUiState.Placement) test.onItemSettled(itemId)
+    }
+
     /** "Sou iniciante, começar do A1": a confirmação (L4). O trecho para. */
     override fun onBeginner() {
         val state = _uiState.value as? OnboardingUiState.Placement ?: return
