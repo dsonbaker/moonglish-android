@@ -516,7 +516,7 @@ private fun TodayFeed(
                             pages.isRedo(page - 1) ->
                                 moreLesson((stopLesson + 1).takeIf { it < feedLessons.size }?.let { FeedTarget.Page(page + 1) })
                             else -> {
-                                val next = nextLessonPage(feed, stopLesson, lessonState.details[feedLessons[stopLesson].id])
+                                val next = moreLessonPage(feed, stopLesson, lessonState.details[feedLessons[stopLesson].id])
                                 moreLesson(FeedTarget.Page(next?.let(pages::pageOf) ?: (page + 1)))
                             }
                         }
@@ -630,9 +630,38 @@ internal fun stopPlacementOf(
 ): StopPlacement =
     when {
         onRedoPage && feed.redoStarted && feed.redo.any { it.id == goalStop.lessonId } -> StopPlacement.REDO
-        !feed.redoStarted && feed.lessons.lastOrNull()?.id == goalStop.lessonId -> StopPlacement.ENDS_NEW_LESSONS
+        !feed.redoStarted && newLessonsEndAt(feed, goalStop.lessonId) -> StopPlacement.ENDS_NEW_LESSONS
         else -> StopPlacement.CATALOG
     }
+
+/**
+ * As lições novas acabam na lição [lessonId]: ela é a última do catálogo e todas as outras novas já foram
+ * concluídas. Ela mesma conta como concluída, porque a lista pode ainda não trazer a conclusão que acabou
+ * de cumprir a meta. Com uma nova pulada antes dela, as novas não acabaram (estados.md do Progresso diário,
+ * seção 5).
+ */
+private fun newLessonsEndAt(
+    feed: TodayUiState.Feed,
+    lessonId: String,
+): Boolean = feed.lessons.lastOrNull()?.id == lessonId && feed.lessons.all { it.completed || it.id == lessonId }
+
+/**
+ * Para onde vai "Mais uma lição" na lição [index] que cumpriu a meta, com lições novas ainda abertas: a
+ * seguinte na ordem fixa ([nextLessonPage]) ou, na última do catálogo, a primeira lição nova ainda não
+ * concluída, que o aluno pulou ("Fim na meta", estados.md do Progresso diário, seção 5). Nula sem nenhuma.
+ */
+internal fun moreLessonPage(
+    feed: TodayUiState.Feed,
+    index: Int,
+    detail: LessonDetailState?,
+): Int? {
+    val next = nextLessonPage(feed, index, detail)
+    return when {
+        next != null -> next
+        index == feed.lessons.lastIndex -> feed.lessons.indices.firstOrNull { it != index && !feed.lessons[it].completed }
+        else -> null
+    }
+}
 
 /**
  * As páginas do feed de Hoje: as lições novas, na ordem do catálogo, a página de fim e, depois de
@@ -789,8 +818,9 @@ internal class FeedPages private constructor(
 
 /**
  * Para onde vai "Próxima lição" (ou "Mais uma lição") na S-11 da lição [index]. Nas lições novas, a
- * `next_lesson_id` do detalhe ([nextLessonPage]); na última, só "Mais uma lição" (a que cumpriu a meta com
- * as novas esgotadas), que leva à primeira refeita. Nas refeitas, a seguinte da fila. Nula sem destino.
+ * `next_lesson_id` do detalhe ([nextLessonPage]); na última, só "Mais uma lição" (a que cumpriu a meta), que
+ * leva à primeira refeita com as novas esgotadas ou, com uma nova pulada, a ela ([moreLessonPage]). Nas
+ * refeitas, a seguinte da fila. Nula sem destino.
  */
 internal fun nextLessonTarget(
     feed: TodayUiState.Feed,
@@ -802,6 +832,8 @@ internal fun nextLessonTarget(
     return when {
         index >= newCount -> (index + 1).takeIf { it < pages.lessons.size }?.let { FeedTarget.Page(pages.pageOf(it)) }
         pages.stopsAfter(index) && pages.stopEndsNewLessons -> FeedTarget.FirstRedo
+        // "Mais uma lição" na que cumpriu a meta: na última do catálogo, a nova que ficou para trás.
+        pages.stopsAfter(index) -> moreLessonPage(feed, index, detail)?.let { FeedTarget.Page(pages.pageOf(it)) }
         else -> nextLessonPage(feed, index, detail)?.let { FeedTarget.Page(pages.pageOf(it)) }
     }
 }

@@ -38,6 +38,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -580,9 +581,12 @@ private fun WatchLayout(content: LessonPageContent) {
                 if (notice != null) {
                     StreakNoticeCard(notice)
                 } else {
-                    Row(
+                    // O selo e o rótulo dividem a linha só quando cabem os dois; senão o rótulo desce para a
+                    // linha de baixo, com a largura toda, e quebra linha sem cortar (fonte grande, seção 5).
+                    FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                        itemVerticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (content.lesson.completed) DoneBadge()
                         if (session != null) StageLabel(session.stage, session.countdown?.target)
@@ -1237,7 +1241,10 @@ private fun StageLabel(
         color = media.onMedia,
         modifier =
             Modifier
-                .clip(MoonglishRadius.full)
+                // Numa linha com a fonte padrão, o raio passa da metade da altura e a forma é a pílula de
+                // sempre; quebrando linha, os cantos ficam no raio grande, e não num semicírculo que cortaria
+                // o texto (fonte grande, seção 5).
+                .clip(RoundedCornerShape(MoonglishRadius.lg))
                 .background(media.mediaScrim)
                 .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs)
                 .semantics {
