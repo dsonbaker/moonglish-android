@@ -40,7 +40,8 @@
 # para quando o resultado aparece. 30 s: abrir o app limpo e carregar a lição do mock, e cada passo
 # depois de um toque (correção do mock e pausa do D1 de 1,2 s; poucos segundos no Genymotion). 60 s:
 # as etapas 1 e 2 com as duas contagens de 5 s, cerca de 26 s com o trecho de 8 s do contrato (no
-# Maestro 2.13 o teto conta a partir da última interação, o toque em consent_decline).
+# Maestro 2.13 o teto conta a partir da última interação, o toque em "Fazer a primeira lição" no
+# subfluxo _primeira-abertura.yaml).
 appId: com.moonglish.app
 name: 05 Lição até a S-11
 tags:
@@ -51,10 +52,16 @@ tags:
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_decline
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 30000
-- tapOn:
-    id: consent_decline
+# Primeira abertura nova (teste de nível, 02d): da S-02 até Hoje, com "Agora não" na S-40.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: decline
 # Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
 # usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
 # docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com

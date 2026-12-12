@@ -1,6 +1,9 @@
 # Configuração do Maestro para `maestro test .maestro`.
 # Fluxos do esqueleto ficam na raiz desta pasta; os da Lição entram em licao/ (plano de teste,
-# hub qa/plans/licao.md, seção 7). Subfluxos em subflows/ não rodam sozinhos.
+# hub qa/plans/licao.md, seção 7). Subfluxos não rodam sozinhos: os que ficam na raiz (nome com _,
+# como _primeira-abertura.yaml) levam a tag subflow, que fica de fora.
 flows:
   - "*"
   - "licao/*"
+excludeTags:
+  - subflow

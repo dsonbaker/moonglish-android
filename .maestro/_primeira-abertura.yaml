@@ -1,0 +1,88 @@
+# Teste de nível, ticket 02, subtarefa f: passo de abertura compartilhado (risco R8 do plano de
+# teste no hub, qa/plans/teste-de-nivel.md, seção 7). Desde a 02d, a instalação limpa abre a S-02;
+# este subfluxo leva dela até Hoje pelo caminho mais curto: "Começar", a S-40, "Sou iniciante,
+# começar do A1", "Começar do A1" na confirmação e "Fazer a primeira lição" com a meta padrão.
+# O caminho detalhado, com os textos, é o 02-iniciante-ate-hoje.
+#
+# Quem chama: todo fluxo que começa com clearState, logo depois do launchApp, só com a S-02 na tela
+# (o aluno antigo vai direto para Hoje):
+#
+#   - runFlow:
+#       when:
+#         visible:
+#           id: welcome_screen
+#       file: _primeira-abertura.yaml
+#       env:
+#         S40: decline      # decline ("Agora não"), accept ("Aceitar") ou back (fechar sem escolher)
+#
+# A S-40 sobe sobre a S-02 no "Começar" (estados.md do teste de nível, seção 8) e é a mesma S-40 da
+# Lição: os fluxos de consentimento escolhem a resposta pelo S40, e as conferências que eles faziam
+# sobre Hoje (a S-40 com os 2 botões, sem diálogo do sistema, e a captura) ficam aqui, para todos.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId na raiz da primeira abertura e no sheet
+# da S-40): welcome_start, consent_title, consent_decline, consent_accept, placement_screen,
+# placement_beginner, level_result_screen, level_result_start. O botão "Começar do A1" da confirmação
+# vai pelo texto: o AlertDialog fica numa janela à parte e a testTag dele não vira resource-id (hub:
+# qa/bugs/2026-12-12-confirmacao-a1-tags-sem-resource-id.md).
+# Sem espera fixa: só extendedWaitUntil e assertVisible (que já espera).
+# Não roda sozinho: a tag subflow fica de fora no config.yaml.
+appId: com.moonglish.app
+name: passo de abertura (S-02 até Hoje, iniciante)
+tags:
+  - subflow
+---
+# S-02: "Começar" sobe a S-40 antes de qualquer trecho.
+- tapOn:
+    id: welcome_start
+- extendedWaitUntil:
+    visible:
+      id: consent_title
+    timeout: 15000
+- assertVisible:
+    id: consent_decline
+- assertVisible:
+    id: consent_accept
+- assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
+- takeScreenshot: s40-sobre-s02
+- runFlow:
+    when:
+      true: ${S40 == 'decline'}
+    commands:
+      - tapOn:
+          id: consent_decline
+- runFlow:
+    when:
+      true: ${S40 == 'accept'}
+    commands:
+      - tapOn:
+          id: consent_accept
+- runFlow:
+    when:
+      true: ${S40 == 'back'}
+    commands:
+      - back
+- extendedWaitUntil:
+    notVisible:
+      id: consent_title
+    timeout: 10000
+
+# S-03: "Sou iniciante, começar do A1" e a confirmação.
+- extendedWaitUntil:
+    visible:
+      id: placement_beginner
+    timeout: 15000
+- tapOn:
+    id: placement_beginner
+- tapOn: "Começar do A1"                 # botão da confirmação (o título tem "?")
+
+# S-04 com a meta padrão: "Fazer a primeira lição" grava a meta e abre Hoje.
+- extendedWaitUntil:
+    visible:
+      id: level_result_start
+    timeout: 15000
+- tapOn:
+    id: level_result_start
+- extendedWaitUntil:
+    notVisible:
+      id: level_result_screen
+    timeout: 15000

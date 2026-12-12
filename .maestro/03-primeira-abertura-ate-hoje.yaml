@@ -25,29 +25,29 @@ tags:
   - ticket-03
   - smoke
 ---
-# Instalação limpa: sem login, sem diálogo de permissão; a S-40 sobe sobre Hoje com os dois
-# botões (mesmo peso é conferido à mão, LI-H11-01).
+# Instalação limpa: sem login, sem diálogo de permissão. Desde o teste de nível (02d), ela abre a
+# S-02 e a S-40 sobe sobre a S-02 no "Começar", com os dois botões (mesmo peso é conferido à mão,
+# LI-H11-01). O subfluxo confere a S-40 (consent_title, consent_decline, consent_accept e nenhum
+# "Permitir"), grava a captura dela, responde "Agora não" e espera o sheet descer.
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_title
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 15000
-- assertVisible:
-    id: consent_decline
-- assertVisible:
-    id: consent_accept
 - assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
-- takeScreenshot: 01-s40-primeira-abertura
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: decline
 
-# Responder: o sheet desce e Hoje fica na primeira lição não concluída.
-- tapOn:
-    id: consent_decline
-- extendedWaitUntil:
-    notVisible:
-      id: consent_title
-    timeout: 10000
+# Hoje fica na primeira lição não concluída, sem a S-40 por cima.
+- assertNotVisible:
+    id: consent_title
 - extendedWaitUntil:
     visible:
       id: today_lesson_page_2

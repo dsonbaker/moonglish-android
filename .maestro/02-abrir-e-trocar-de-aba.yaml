@@ -21,16 +21,23 @@ tags:
   - smoke
 ---
 # Abertura a frio a partir de estado limpo. A launch screen é a do sistema (S-01, OB-01): o app
-# não tem splash próprio e vai direto para Hoje, com a S-40 por cima (primeira abertura).
+# não tem splash próprio. Desde o teste de nível (02d), a instalação limpa abre a S-02 e a S-40
+# sobe no "Começar"; o subfluxo _primeira-abertura.yaml leva até Hoje.
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_decline
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 15000
-- tapOn:
-    id: consent_decline
+# Primeira abertura nova (teste de nível, 02d): da S-02 até Hoje, com "Agora não" na S-40.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: decline
 
 # Hoje: aba selecionada, feed na tela, sem "Ver lições de hoje" nem link da Política.
 - extendedWaitUntil:

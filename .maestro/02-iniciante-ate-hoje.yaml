@@ -1,0 +1,150 @@
+# Teste de nível, ticket 02, subtarefa f: caminho feliz do iniciante, da instalação limpa até Hoje.
+# Caso TN-02-01 (plano de teste no hub: qa/plans/teste-de-nivel.md, seções 5 e 7; textos em
+# docs/design/teste-de-nivel/textos.md, estados em estados.md).
+#
+# Roda contra o mock do contrato (.maestro/mock-env.sh up: 127.0.0.1:4010 com adb reverse para o
+# mock na 4012). Com clearState, POST /v1/learners/anonymous dá 201 e o app abre a S-02; o
+# POST /v1/placement/beginner devolve A1 e o PATCH /v1/progress/settings repete
+# onboarding_completed. O PATCH com a meta 2 é conferido no log do mock, não no fluxo.
+#
+# Este fluxo faz o caminho a pé, com as conferências de cada tela; os outros fluxos com clearState
+# usam o subfluxo _primeira-abertura.yaml, que é o mesmo caminho, curto e com a meta padrão.
+#
+# Fora do fluxo, já cobertos por testes no app (OnboardingScreensTest e OnboardingViewModelTest):
+# sem rede, falhas ao salvar, voltar, cancelar a confirmação, fonte grande e o "selecionado" das
+# opções da meta lido pelo TalkBack.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId na raiz da primeira abertura e no sheet
+# da S-40): welcome_screen, welcome_problem, welcome_start, consent_title, consent_decline,
+# consent_accept, placement_screen, placement_beginner, level_result_screen, level_result_level, level_result_scale,
+# level_result_beginner, level_result_goal_N, level_result_start, today_feed. O Lumi da S-02 fica
+# fora do leitor (clearAndSetSemantics), mas a testTag dele (mascot_still_listening) fica na árvore.
+# As opções da meta são botões segmentados: o "selecionado" sai como checked na árvore.
+# O texto dos botões é um filho do nó com a testTag (childOf). A confirmação "Começar do A1?" é um
+# AlertDialog, numa janela à parte, e as testTags dela (placement_beginner_confirm_accept e _cancel)
+# não viram resource-id: os botões vão pelo texto (hub:
+# qa/bugs/2026-12-12-confirmacao-a1-tags-sem-resource-id.md). Texto só onde é o que se confere,
+# igual a strings.xml.
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+appId: com.moonglish.app
+name: 02 iniciante até Hoje
+tags:
+  - teste-de-nivel
+  - ticket-02
+  - smoke
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+
+# S-02: a frase do problema, o apoio e "Começar", sem "Já tenho conta".
+- extendedWaitUntil:
+    visible:
+      id: welcome_screen
+    timeout: 15000
+- assertVisible:
+    id: welcome_problem
+    text: "“Entendo lendo, mas não entendo ouvindo.”"
+- assertVisible: "Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa."
+- assertVisible:
+    id: mascot_still_listening              # o Lumi, ouvindo e parado
+- assertVisible:
+    id: welcome_start
+- assertVisible:
+    text: "Começar"
+    childOf:
+      id: welcome_start
+- assertNotVisible: "Já tenho conta"
+- assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
+- takeScreenshot: 01-s02
+
+# "Começar" sobe a S-40 antes de qualquer trecho: a S-03 ainda não está na tela.
+- tapOn:
+    id: welcome_start
+- extendedWaitUntil:
+    visible:
+      id: consent_title
+    timeout: 15000
+- assertVisible:
+    id: consent_accept
+- assertNotVisible:
+    id: placement_screen
+- takeScreenshot: 02-s40-sobre-s02
+
+# "Agora não" abre a S-03.
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: placement_screen
+    timeout: 15000
+- assertNotVisible:
+    id: consent_title
+
+# "Sou iniciante, começar do A1" abre a confirmação "Começar do A1?".
+- tapOn:
+    id: placement_beginner
+- extendedWaitUntil:
+    visible: "Começar do A1?"
+    timeout: 10000
+- assertVisible: "O teste termina aqui e o seu nível fica A1. Depois não dá para refazer o teste."
+- assertVisible: "Continuar o teste"
+- assertVisible: "Começar do A1"
+- takeScreenshot: 03-confirmacao
+
+# "Começar do A1" abre a S-04 com A1, "Iniciante", "Você escolheu começar do A1." e "3 lições"
+# marcado.
+- tapOn: "Começar do A1"
+- extendedWaitUntil:
+    visible:
+      id: level_result_screen
+    timeout: 15000
+- assertVisible:
+    id: level_result_level
+    text: "Seu nível: A1, Iniciante"
+- assertVisible:
+    id: level_result_beginner
+    text: "Você escolheu começar do A1."
+- assertVisible: "Você reconhece palavras do dia a dia e frases simples, ditas com calma."
+- assertVisible:
+    id: level_result_scale
+    text: ".*Você está no A1\\."
+- assertVisible: "Sua meta diária"
+- assertVisible:
+    id: level_result_goal_3
+    checked: true
+- assertVisible:
+    text: "3 lições"
+    childOf:
+      id: level_result_goal_3
+- assertVisible:
+    id: level_result_goal_2
+    checked: false
+- takeScreenshot: 04-s04-a1
+
+# Trocar para "2 lições" e "Fazer a primeira lição": Hoje, sem a S-40 por cima.
+- tapOn:
+    id: level_result_goal_2
+- assertVisible:
+    id: level_result_goal_2
+    checked: true
+- assertVisible:
+    id: level_result_goal_3
+    checked: false
+- assertVisible:
+    id: level_result_start
+- assertVisible:
+    text: "Fazer a primeira lição"
+    childOf:
+      id: level_result_start
+- tapOn:
+    id: level_result_start
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 15000
+- assertNotVisible:
+    id: level_result_screen
+- assertNotVisible:
+    id: consent_title
+- takeScreenshot: 05-hoje

@@ -21,10 +21,17 @@ tags:
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_accept
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 15000
-- tapOn:
-    id: consent_accept
+# Primeira abertura nova (teste de nível, 02d): a S-40 sobe sobre a S-02 no "Começar"; "Aceitar" e o
+# subfluxo segue até Hoje.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: accept
 - extendedWaitUntil:
     visible:
       id: today_feed
@@ -65,21 +72,29 @@ tags:
 - takeScreenshot: 02-conta-desligada-pelo-interruptor
 
 # 2. Fechar sem escolher (voltar do Android): conta como "Agora não" e a S-40 volta uma única
-# vez na próxima abertura (Q2).
+# vez na próxima abertura (Q2), agora sobre Hoje.
 - launchApp:
     clearState: true
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_title
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 15000
-- back
+# Primeira abertura nova (teste de nível, 02d): a S-40 sobe sobre a S-02 no "Começar"; voltar do Android
+# com ela aberta, e o subfluxo espera o sheet descer e segue até Hoje.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: back
+- assertNotVisible:
+    id: consent_title
 - extendedWaitUntil:
-    notVisible:
-      id: consent_title
-    timeout: 10000
-- assertVisible:
-    id: today_feed
+    visible:
+      id: today_feed
+    timeout: 15000
 - tapOn:
     id: tab_account
 - assertVisible:
@@ -113,13 +128,21 @@ tags:
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_title
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 15000
-- back
+# Primeira abertura nova (teste de nível, 02d): a S-40 sobe sobre a S-02 no "Começar"; voltar do Android
+# com ela aberta, e o subfluxo espera o sheet descer e segue até Hoje.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: back
 - extendedWaitUntil:
     visible:
       id: today_feed
-    timeout: 10000
+    timeout: 15000
 - tapOn:
     id: tab_account
 - tapOn:

@@ -39,10 +39,16 @@ tags:
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_decline
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 30000
-- tapOn:
-    id: consent_decline
+# Primeira abertura nova (teste de nível, 02d): da S-02 até Hoje, com "Agora não" na S-40.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: decline
 # Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
 # usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
 # docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com

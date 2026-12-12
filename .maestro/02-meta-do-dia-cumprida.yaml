@@ -45,10 +45,16 @@ tags:
     stopApp: true
 - extendedWaitUntil:
     visible:
-      id: consent_decline
+      id: "welcome_screen|today_feed"     # S-02 (instalação limpa) ou Hoje (aluno antigo)
     timeout: 30000
-- tapOn:
-    id: consent_decline
+# Primeira abertura nova (teste de nível, 02d): da S-02 até Hoje, com "Agora não" na S-40.
+- runFlow:
+    when:
+      visible:
+        id: welcome_screen
+    file: _primeira-abertura.yaml
+    env:
+      S40: decline
 - extendedWaitUntil:
     visible:
       id: today_feed
