@@ -7,8 +7,10 @@
 #   .maestro/mock-env.sh down   para só o que o up subiu e devolve o aparelho para a api real
 #
 # up:
-#   - gera um HLS de 16 s com ffmpeg (4 segmentos de 4 s) em $MOCK_ENV_DIR/hls, se ainda não existir
-#     ou se o que existe tiver outra duração, e serve a pasta em 127.0.0.1:4011 (python3 -m http.server).
+#   - gera um HLS de 16 s em pé (9:16, 720x1280, como os trechos do feed, da Lição e da S-03) com ffmpeg
+#     (4 segmentos de 4 s) em $MOCK_ENV_DIR/hls, se ainda não existir ou se o que existe tiver outra duração
+#     ou outro tamanho (o HLS antigo era 640x360, deitado), e serve a pasta em 127.0.0.1:4011
+#     (python3 -m http.server).
 #     16 s e não 8: com o trecho tocando, a árvore de acessibilidade nunca assenta (a barra muda a cada
 #     segundo) e cada toque do Maestro leva de 4 a 6 s. Fechar o aviso da sequência e o toque duplo do
 #     04-laco cabem na etapa 1 só com folga; com 12 s, o toque duplo caiu na contagem (medido no
@@ -41,6 +43,7 @@ HLS_PORT=4011
 APP_PORT=4010
 HLS_URL="http://127.0.0.1:$HLS_PORT/clip.m3u8"
 CLIP_SECONDS=16
+CLIP_SIZE=720x1280
 ANIMATIONS=(window_animation_scale transition_animation_scale animator_duration_scale)
 
 log() { printf 'mock-env: %s\n' "$*" >&2; }
@@ -69,11 +72,18 @@ hls_seconds() {
   awk -F'[:,]' '/^#EXTINF:/ { s += $2 } END { printf "%d", s + 0.5 }' "$HLS_DIR/clip.m3u8"
 }
 
+# Tamanho do 1º segmento que já existe, como LARGURAxALTURA; vazio se não há segmento ou ffprobe.
+hls_size() {
+  [[ -s "$HLS_DIR/seg00.ts" ]] && command -v ffprobe >/dev/null || return 0
+  ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$HLS_DIR/seg00.ts" 2>/dev/null | head -n 1 || true
+}
+
 make_hls() {
-  local have
+  local have size
   have="$(hls_seconds)"
-  [[ $have == "$CLIP_SECONDS" ]] && return
-  [[ -n $have ]] && log "o HLS em $HLS_DIR tem $have s; gerando de novo com $CLIP_SECONDS s"
+  size="$(hls_size)"
+  [[ $have == "$CLIP_SECONDS" && $size == "$CLIP_SIZE" ]] && return
+  [[ -n $have ]] && log "o HLS em $HLS_DIR tem $have s e ${size:-tamanho desconhecido}; gerando de novo com $CLIP_SECONDS s e $CLIP_SIZE"
   rm -rf "$HLS_DIR"
   command -v ffmpeg >/dev/null || die "ffmpeg não encontrado"
   local enc encoders
@@ -82,9 +92,9 @@ make_hls() {
   elif [[ $encoders == *" libopenh264 "* ]]; then enc=libopenh264
   else die "ffmpeg sem codificador H.264 (libx264 ou libopenh264)"; fi
   mkdir -p "$HLS_DIR"
-  log "gerando HLS de $CLIP_SECONDS s com $enc em $HLS_DIR"
+  log "gerando HLS de $CLIP_SECONDS s em $CLIP_SIZE com $enc em $HLS_DIR"
   ffmpeg -loglevel error -y \
-    -f lavfi -i testsrc=size=640x360:rate=25 -f lavfi -i sine=frequency=440:sample_rate=44100 -t "$CLIP_SECONDS" \
+    -f lavfi -i testsrc=size=$CLIP_SIZE:rate=25 -f lavfi -i sine=frequency=440:sample_rate=44100 -t "$CLIP_SECONDS" \
     -c:v "$enc" -b:v 600k -g 25 -pix_fmt yuv420p -c:a aac -b:a 96k \
     -hls_time 4 -hls_playlist_type vod -hls_segment_filename "$HLS_DIR/seg%02d.ts" "$HLS_DIR/clip.m3u8"
 }

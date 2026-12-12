@@ -12,14 +12,18 @@
 # _primeira-abertura.yaml, e a S-02 e a S-40 vão a pé, só com o necessário (os textos delas ficam no
 # 02-iniciante-ate-hoje).
 #
-# As alternativas ficam ativas com o trecho tocando: o fluxo responde sem esperar o trecho acabar.
+# Formato vertical (ticket 05): cada trecho toca em pé, em tela cheia, sem a pergunta; ela só sobe quando o
+# trecho termina (16 s no HLS do mock), e o fluxo espera por ela com extendedWaitUntil, sem espera fixa.
+# A dica do item 1 ("A pergunta aparece quando ele terminar") fica no pé do trecho e some quando a pergunta sobe.
 # Fora do fluxo, já cobertos por testes no app ou no plano: regra de parada e nível (TN-03-01),
 # interrupções e conflitos (TN-03-09 a 11), "Sou iniciante" no meio (TN-03-12), segundo plano
-# (TN-03-13). O início do feed no A2 é provado em TN-02-14 (o mock não filtra a lista).
+# (TN-03-13), o layout vertical e o encaixe do painel (PlacementVerticalLayoutTest, PlacementPanelFitTest).
+# O início do feed no A2 é provado em TN-02-14 (o mock não filtra a lista).
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): welcome_screen, welcome_start,
-# consent_title, consent_decline, placement_screen, placement_progress, placement_no_subtitle,
-# placement_hint, placement_option_0..2, placement_answer, level_result_screen, level_result_level,
+# consent_title, consent_decline, placement_screen, placement_page, placement_video, placement_progress,
+# placement_no_subtitle, placement_hint_listen, placement_panel, placement_panel_scroll, placement_hint,
+# placement_option_0..2, placement_answer, level_result_screen, level_result_level,
 # level_result_beginner, level_result_scale, level_result_start, today_feed. "Trecho N de até 8" e
 # "Teste concluído" saem como texto de acessibilidade da barra (placement_progress); o texto dos
 # botões é um filho do nó com a testTag (childOf).
@@ -32,6 +36,7 @@ name: 03 teste com parada antecipada até Hoje
 tags:
   - teste-de-nivel
   - ticket-03
+  - ticket-05
 ---
 - launchApp:
     clearState: true
@@ -56,14 +61,11 @@ tags:
     timeout: 15000
 - assertNotVisible:
     id: consent_title
-- assertVisible:
-    id: placement_hint
-    text: "Ouça quantas vezes quiser antes de responder."   # só no item 1
 - evalScript: ${output.item = 1}
 
 # Itens 1 a 4: a primeira alternativa (certa no mock). Itens 5 e 6: a segunda (errada).
-# Em cada item: "Trecho N de até 8", "Sem legenda", "Responder" desativado antes da escolha e ativo
-# depois, e nenhum sinal de acerto ou erro.
+# Em cada item: "Trecho N de até 8" e "Sem legenda"; o trecho em pé sem a pergunta enquanto toca; a pergunta
+# sobe depois do fim; "Responder" desativado antes da escolha e ativo depois; nenhum sinal de acerto ou erro.
 - repeat:
     times: 6
     commands:
@@ -72,10 +74,47 @@ tags:
             id: placement_progress
             text: "Trecho ${output.item} de até 8"
           timeout: 15000
+      # Ouvindo: o trecho na página, sem a pergunta.
+      - assertNotVisible:
+          id: placement_panel
+      - assertVisible:
+          id: placement_video
+          childOf:
+            id: placement_page
       - assertVisible:
           text: "Sem legenda"
           childOf:
             id: placement_no_subtitle
+      - runFlow:
+          when:
+            true: ${output.item == 1}
+          commands:
+            - assertVisible:
+                id: placement_hint_listen
+                text: "Ouça o trecho. A pergunta aparece quando ele terminar."
+            - takeScreenshot: item-1-ouvindo
+      - runFlow:
+          when:
+            true: ${output.item > 1}
+          commands:
+            - assertNotVisible:
+                id: placement_hint_listen
+      # O trecho termina (16 s no mock) e a pergunta sobe.
+      - extendedWaitUntil:
+          visible:
+            id: placement_panel
+          timeout: 45000
+      - assertNotVisible:
+          id: placement_hint_listen
+      - runFlow:
+          when:
+            true: ${output.item == 1}
+          commands:
+            - assertVisible:
+                id: placement_hint
+                text: "Ouça quantas vezes quiser antes de responder."
+                childOf:
+                  id: placement_panel_scroll
       - assertVisible:
           id: placement_answer
           enabled: false
@@ -84,6 +123,8 @@ tags:
           visible:
             id: "placement_option_${output.item <= 4 ? 0 : 1}"
             enabled: true
+            childOf:
+              id: placement_panel_scroll
           timeout: 15000
       - takeScreenshot: item-${output.item}
       - tapOn:
