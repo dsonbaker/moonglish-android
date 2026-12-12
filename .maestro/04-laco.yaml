@@ -43,11 +43,41 @@ tags:
     timeout: 30000
 - tapOn:
     id: consent_decline
+# Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
+# usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
+# docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com
+# ela na tela, fecha o aviso se ele apareceu. Sem o aviso, o runFlow não faz nada.
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: streak_notice
+    commands:
+      # O trecho segue tocando e a tela nunca assenta: sem o teto, o toque espera uns 5 s pela tela
+      # parada e a etapa 1 acaba antes da conferência do rótulo. Mesmo com o teto, fechar o aviso
+      # gasta uns 5 s; por isso o trecho do mock-env.sh tem 16 s.
+      - tapOn:
+          id: streak_notice_close
+          waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: lesson_stage_label
       text: "Etapa 1 de 3: ouça sem legenda"
     timeout: 30000
+
+# O toque duplo vem antes da leitura da duração: cada toque leva de 4 a 6 s com o trecho tocando e o
+# primeiro evalScript chegou a 8 s (Galaxy A26, 2026-12-12); nessa ordem o toque caía na contagem
+# do círculo Seguir, depois da etapa 1. A duração só é usada nas esperas das voltas, a seguir.
+# Toque duplo em Repetir liga o laço (P38).
+- doubleTapOn:
+    id: lesson_repeat
+- assertVisible:
+    id: lesson_loop_status
+    text: "Laço ligado"
+- takeScreenshot: 04-laco--01-laco-ligado
 
 # Duração do trecho, lida da barra, e as duas metades em segundos tocados.
 - copyTextFrom:
@@ -57,14 +87,6 @@ tags:
 - evalScript: ${output.half = Math.floor(output.durationS / 2)}
 - evalScript: "${output.firstHalf = 'Tempo do trecho: (' + Array.from({length: output.half}, (_, i) => i).join('|') + ') de ' + output.durationS + ' segundos.*'}"
 - evalScript: "${output.secondHalf = 'Tempo do trecho: (' + Array.from({length: output.durationS - output.half + 1}, (_, i) => i + output.half).join('|') + ') de ' + output.durationS + ' segundos.*'}"
-
-# Toque duplo em Repetir liga o laço (P38).
-- doubleTapOn:
-    id: lesson_repeat
-- assertVisible:
-    id: lesson_loop_status
-    text: "Laço ligado"
-- takeScreenshot: 04-laco--01-laco-ligado
 
 # Uma volta: o trecho chega à metade de lá e volta ao início, ainda na etapa 1, sem contagem.
 - extendedWaitUntil:

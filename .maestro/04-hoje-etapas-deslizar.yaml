@@ -3,13 +3,14 @@
 # `04-hoje-etapas-deslizar`, com a troca de aba de `04-sair-trocando-de-aba`).
 #
 # Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
-# HLS de 8 s que toca de verdade (127.0.0.1:4011). A lista padrão do mock é `lista-com-proxima`:
+# HLS de 16 s que toca de verdade (127.0.0.1:4011; `.maestro/mock-env.sh up`). A lista padrão do mock é `lista-com-proxima`:
 # o feed abre em "Lição 3 de 4" (página de índice 2). O detalhe de toda lição é o mesmo exemplo,
 # com legendas em inglês de 0 a 5,6 s.
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, today_feed,
 # today_lesson_page_N, today_page_announcement, lesson_stage_label, lesson_play, lesson_caption,
-# lesson_source, lesson_follow (círculo Seguir, P39), lesson_stage_2, lesson_exercise, tab_today e
+# lesson_more_options, lesson_credits_sheet, lesson_credits_origin, lesson_credits_license,
+# lesson_credits_close, lesson_follow (círculo Seguir, P39), lesson_stage_2, lesson_exercise, tab_today e
 # tab_progress. Textos só onde o texto é o que se confere (rótulo da etapa, que mostra "A seguir: ..."
 # durante a contagem do círculo Seguir), iguais a strings.xml.
 # Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil. Os tempos de espera são
@@ -37,8 +38,34 @@ tags:
     timeout: 30000
 - tapOn:
     id: consent_decline
+# Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
+# usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
+# docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com
+# ela na tela, fecha o aviso se ele apareceu. Sem o aviso, o runFlow não faz nada.
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: streak_notice
+    commands:
+      # O trecho segue tocando e a tela nunca assenta: sem o teto, o toque espera uns 5 s pela tela
+      # parada e a etapa 1 acaba antes da conferência do rótulo. Mesmo com o teto, fechar o aviso
+      # gasta uns 5 s; por isso o trecho do mock-env.sh tem 16 s.
+      - tapOn:
+          id: streak_notice_close
+          waitToSettleTimeoutMs: 500
 
 # Etapa 1 começa sozinha, sem legenda, com obra e origem visíveis (LI-H2-02, LI-H3-02).
+# O rótulo vem antes da conferência da página: a etapa 1 dura 8 s, e fechar o aviso já gasta parte
+# dela. A página e o anúncio seguem conferidos logo depois, com o trecho na mesma lição.
+- extendedWaitUntil:
+    visible:
+      id: lesson_stage_label
+      text: "Etapa 1 de 3: ouça sem legenda"
+    timeout: 30000
 - extendedWaitUntil:
     visible:
       id: today_lesson_page_2
@@ -48,19 +75,16 @@ tags:
 - assertVisible:
     id: today_page_announcement
     text: "Lição 3 de 4"
-- extendedWaitUntil:
-    visible:
-      id: lesson_stage_label
-      text: "Etapa 1 de 3: ouça sem legenda"
-    timeout: 30000
 - assertVisible:
     id: lesson_play
     text: "Pausar trecho"                      # tocando sem nenhum toque
 - assertNotVisible:
     id: lesson_caption
 - assertVisible: "Curta de exemplo 3"          # obra
-- assertVisible:
-    id: lesson_source                          # origem e crédito
+# Origem e crédito desde a P41: a origem fica na linha da obra (P41a), conferida aqui; o crédito da
+# licença fica em "Créditos do trecho", no menu Mais opções (P41c), conferido no fim do fluxo: abrir
+# o menu e o sheet leva uns 12 s de toques e tomaria a etapa 1 e a contagem conferidas a seguir.
+- assertVisible: ".*· A2 · cena 1, 0:42"       # origem, na linha da obra
 - takeScreenshot: 04-hoje-etapas--01-etapa-1
 
 # Sem toque: contagem de 5 s do círculo Seguir, etapa 2 com legenda em inglês (LI-H3-03, P39b).
@@ -249,3 +273,25 @@ tags:
 - assertVisible:
     id: lesson_stage_selector                  # os controles de baixo da lição 4 estão na tela
 - takeScreenshot: 04-hoje-etapas--08-deslizar-lento-do-exercicio
+
+# Crédito do trecho (P41c, ver a nota da etapa 1): menu Mais opções, "Créditos do trecho", com obra,
+# origem e crédito da licença. Toda lição do mock usa o mesmo detalhe, então o crédito é o mesmo.
+- tapOn:
+    id: lesson_more_options
+- tapOn: "Créditos do trecho"                  # item do menu (janela própria, sem resource-id)
+- extendedWaitUntil:
+    visible:
+      id: lesson_credits_sheet
+    timeout: 10000
+- assertVisible:
+    id: lesson_credits_origin
+    text: ".*cena 1, 0:42.*"
+- assertVisible:
+    id: lesson_credits_license
+    text: ".*Curta fictício para testes, licença CC BY 4\\.0.*"
+- tapOn:
+    id: lesson_credits_close
+- extendedWaitUntil:
+    notVisible:
+      id: lesson_credits_sheet
+    timeout: 10000

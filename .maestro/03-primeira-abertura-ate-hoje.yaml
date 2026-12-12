@@ -55,8 +55,29 @@ tags:
 - assertVisible:
     id: today_page_announcement
     text: "Lição 3 de 4"
+# Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
+# usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
+# docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com
+# ela na tela, fecha o aviso se ele apareceu. Sem o aviso, o runFlow não faz nada.
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: streak_notice
+    commands:
+      # O trecho segue tocando e a tela nunca assenta: sem o teto, o toque espera uns 5 s pela tela
+      # parada e a etapa 1 acaba antes da conferência do rótulo. Mesmo com o teto, fechar o aviso
+      # gasta uns 5 s; por isso o trecho do mock-env.sh tem 16 s.
+      - tapOn:
+          id: streak_notice_close
+          waitToSettleTimeoutMs: 500
 - assertVisible: "Curta de exemplo 3"       # obra
-- assertVisible: "A2"                       # nível
+# Nível na linha da obra (P41a): um texto só, "obra · nível · origem"; a obra é outro nó. Antes do
+# detalhe chegar, a linha é "obra · nível", por isso a origem é opcional no regex.
+- assertVisible: ".*· A2( · .*)?"          # nível
 - assertNotVisible: "Concluída"
 # A redução foco não aparece antes da resposta (estados.md, seção 4.2): a lição 3 é "gonna".
 - assertNotVisible: "gonna"
@@ -79,7 +100,7 @@ tags:
     id: today_page_announcement
     text: "Lição 4 de 4"
 - assertVisible: "Curta de exemplo 4"
-- assertVisible: "B1"
+- assertVisible: ".*· B1( · .*)?"          # nível, na linha da obra (P41a)
 - takeScreenshot: 03-proxima-licao
 
 # Depois da última lição: o item de fim.
@@ -90,8 +111,10 @@ tags:
     visible:
       id: today_end_item
     timeout: 10000
-- assertVisible: "Você fez todas as lições disponíveis"   # today_end_title
-- assertVisible: "Refazer a última lição"                 # today_end_action
+# Textos da página de fim desde a 05b (hub: docs/design/progresso-diario/textos.md, today_end_title e
+# today_end_action): "Refazer lições" é o botão que substituiu "Refazer a última lição".
+- assertVisible: "Você fez todas as lições novas"         # today_end_title
+- assertVisible: "Refazer lições"                         # today_end_action
 - takeScreenshot: 04-item-de-fim
 
 # Sem rolagem infinita: deslizar de novo no item de fim não traz página nova.
@@ -100,7 +123,7 @@ tags:
     end: "50%, 15%"
 - assertVisible:
     id: today_end_item
-- assertVisible: "Você fez todas as lições disponíveis"
+- assertVisible: "Você fez todas as lições novas"
 
 # Deslizar para baixo volta, inclusive para a lição concluída.
 - swipe:

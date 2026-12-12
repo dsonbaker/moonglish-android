@@ -18,7 +18,7 @@
 # provoca contra o mock.
 #
 # Roda contra o mock do contrato (127.0.0.1:4010 com adb reverse) com -hls-url apontando para um
-# HLS de 8 s que toca de verdade (127.0.0.1:4011), com as animações do sistema desligadas. A lista
+# HLS de 16 s que toca de verdade (127.0.0.1:4011; `.maestro/mock-env.sh up`), com as animações do sistema desligadas. A lista
 # do mock abre em "Lição 3 de 4"; o detalhe traz a escolha (certa: "Ele vai pegar um café.") e a
 # lacuna "I'm _____ grab some coffee." (certa: "gonna").
 #
@@ -55,6 +55,25 @@ tags:
     timeout: 30000
 - tapOn:
     id: consent_decline
+# Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
+# usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
+# docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com
+# ela na tela, fecha o aviso se ele apareceu. Sem o aviso, o runFlow não faz nada.
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: streak_notice
+    commands:
+      # O trecho segue tocando e a tela nunca assenta: sem o teto, o toque espera uns 5 s pela tela
+      # parada e a etapa 1 acaba antes da conferência do rótulo. Mesmo com o teto, fechar o aviso
+      # gasta uns 5 s; por isso o trecho do mock-env.sh tem 16 s.
+      - tapOn:
+          id: streak_notice_close
+          waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: lesson_stage_label

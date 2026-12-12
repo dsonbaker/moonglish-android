@@ -45,8 +45,22 @@
 # 640 dp) em 2026-12-01: centros das bolinhas nas pontas em x 48 e 672 px (7% e 93%), y 1036 px
 # (81%); o trilho vai de 48 a 672 px. O alvo 28% e 72% da tela fica a cerca de 25% e 75% do
 # trilho (pedaço de 2 a 6 s com 8 s; de 3 a 9 s com 12 s), longe do ímã de 0,3 s e do mínimo de
-# 1 s. Em outra tela, recalcular a partir do bounds de lesson_loop_start e lesson_loop_end
-# (`maestro hierarchy`). duration de 1000 ms: com o trecho tocando o emulador leva cerca de 48 ms por
+# 1 s.
+# Altura: 84% da tela, e não o centro das bolinhas. O Maestro 2.13 não arrasta até a posição de um
+# elemento: o swipe a partir de um elemento só aceita direção e termina sempre em 10% ou 90% da tela,
+# e o JS dele não lê bounds (hub: qa/evidence/progresso-diario/ticket-03/03g-fluxos-mock/ajuste-1/
+# item-3-arrasto-limite-do-maestro.txt). Então o arrasto usa % da tela, numa altura que cai na faixa
+# de toque das bolinhas (48 dp: 20 dp acima do trilho, o trilho de 4 dp e 24 dp abaixo) nas duas
+# telas conferidas:
+#   - Genymotion 720 x 1280, 320 dpi: trilho em y 1032 a 1040 px, faixa de 992 a 1088 px (77,5% a
+#     85,0%); 84% = 1075 px.
+#   - Galaxy A26 1080 x 2340 (medido em 2026-12-12 na hierarquia: lesson_loop_start
+#     [0,1935][135,2070], lesson_timeline [135,1991][945,2002]): faixa de 1935 a 2070 px (82,7% a
+#     88,5%); 84% = 1966 px. Na horizontal, 7% e 93% ficam a menos de 9 px do centro das bolinhas
+#     nas pontas (67 e 1012 px), e 28% e 72% caem a cerca de 21% e 79% do trilho (pedaço de 3,3 a
+#     12,7 s com o trecho de 16 s).
+#   Em outra tela, conferir a faixa a partir do bounds de lesson_loop_start (`maestro hierarchy`).
+# duration de 1000 ms: com o trecho tocando o emulador leva cerca de 48 ms por
 # quadro, e o app usa o último movimento antes de soltar; mais devagar, a bolinha para mais perto
 # do alvo (medido: até 15 px do alvo, em 3 execuções).
 #
@@ -68,6 +82,25 @@ tags:
     timeout: 30000
 - tapOn:
     id: consent_decline
+# Aviso da sequência (progresso diário 03c): o mock responde GET /v1/progress com um congelamento
+# usado, e o aviso fica por cima do rótulo da etapa enquanto estiver aberto (hub:
+# docs/design/progresso-diario/estados.md, linha 245). A faixa da meta vem da mesma resposta; com
+# ela na tela, fecha o aviso se ele apareceu. Sem o aviso, o runFlow não faz nada.
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+    timeout: 30000
+- runFlow:
+    when:
+      visible:
+        id: streak_notice
+    commands:
+      # O trecho segue tocando e a tela nunca assenta: sem o teto, o toque espera uns 5 s pela tela
+      # parada e a etapa 1 acaba antes da conferência do rótulo. Mesmo com o teto, fechar o aviso
+      # gasta uns 5 s; por isso o trecho do mock-env.sh tem 16 s.
+      - tapOn:
+          id: streak_notice_close
+          waitToSettleTimeoutMs: 500
 - extendedWaitUntil:
     visible:
       id: lesson_stage_label
@@ -105,12 +138,12 @@ tags:
 # Escolher o pedaço: início da ponta esquerda até cerca de 25% do trilho; fim da ponta direita até
 # cerca de 75% (ver o cálculo no cabeçalho).
 - swipe:
-    start: "7%, 81%"
-    end: "28%, 81%"
+    start: "7%, 84%"
+    end: "28%, 84%"
     duration: 1000
 - swipe:
-    start: "93%, 81%"
-    end: "72%, 81%"
+    start: "93%, 84%"
+    end: "72%, 84%"
     duration: 1000
 
 # As bolinhas saíram das pontas e o trecho toca, mesmo pausado antes do arrasto (P36b).
