@@ -195,7 +195,8 @@ interface OnboardingActions {
  * A troca de tela é um esmaecimento curto (`motion.duration.short`), também com "Remover animações". S-02 e S-04
  * seguem o tema do sistema; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
  * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2). [placementTest] é o teste de escuta da S-03 e
- * [placementPlayer] o player do trecho dele (nulo nos testes).
+ * [placementPlayer] o player do trecho dele (nulo nos testes). Na troca de tela, a S-03 que sai continua com o
+ * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer).
  */
 @Composable
 fun OnboardingFlow(
@@ -215,6 +216,11 @@ fun OnboardingFlow(
             scope.launch { snackbarHostState.showSnackbar(noBrowserMessage) }
         }
     }
+    // A S-03 que sai (para a S-04, a S-02 ou Hoje) fica com o último teste que mostrou. O controlador esquece o
+    // teste ao sair dela e volta ao começo; sem isso, a S-03 esmaecendo mostraria "Trecho 1 de até 8" e o
+    // carregando do começo depois de "Teste concluído".
+    val shownPlacementTest = remember { mutableStateOf(placementTest) }
+    SideEffect { if (state is OnboardingUiState.Placement) shownPlacementTest.value = placementTest }
     val dark = isSystemInDarkTheme()
     OnboardingSystemBars(darkStatusBarIcons = !dark && state !is OnboardingUiState.Placement, darkNavigationBarIcons = !dark)
     Surface(
@@ -234,7 +240,12 @@ fun OnboardingFlow(
                 when (screen) {
                     is OnboardingUiState.Welcome -> WelcomeScreen(state = screen, onStart = actions::onStart)
                     is OnboardingUiState.Placement ->
-                        PlacementScreen(state = screen, test = placementTest, actions = actions, player = placementPlayer)
+                        PlacementScreen(
+                            state = screen,
+                            test = if (state is OnboardingUiState.Placement) placementTest else shownPlacementTest.value,
+                            actions = actions,
+                            player = placementPlayer,
+                        )
                     is OnboardingUiState.LevelResult ->
                         LevelResultScreen(
                             state = screen,
