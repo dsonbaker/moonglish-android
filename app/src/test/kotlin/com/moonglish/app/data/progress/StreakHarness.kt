@@ -45,13 +45,19 @@ internal object StreakHarness {
         var gate: CompletableDeferred<Unit>? = null
         var progressCalls = 0
 
+        /** Os `PUT /v1/progress/settings` (meta ou fuso). */
+        var settingsCalls = 0
+
         override suspend fun progress(): ApiResult<ProgressDto> {
             progressCalls++
             gate?.await()
             return progress
         }
 
-        override suspend fun updateSettings(request: ProgressSettingsRequestDto): ApiResult<ProgressDto> = progress
+        override suspend fun updateSettings(request: ProgressSettingsRequestDto): ApiResult<ProgressDto> {
+            settingsCalls++
+            return progress
+        }
     }
 
     /** O SDK de analytics: só guarda o que chega com a captura ligada (consentimento dado). */
@@ -94,6 +100,8 @@ internal object StreakHarness {
         instant: Instant = now,
         zone: ZoneId = saoPaulo,
         store: MemoryStore = MemoryStore(stored),
+        /** Liga na hora, como a abertura do app; `false` deixa para o teste ([DailyProgressRepository.start]). */
+        start: Boolean = true,
     ): App {
         val connection = MutableStateFlow(online)
         val repository =
@@ -109,7 +117,7 @@ internal object StreakHarness {
                 zone = { zone },
                 watchMidnight = false,
             )
-        repository.start()
+        if (start) repository.start()
         runCurrent()
         return App(repository, remote, store, connection)
     }

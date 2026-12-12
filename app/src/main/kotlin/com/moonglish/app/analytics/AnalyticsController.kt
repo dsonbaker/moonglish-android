@@ -1,6 +1,7 @@
 package com.moonglish.app.analytics
 
 import com.moonglish.app.data.consent.ConsentRepository
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -64,6 +65,8 @@ interface AnalyticsSdk {
  *   mandam a fila logo depois de o aluno desligar. Na próxima abertura com `denied`, o SDK não é
  *   iniciado.
  * - Eventos ([capture]) só vão ao SDK iniciado e com a escolha `granted` em vigor.
+ * - Só o vínculo com a escolha guardada ([bindAnalyticsToConsent]) chama [setEnabled]. Quem envia antes de
+ *   o vínculo aplicar a escolha pela primeira vez espera por ele ([awaitConsentApplied]).
  */
 class ConsentGatedAnalyticsController(
     private val sdk: AnalyticsSdk,
@@ -71,9 +74,21 @@ class ConsentGatedAnalyticsController(
     AnalyticsEvents {
     private var started = false
     private var enabled = false
+    private val applied = CompletableDeferred<Unit>()
+
+    override fun setEnabled(enabled: Boolean) {
+        apply(enabled)
+        // Fora da trava: quem esperava ([awaitConsentApplied]) pode capturar logo em seguida.
+        applied.complete(Unit)
+    }
+
+    /** Espera o vínculo aplicar a escolha guardada pela primeira vez neste processo. */
+    suspend fun awaitConsentApplied() {
+        applied.await()
+    }
 
     @Synchronized
-    override fun setEnabled(enabled: Boolean) {
+    private fun apply(enabled: Boolean) {
         this.enabled = enabled
         if (enabled) {
             if (!started) started = sdk.start()

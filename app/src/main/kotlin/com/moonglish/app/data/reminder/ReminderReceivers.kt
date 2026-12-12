@@ -23,6 +23,7 @@ class ReminderAlarmReceiver : BroadcastReceiver() {
         val final = intent.getBooleanExtra(EXTRA_FINAL, true)
         val reminder = (context.applicationContext as? MoonglishApplication)?.reminder ?: return
         val pending = goAsync()
+        // O repositório desiste em 9 s e chama o finish sempre, também no estouro.
         reminder.handleAlarm(scheduledAt, final) { pending.finish() }
     }
 
@@ -67,6 +68,7 @@ class ReminderRescheduleReceiver : BroadcastReceiver() {
         if (intent.action !in RESCHEDULE_ACTIONS) return
         val reminder = (context.applicationContext as? MoonglishApplication)?.reminder ?: return
         val pending = goAsync()
+        // O repositório desiste em 9 s e chama o finish sempre, também no estouro.
         reminder.handleReschedule { pending.finish() }
     }
 

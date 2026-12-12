@@ -50,10 +50,11 @@ fun interface ReminderEventSink {
 }
 
 /**
- * Envia os eventos do lembrete só com a escolha `granted` guardada agora. O toque na notificação pode
- * abrir o app do zero, antes de a escolha guardada chegar ao [analytics]: por isso a escolha é lida aqui e,
- * com `granted`, a análise é ligada antes do envio (o mesmo que a abertura faria logo depois). Sem
- * consentimento, nada sai e nada é iniciado.
+ * Envia os eventos do lembrete só com a escolha `granted`. Quem liga e desliga a análise é só o vínculo com
+ * a escolha guardada ([bindAnalyticsToConsent], 04f). O toque na notificação pode abrir o app do zero,
+ * antes de o vínculo aplicar a escolha: com `granted` guardada, o evento espera por ele
+ * ([ConsentGatedAnalyticsController.awaitConsentApplied]) e vai ao [analytics], que só o captura com a
+ * análise ligada naquele momento. Se a escolha mudou para recusada no meio, ele não sai.
  */
 class ConsentAwareReminderEvents(
     private val consent: ConsentRepository,
@@ -64,7 +65,7 @@ class ConsentAwareReminderEvents(
         properties: Map<String, Any>,
     ) {
         if (!consent.preferences.first().analyticsEnabled) return
-        analytics.setEnabled(true)
+        analytics.awaitConsentApplied()
         analytics.capture(event, properties)
     }
 }

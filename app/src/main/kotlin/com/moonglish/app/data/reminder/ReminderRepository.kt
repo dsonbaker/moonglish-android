@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -41,6 +42,11 @@ class ReminderRepository(
     private val scope: CoroutineScope,
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
+    /**
+     * Quanto o trabalho de um recebedor ([handleAlarm], [handleReschedule]) pode durar: o `goAsync` dá uns
+     * 10 s antes de o sistema tratar o app como travado.
+     */
+    private val receiverTimeoutMillis: Long = RECEIVER_TIMEOUT_MILLIS,
 ) {
     private val lock = Any()
     private val _state = MutableStateFlow(ReminderState())
@@ -179,17 +185,31 @@ class ReminderRepository(
     /**
      * O app viu o celular bloqueando as notificações com o lembrete ligado: desliga e cancela o alarme, sem
      * `reminder_disabled` (L11). Na volta com a permissão dada, ele aparece desligado (estados.md seção 11).
+     *
+     * Na abertura a frio, a tela pode chamar antes de o guardado ser lido (04f): a mudança vale por cima
+     * dele quando chegar ([load]), e o alarme é cancelado depois da leitura, se o lembrete ficou desligado.
      */
     fun onBlocked() {
-        if (!_state.value.enabled) return
-        scheduler.cancel()
+        val wasLoaded = loaded.isCompleted
+        if (wasLoaded && !_state.value.enabled) return
         update(ReminderRules::offByBlock)
+        if (wasLoaded) {
+            scheduler.cancel()
+        } else {
+            scope.launch {
+                loaded.await()
+                if (!_state.value.enabled) scheduler.cancel()
+            }
+        }
     }
 
-    /** O celular voltou a permitir as notificações: o aviso de bloqueado some. */
+    /**
+     * O celular voltou a permitir as notificações: o aviso de bloqueado some e o lembrete fica desligado.
+     * Antes de o guardado ser lido, vale por cima dele, como em [onBlocked].
+     */
     fun onAllowed() {
-        if (!_state.value.blockedOff) return
-        update { it.copy(blockedOff = false) }
+        if (loaded.isCompleted && !_state.value.blockedOff) return
+        update { if (it.blockedOff) it.copy(blockedOff = false) else it }
     }
 
     /** O toque na notificação abriu o app (`reminder_opened`, com a variação). */
@@ -205,29 +225,36 @@ class ReminderRepository(
 
     /**
      * Um alarme da cadeia, do recebedor: o último ([final]) roda [onAlarm], o intermediário roda [onWake]; avisa
-     * [done] no fim, com sucesso ou não.
+     * [done] no fim, com sucesso, falha ou estouro de [receiverTimeoutMillis].
      */
     fun handleAlarm(
         scheduledAt: Instant?,
         final: Boolean = true,
         done: () -> Unit,
     ) {
-        scope.launch {
-            try {
-                if (final) onAlarm(scheduledAt) else onWake(scheduledAt)
-            } finally {
-                done()
-            }
+        forReceiver(done) { if (final) onAlarm(scheduledAt) else onWake(scheduledAt) }
+    }
+
+    /** Celular reiniciado, app atualizado, hora ou fuso mudados: agenda de novo e avisa [done], como [handleAlarm]. */
+    fun handleReschedule(done: () -> Unit) {
+        forReceiver(done) {
+            start()
+            loaded.await()
+            reschedule()
         }
     }
 
-    /** Celular reiniciado, app atualizado, hora ou fuso mudados: agenda de novo e avisa [done]. */
-    fun handleReschedule(done: () -> Unit) {
+    /**
+     * Roda [work] para um recebedor com `goAsync`: passou de [receiverTimeoutMillis], desiste (o próximo
+     * alarme, a próxima abertura ou o próximo reinício agendam de novo). [done] é chamado sempre, uma vez.
+     */
+    private fun forReceiver(
+        done: () -> Unit,
+        work: suspend () -> Unit,
+    ) {
         scope.launch {
             try {
-                start()
-                loaded.await()
-                reschedule()
+                withTimeoutOrNull(receiverTimeoutMillis) { work() }
             } finally {
                 done()
             }
@@ -333,5 +360,10 @@ class ReminderRepository(
         properties: Map<String, Any>,
     ) {
         scope.launch { events.capture(event, properties) }
+    }
+
+    companion object {
+        /** Abaixo dos 10 s que o sistema dá a um recebedor com `goAsync`. */
+        const val RECEIVER_TIMEOUT_MILLIS: Long = 9_000L
     }
 }

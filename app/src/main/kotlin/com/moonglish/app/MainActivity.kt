@@ -27,6 +27,9 @@ class MainActivity : ComponentActivity() {
         // status segue o conteúdo (MoonglishApp).
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // A abertura do app (uma vez por processo): a meta diária e as filas de envio começam aqui, não na
+        // subida do processo, que também acontece sem tela pelo alarme do lembrete (04f).
+        (application as MoonglishApplication).opening.onActivityCreated()
         // Recriada (processo restaurado), a mesma intenção não conta como outro toque na notificação.
         if (savedInstanceState == null) onReminderTap(intent)
         setContent {

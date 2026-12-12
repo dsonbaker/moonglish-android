@@ -18,6 +18,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -221,8 +222,9 @@ fun rememberNotificationRationale(): () -> Boolean {
 
 /**
  * Card "Ativar lembrete" (estados.md seção 7): `OutlinedCard` com o sino e "Lembrete diário", o apoio com
- * a hora sugerida, "Ativar lembrete" (`FilledTonalButton`) e "Agora não" (`TextButton`) lado a lado; com
- * fonte grande, um embaixo do outro. Agrupado para o leitor de tela, com o título como cabeçalho.
+ * a hora sugerida, "Ativar lembrete" (`FilledTonalButton`) e "Agora não" (`TextButton`) lado a lado quando
+ * cabem, senão em duas linhas; com fonte grande, um embaixo do outro na largura toda. Agrupado para o leitor
+ * de tela, com o título como cabeçalho.
  */
 @Composable
 fun ReminderOfferCard(
@@ -282,7 +284,12 @@ fun ReminderOfferCard(
                     later(Modifier.fillMaxWidth())
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                // Lado a lado quando cabem; com fonte maior numa tela estreita, "Agora não" desce para a linha de
+                // baixo em vez de espremer os dois (revisão do 04f).
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                    verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+                ) {
                     enable(Modifier)
                     later(Modifier)
                 }

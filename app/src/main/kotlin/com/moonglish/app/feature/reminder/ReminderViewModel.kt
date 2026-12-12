@@ -73,8 +73,9 @@ data class ReminderUiState(
  *   o sheet troca pelo aviso com "Abrir ajustes" e `reminder_permission_denied` sai (L5).
  * - Fechar a S-21 sem ativar e "Agora não" no card contam como recusa (Q7).
  * - S-20: o interruptor liga na hora com a permissão dada; sem o pedido feito, abre a S-21; bloqueado, fica
- *   indisponível. Desligar é na hora, sem confirmação. Permissão revogada nos ajustes não desliga o
- *   lembrete nem gera `reminder_disabled` (L11): a tela só mostra o estado bloqueado.
+ *   indisponível. Desligar é na hora, sem confirmação. Permissão revogada nos ajustes desliga o lembrete na
+ *   volta ao app ([refresh]): o alarme é cancelado, sem `reminder_disabled` (L11), e a tela mostra o estado
+ *   bloqueado; com a permissão dada de novo, o interruptor aparece desligado (estados.md seção 11).
  */
 class ReminderViewModel(
     private val repository: ReminderRepository,

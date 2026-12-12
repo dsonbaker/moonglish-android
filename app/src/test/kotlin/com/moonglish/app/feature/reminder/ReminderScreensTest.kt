@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -30,6 +31,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -71,12 +73,14 @@ import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
 import com.moonglish.app.testing.lessonDetail
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalTime
 
 /**
@@ -257,6 +261,48 @@ class ReminderScreensTest {
         val enable = composeRule.onNodeWithTag(ReminderTestTags.CARD_ENABLE).getUnclippedBoundsInRoot()
         val later = composeRule.onNodeWithTag(ReminderTestTags.CARD_LATER).getUnclippedBoundsInRoot()
         assertTrue("empilhados com fonte grande", later.top >= enable.bottom)
+    }
+
+    /** O rótulo do botão [tag] numa linha só, sem cortar: o botão não ficou espremido. */
+    private fun assertLabelFits(
+        tag: String,
+        label: String,
+    ) {
+        val node =
+            composeRule
+                .onNode(hasText(label) and hasAnyAncestor(hasTestTag(tag)), useUnmergedTree = true)
+                .fetchSemanticsNode()
+        val layouts = mutableListOf<TextLayoutResult>()
+        node.config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        val layout = layouts.single()
+        assertEquals("$label numa linha", 1, layout.lineCount)
+        assertFalse("$label com reticências", layout.isLineEllipsized(0))
+        assertFalse("$label cortado embaixo", layout.didOverflowHeight)
+        // A largura que o rótulo ganhou cabe o texto inteiro (a de uma linha sem limite).
+        val needed = kotlin.math.ceil(layout.multiParagraph.intrinsics.maxIntrinsicWidth).toInt()
+        assertTrue("$label espremido: $needed > ${layout.size.width}", needed <= layout.size.width)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    // Medida de texto de verdade, como nos outros testes de fonte grande.
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun withFontAt130PercentOn360dpTheCardButtonsWrapWithoutSqueezing() {
+        val slot = ReminderCardSlot(time = seven30, onEnable = {}, onLater = {})
+        showS11(DailyGoalOutcome(completedToday = 1, goal = 3, metNow = false, reminderOffer = seven30), slot, fontScale = 1.3f)
+
+        composeRule.onNodeWithTag(ReminderTestTags.CARD_ENABLE).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(ReminderTestTags.CARD_LATER).performScrollTo().assertIsDisplayed()
+        assertLabelFits(ReminderTestTags.CARD_ENABLE, text(R.string.done_reminder_enable))
+        assertLabelFits(ReminderTestTags.CARD_LATER, text(R.string.done_reminder_later))
+        val card = composeRule.onNodeWithTag(ReminderTestTags.CARD).getUnclippedBoundsInRoot()
+        val enable = composeRule.onNodeWithTag(ReminderTestTags.CARD_ENABLE).getUnclippedBoundsInRoot()
+        val later = composeRule.onNodeWithTag(ReminderTestTags.CARD_LATER).getUnclippedBoundsInRoot()
+        // Os dois dentro do card, sem se sobrepor: lado a lado ou um embaixo do outro.
+        listOf(enable, later).forEach { assertTrue("dentro do card", it.left >= card.left && it.right <= card.right) }
+        assertTrue("sem sobrepor", later.left >= enable.right || later.top >= enable.bottom)
+        composeRule.onNodeWithTag(ReminderTestTags.CARD_ENABLE).assertHeightIsAtLeast(MoonglishSize.touchMin)
+        composeRule.onNodeWithTag(ReminderTestTags.CARD_LATER).assertHeightIsAtLeast(MoonglishSize.touchMin)
     }
 
     /** A S-11 da 2ª conclusão com o card do lembrete de verdade (ViewModel e repositório do teste). */

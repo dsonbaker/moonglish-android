@@ -11,6 +11,8 @@ import com.moonglish.app.data.reminder.ReminderState
 import com.moonglish.app.feature.reminder.ReminderViewModel
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.MainDispatcherRule
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -76,9 +78,13 @@ class ReminderEventsTest {
     ): Setup {
         val sdk = RecordingSdk()
         val repository = FakeConsentRepository(ConsentPreferences(consent = consent))
-        // Como na abertura do app do zero pelo toque na notificação: o controlador ainda não sabe da escolha.
-        val events = ConsentAwareReminderEvents(repository, ConsentGatedAnalyticsController(sdk))
-        return Setup(sdk, repository, rig(stored = stored, access = access, events = events))
+        val controller = ConsentGatedAnalyticsController(sdk)
+        val events = ConsentAwareReminderEvents(repository, controller)
+        val setup = Setup(sdk, repository, rig(stored = stored, access = access, events = events))
+        // Como no app: só o vínculo com a escolha guardada liga e desliga a análise (04f). O evento que sai antes
+        // de o vínculo aplicar a escolha está no ReminderEventsConsentTest.
+        CoroutineScope(Dispatchers.Unconfined).bindAnalyticsToConsent(repository, controller)
+        return setup
     }
 
     /** Liga, desliga, toca na notificação e tem a permissão negada: os 4 eventos. */

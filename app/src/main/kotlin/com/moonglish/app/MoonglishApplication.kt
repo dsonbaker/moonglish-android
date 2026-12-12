@@ -37,8 +37,8 @@ class MoonglishApplication : Application() {
         private set
 
     /**
-     * Meta diária e dia do aluno (Progresso diário), um por processo, ligado na abertura
-     * ([DailyProgressRepository.start]).
+     * Meta diária e dia do aluno (Progresso diário), um por processo, ligado na abertura do app ([opening]),
+     * não na subida do processo.
      */
     lateinit var dailyProgress: DailyProgressRepository
         private set
@@ -49,6 +49,13 @@ class MoonglishApplication : Application() {
      */
     lateinit var reminder: ReminderRepository
         internal set
+
+    /**
+     * A abertura do app, na primeira Activity ([MainActivity]): liga a meta diária e as filas de envio. O
+     * processo acordado sem Activity (alarme do lembrete, reinício, hora ou fuso) só cuida do lembrete.
+     */
+    lateinit var opening: AppOpening
+        private set
 
     override fun onCreate() {
         super.onCreate()
@@ -76,9 +83,9 @@ class MoonglishApplication : Application() {
                 ),
             )
         appScope.bindAnalyticsToConsent(container.consentRepository, analytics)
-        // A meta diária lê o que ficou guardado e conversa com o servidor na abertura e a cada volta da rede,
-        // antes de a fila de conclusões começar a enviar (ela avisa a meta de cada conclusão confirmada).
-        dailyProgress = container.createDailyProgress(analytics).also { it.start() }
+        // A meta diária lê o que ficou guardado e conversa com o servidor na abertura do app e a cada volta da
+        // rede. Não começa aqui: o processo também sobe sem Activity, pelo alarme do lembrete (04f).
+        dailyProgress = container.createDailyProgress(analytics)
         // O lembrete lê o que ficou guardado e agenda de novo (o celular pode ter reiniciado ou mudado de fuso).
         reminder =
             container
@@ -86,10 +93,13 @@ class MoonglishApplication : Application() {
                     events = ConsentAwareReminderEvents(container.consentRepository, analytics),
                     dailyProgress = dailyProgress,
                 ).also { it.start() }
-        // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
-        container.attemptQueue.keepSending(container.connectivity.online)
-        // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
-        container.completionQueue.keepSendingAndRemember(container.connectivity.online)
+        opening =
+            AppOpening(dailyProgress) {
+                // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
+                container.attemptQueue.keepSending(container.connectivity.online)
+                // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
+                container.completionQueue.keepSendingAndRemember(container.connectivity.online)
+            }
     }
 
     private companion object {
