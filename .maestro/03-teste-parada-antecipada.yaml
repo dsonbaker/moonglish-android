@@ -1,0 +1,153 @@
+# Teste de nível, ticket 03, subtarefa e: o teste de escuta com parada antecipada, da instalação limpa
+# até Hoje. Caso TN-03-08 (plano de teste no hub: qa/plans/teste-de-nivel.md, seções 5 e 7; textos em
+# docs/design/teste-de-nivel/textos.md, estados em estados.md).
+#
+# Roda contra o mock do contrato (.maestro/mock-env.sh up: 127.0.0.1:4010 com adb reverse para o
+# mock na 4012 e o HLS na 4011, animações em 0). O mock (moonglish-api, internal/mock/placement.go)
+# conta a primeira alternativa de cada item como certa e as outras como erradas, sem "Prefer". Itens
+# 1 a 4 com a primeira (A1 e A2 certos) e itens 5 e 6 com a segunda (os 2 de B1 errados): o teste
+# para no 6º item e o nível é A2, "Básico".
+#
+# Este fluxo faz o caminho do teste, não o do "Sou iniciante": por isso não usa o subfluxo
+# _primeira-abertura.yaml, e a S-02 e a S-40 vão a pé, só com o necessário (os textos delas ficam no
+# 02-iniciante-ate-hoje).
+#
+# As alternativas ficam ativas com o trecho tocando: o fluxo responde sem esperar o trecho acabar.
+# Fora do fluxo, já cobertos por testes no app ou no plano: regra de parada e nível (TN-03-01),
+# interrupções e conflitos (TN-03-09 a 11), "Sou iniciante" no meio (TN-03-12), segundo plano
+# (TN-03-13). O início do feed no A2 é provado em TN-02-14 (o mock não filtra a lista).
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId): welcome_screen, welcome_start,
+# consent_title, consent_decline, placement_screen, placement_progress, placement_no_subtitle,
+# placement_hint, placement_option_0..2, placement_answer, level_result_screen, level_result_level,
+# level_result_beginner, level_result_scale, level_result_start, today_feed. "Trecho N de até 8" e
+# "Teste concluído" saem como texto de acessibilidade da barra (placement_progress); o texto dos
+# botões é um filho do nó com a testTag (childOf).
+# "Teste concluído" fica 650 ms na tela antes da S-04: o último "Responder" não espera a tela
+# assentar (waitToSettleTimeoutMs), para a conferência pegar esse intervalo. Não há captura desse
+# estado: quando o takeScreenshot roda, a S-04 já abriu.
+# Sem espera fixa: só assertVisible (que já espera) e extendedWaitUntil.
+appId: com.moonglish.app
+name: 03 teste com parada antecipada até Hoje
+tags:
+  - teste-de-nivel
+  - ticket-03
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+
+# S-02: "Começar" sobe a S-40; "Agora não" abre a S-03.
+- extendedWaitUntil:
+    visible:
+      id: welcome_screen
+    timeout: 15000
+- tapOn:
+    id: welcome_start
+- extendedWaitUntil:
+    visible:
+      id: consent_title
+    timeout: 15000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: placement_screen
+    timeout: 15000
+- assertNotVisible:
+    id: consent_title
+- assertVisible:
+    id: placement_hint
+    text: "Ouça quantas vezes quiser antes de responder."   # só no item 1
+- evalScript: ${output.item = 1}
+
+# Itens 1 a 4: a primeira alternativa (certa no mock). Itens 5 e 6: a segunda (errada).
+# Em cada item: "Trecho N de até 8", "Sem legenda", "Responder" desativado antes da escolha e ativo
+# depois, e nenhum sinal de acerto ou erro.
+- repeat:
+    times: 6
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: placement_progress
+            text: "Trecho ${output.item} de até 8"
+          timeout: 15000
+      - assertVisible:
+          text: "Sem legenda"
+          childOf:
+            id: placement_no_subtitle
+      - assertVisible:
+          id: placement_answer
+          enabled: false
+      - assertNotVisible: ".*(Certo|Errado|Correto|Incorreto|Acertou|Errou|Resposta certa).*"
+      - extendedWaitUntil:
+          visible:
+            id: "placement_option_${output.item <= 4 ? 0 : 1}"
+            enabled: true
+          timeout: 15000
+      - takeScreenshot: item-${output.item}
+      - tapOn:
+          id: "placement_option_${output.item <= 4 ? 0 : 1}"
+      - assertVisible:
+          id: placement_answer
+          enabled: true
+      - assertVisible:
+          text: "Responder"
+          childOf:
+            id: placement_answer
+      - runFlow:
+          when:
+            true: ${output.item < 6}
+          commands:
+            - tapOn:
+                id: placement_answer
+      - runFlow:
+          when:
+            true: ${output.item == 6}
+          commands:
+            - tapOn:
+                id: placement_answer
+                waitToSettleTimeoutMs: 0
+      - evalScript: ${output.item = output.item + 1}
+
+# Depois do 6º item (os 2 de B1 errados): "Teste concluído" com a barra cheia, sem um 7º trecho.
+- extendedWaitUntil:
+    visible:
+      id: placement_progress
+      text: "Teste concluído"
+    timeout: 15000
+- assertNotVisible:
+    id: placement_progress
+    text: "Trecho 7 de até 8"
+
+# S-04 com A2, "Básico", sem a linha do iniciante.
+- extendedWaitUntil:
+    visible:
+      id: level_result_screen
+    timeout: 15000
+- assertVisible:
+    id: level_result_level
+    text: "Seu nível: A2, Básico"
+- assertVisible: "Você entende frases curtas de situações do dia a dia, como um pedido ou uma apresentação, quando a fala é clara."
+- assertVisible:
+    id: level_result_scale
+    text: ".*Você está no A2\\."
+- assertNotVisible:
+    id: level_result_beginner
+- assertNotVisible: "Você escolheu começar do A1."
+- takeScreenshot: s04-a2
+
+# "Fazer a primeira lição" abre Hoje.
+- assertVisible:
+    text: "Fazer a primeira lição"
+    childOf:
+      id: level_result_start
+- tapOn:
+    id: level_result_start
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 15000
+- assertNotVisible:
+    id: level_result_screen
+- takeScreenshot: hoje
