@@ -512,7 +512,15 @@ class FakeClipPlayer : ClipPlayer {
     override var positionMs: Long = 0
     override var durationMs: Long? = null
 
+    /**
+     * Parado por [stop] e ainda sem [load]: como o Media3 ([com.moonglish.app.media.Media3ClipPlayer.stop] esquece o
+     * trecho), o player não conta mais nada, e o que o teste emitir nesse meio tempo se perde.
+     */
+    var stopped = false
+        private set
+
     fun emit(event: ClipPlayerEvent) {
+        if (stopped) return
         check(flow.tryEmit(event))
     }
 
@@ -529,6 +537,7 @@ class FakeClipPlayer : ClipPlayer {
         loads += Triple(clipId, url, startPositionMs)
         calls += "load:$clipId"
         positionMs = startPositionMs
+        stopped = false
         // Como o Media3: carregar tira o pedaço do player.
         loop = null
         commands += "load"
@@ -593,6 +602,7 @@ class FakeClipPlayer : ClipPlayer {
     override fun stop() {
         playing = false
         loop = null
+        stopped = true
         commands += "stop"
     }
 

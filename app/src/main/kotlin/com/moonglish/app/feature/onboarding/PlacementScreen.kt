@@ -307,13 +307,10 @@ private fun PlacementTopBar(
             }
         },
         actions = {
+            val shown = item?.takeUnless { it.loading }?.item
             PlacementMoreOptions(
-                credit =
-                    item
-                        ?.takeUnless { it.loading }
-                        ?.item
-                        ?.clip
-                        ?.credit,
+                itemId = shown?.id,
+                credit = shown?.clip?.credit,
                 onVisibilityChanged = actions::onPlacementOptionsVisible,
             )
         },
@@ -343,14 +340,18 @@ private fun PlacementTopBar(
 /**
  * "Mais opções" com "Créditos do trecho", que abre o mesmo sheet da Lição (P41c): obra, origem e o crédito da
  * licença. Desativado enquanto não há trecho. Aberto, o trecho para e não volta sozinho ao fechar.
+ *
+ * O menu e o sheet são do item [itemId] na tela: sem item (enviando a resposta, carregando o trecho) ou com outro
+ * item, eles começam fechados, e o reenvio automático quando a rede volta não os abre no item seguinte.
  */
 @Composable
 private fun PlacementMoreOptions(
+    itemId: String?,
     credit: Credit?,
     onVisibilityChanged: (Boolean) -> Unit,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var creditsOpen by rememberSaveable { mutableStateOf(false) }
+    var expanded by remember(itemId) { mutableStateOf(false) }
+    var creditsOpen by rememberSaveable(itemId) { mutableStateOf(false) }
     val held = expanded || (creditsOpen && credit != null)
     DisposableEffect(held) {
         if (held) onVisibilityChanged(true)

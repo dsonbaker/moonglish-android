@@ -214,7 +214,11 @@ class PlacementTestController(
             is PlacementTestUiState.Item ->
                 when {
                     current.sending -> Unit
-                    current.clip is PlacementClipStatus.Failed -> loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
+                    current.clip is PlacementClipStatus.Failed -> {
+                        // Como na Lição: o "Tentar de novo" devolve a renovação reservada para uma recusa (401, 403).
+                        renewedAfterRefusal = false
+                        loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
+                    }
                     current.sendFailure != null -> pendingAnswer?.let { (itemId, optionId) -> send(itemId, optionId) }
                 }
             else -> Unit
@@ -316,7 +320,9 @@ class PlacementTestController(
     ) {
         val id = placementId ?: return
         pendingAnswer = itemId to optionId
-        stopClip()
+        // Pausa, sem `stop()`: parado, o player do Media3 esquece o trecho e não conta mais nada dele, e o item
+        // continua na tela se a resposta não for enviada. O próximo item carrega por cima.
+        holdClip()
         updateItem { it.copy(sending = true, playing = false, sendFailure = null) }
         job =
             scope.launch {
@@ -330,7 +336,7 @@ class PlacementTestController(
                     is PlacementAnswer.Next -> show(outcome.turn, afterAnswer = true)
                     is PlacementAnswer.Finished -> finish(outcome.level, outcome.stoppedEarly)
                     PlacementAnswer.Restart -> start()
-                    is PlacementAnswer.Failed ->
+                    is PlacementAnswer.Failed -> {
                         updateItem {
                             it.copy(
                                 sending = false,
@@ -338,6 +344,13 @@ class PlacementTestController(
                                 noticeCount = it.noticeCount + 1,
                             )
                         }
+                        // O trecho que carregava (ou renovava) quando o aluno respondeu foi interrompido: carrega de novo,
+                        // com a renovação de uma recusa disponível, já que a interrompida não terminou.
+                        if (item?.clip == PlacementClipStatus.Loading) {
+                            renewedAfterRefusal = false
+                            loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
+                        }
+                    }
                 }
             }
     }
@@ -477,6 +490,14 @@ class PlacementTestController(
         autoPlayJob?.cancel()
         player?.pause()
         updateItem { it.copy(playing = false) }
+    }
+
+    /** Para a carga e o toque automático e pausa o trecho, que continua carregado no player. */
+    private fun holdClip() {
+        loadJob?.cancel()
+        autoPlayJob?.cancel()
+        playWhenReady = false
+        player?.pause()
     }
 
     private fun stopClip() {
