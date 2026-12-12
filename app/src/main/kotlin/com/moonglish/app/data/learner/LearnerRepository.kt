@@ -21,7 +21,10 @@ import java.util.UUID
  *
  * Teste de nível (L7): o 201 diz que o aluno acabou de nascer, sem nível. [createdInThisProcess] guarda isso
  * para a abertura ir direto à S-02, sem pedir o progresso. [hasSessionFromBeforeThisProcess] reconhece o aparelho
- * que já tinha aluno antes desta versão (02d2, C4).
+ * que já tinha aluno antes desta versão (02d2, C4): a resposta sai da primeira leitura do aparelho neste processo,
+ * feita dentro da trava antes de qualquer pedido à API, e não muda depois (02g, M1). Assim não importa quem lê
+ * primeiro: a meta diária pode renovar um token vencido antes de a abertura perguntar, e o aparelho antigo
+ * continua antigo.
  */
 class LearnerRepository(
     private val api: MoonglishApi,
@@ -36,23 +39,22 @@ class LearnerRepository(
     var createdInThisProcess: Boolean = false
         private set
 
-    /** Este processo já pediu uma sessão à API (201 ou 200): o token guardado não é mais o de antes. */
-    @Volatile
-    private var sessionFetchedInThisProcess: Boolean = false
+    /**
+     * O aparelho tinha sessão (vencida ou não) na primeira leitura deste processo. Decidido uma vez, sob [mutex],
+     * antes de qualquer pedido à API; `null` até essa leitura.
+     */
+    private var sessionAtProcessStart: Boolean? = null
 
     /**
-     * Há token guardado que veio de antes deste processo, sem pedir nada à API. Lê o aparelho antes de olhar o
-     * flag: uma sessão salva no meio da leitura já está com o flag ligado e não conta.
+     * Havia token guardado de antes deste processo, sem pedir nada à API. Vale a primeira leitura do aparelho
+     * neste processo, mesmo que outra chamada já tenha renovado o token depois dela.
      */
-    suspend fun hasSessionFromBeforeThisProcess(): Boolean {
-        val saved = store.read().session != null
-        return saved && !sessionFetchedInThisProcess
-    }
+    suspend fun hasSessionFromBeforeThisProcess(): Boolean = mutex.withLock { sessionAtProcessStart ?: (readStore().session != null) }
 
     /** Token válido para `Authorization: Bearer`. Com [forceRefresh], pede um novo à API. */
     suspend fun accessToken(forceRefresh: Boolean = false): String =
         mutex.withLock {
-            val stored = store.read()
+            val stored = readStore()
             val session = stored.session
             if (!forceRefresh && session != null && session.isUsableAt(clock.instant())) {
                 return@withLock session.accessToken
@@ -64,7 +66,6 @@ class LearnerRepository(
             // Corpo vazio num 2xx é resposta fora do contrato (vira InvalidResponse no apiCall).
             val response = requireNotNull(raw.body()) { "aluno anônimo sem corpo" }
             if (raw.code() == HTTP_CREATED) createdInThisProcess = true
-            sessionFetchedInThisProcess = true
             val fresh =
                 LearnerSession(
                     learnerId = response.learnerId,
@@ -87,6 +88,16 @@ class LearnerRepository(
             if (http.code() != HTTP_UNAUTHORIZED) throw http
             block(bearer(accessToken(forceRefresh = true)))
         }
+    }
+
+    /**
+     * Lê o aparelho e, na primeira leitura deste processo, guarda se havia sessão ([sessionAtProcessStart]). Só
+     * chamada com [mutex] na mão: a primeira leitura vem antes de qualquer sessão que este processo grave.
+     */
+    private suspend fun readStore(): StoredLearner {
+        val stored = store.read()
+        if (sessionAtProcessStart == null) sessionAtProcessStart = stored.session != null
+        return stored
     }
 
     private fun LearnerSession.isUsableAt(now: Instant): Boolean = expiresAt.minus(EXPIRY_MARGIN).isAfter(now)

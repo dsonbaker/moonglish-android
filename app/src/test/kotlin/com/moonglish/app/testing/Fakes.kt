@@ -76,6 +76,11 @@ class FakeMoonglishApi : MoonglishApi {
     /** `installation_id` que o servidor já conhece: a primeira chamada de cada um responde 201, as outras 200. */
     private val knownInstallations = mutableSetOf<String>()
 
+    /** O servidor já conhece [installationId] (aluno de antes): a renovação dele responde 200. */
+    fun knowInstallation(installationId: String) {
+        knownInstallations += installationId
+    }
+
     override suspend fun createAnonymousLearner(request: AnonymousLearnerRequest): Response<AnonymousLearnerSessionDto> {
         anonymousRequests += request
         anonymousError?.let { throw it }

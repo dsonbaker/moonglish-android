@@ -11,6 +11,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsPropertiesAndroid
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -302,6 +303,21 @@ class OnboardingScreensTest {
             .assert(hasContentDescription(text(R.string.placement_result_a11y, "A1", text(R.string.placement_level_name_a1))))
             .assert(isHeading())
         composeRule.onNodeWithTag(OnboardingTestTags.RESULT_BEGINNER).assert(hasText(text(R.string.placement_result_beginner)))
+    }
+
+    @Test
+    fun beginnerConfirmationButtonsExposeTheirTagsAsResourceIds() {
+        val rig = newLearner(ConsentPreferences(consent = AnalyticsConsent.DENIED))
+        goToPlacement(rig)
+
+        composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_BEGINNER).performClick()
+        composeRule.waitForIdle()
+
+        // O alerta abre numa janela própria: a propriedade tem de estar dentro dela, não só na raiz da abertura.
+        val inResourceIdWindow = hasAnyAncestor(SemanticsMatcher.expectValue(SemanticsPropertiesAndroid.TestTagsAsResourceId, true))
+        listOf(OnboardingTestTags.CONFIRM_ACCEPT, OnboardingTestTags.CONFIRM_CANCEL).forEach { tag ->
+            composeRule.onNode(hasTestTag(tag) and inResourceIdWindow, useUnmergedTree = true).assertIsDisplayed()
+        }
     }
 
     @Test

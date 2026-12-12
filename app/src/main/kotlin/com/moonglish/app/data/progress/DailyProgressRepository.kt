@@ -212,6 +212,12 @@ class DailyProgressRepository(
     /** Conta as conclusões confirmadas: uma resposta de progresso pedida antes de uma delas é velha para hoje. */
     private val confirmations = AtomicInteger(0)
 
+    /**
+     * Conta as metas gravadas fora daqui ([onServerProgress], a S-04): uma resposta de progresso pedida antes de
+     * uma delas é velha inteira (a meta e os números), e a resposta da meta gravada já valeu (02g, M3).
+     */
+    private val goalConfirmations = AtomicInteger(0)
+
     private val _today = MutableStateFlow(DailyGoalProgress.NEW_LEARNER)
     override val today: StateFlow<DailyGoalProgress> = _today.asStateFlow()
 
@@ -265,9 +271,11 @@ class DailyProgressRepository(
 
     /**
      * A resposta da meta gravada fora daqui (a S-04 do Teste de nível, com a primeira abertura concluída): a
-     * meta escolhida e os números do servidor passam a valer, como numa resposta de [sync].
+     * meta escolhida e os números do servidor passam a valer, como numa resposta de [sync]. Um `GET /v1/progress`
+     * (ou o envio do fuso) pedido antes desta resposta e chegado depois dela é descartado ([goalConfirmations]).
      */
     fun onServerProgress(progress: ProgressDto) {
+        goalConfirmations.incrementAndGet()
         applyProgress(progress, includeToday = true)
     }
 
@@ -420,16 +428,21 @@ class DailyProgressRepository(
         }
         if (!fromServer) {
             val before = confirmations.get()
+            val goalsBefore = goalConfirmations.get()
             when (val result = remote.progress()) {
-                is ApiResult.Success -> applyProgress(result.value, includeToday = before == confirmations.get())
+                is ApiResult.Success ->
+                    applyProgress(result.value, includeToday = before == confirmations.get(), goalsBefore = goalsBefore)
                 is ApiResult.Failure -> return false
             }
         }
         val device = DailyGoalRules.ianaZoneOrNull(zone()) ?: return true
         if (snapshot.value.serverTimezone == device) return true
         val before = confirmations.get()
+        val goalsBefore = goalConfirmations.get()
         val result = remote.updateSettings(ProgressSettingsRequestDto(dailyGoal = null, timezone = device, changedAt = null))
-        if (result is ApiResult.Success) applyProgress(result.value, includeToday = before == confirmations.get())
+        if (result is ApiResult.Success) {
+            applyProgress(result.value, includeToday = before == confirmations.get(), goalsBefore = goalsBefore)
+        }
         return true
     }
 
@@ -512,12 +525,18 @@ class DailyProgressRepository(
         persist()
     }
 
-    /** Os números do servidor passam a valer; a meta dele só quando não há mudança do aparelho na fila. */
+    /**
+     * Os números do servidor passam a valer; a meta dele só quando não há mudança do aparelho na fila. Com
+     * [goalsBefore] (o [goalConfirmations] de quando a resposta foi pedida), a resposta pedida antes de uma meta
+     * gravada fora daqui é descartada: a meta e os números dela são de antes, e a resposta da meta já valeu.
+     */
     private fun applyProgress(
         progress: ProgressDto,
         includeToday: Boolean,
+        goalsBefore: Int? = null,
     ) {
         synchronized(lock) {
+            if (goalsBefore != null && goalsBefore != goalConfirmations.get()) return
             val date = todayDate()
             var next = snapshot.value.copy(serverTimezone = progress.timezone)
             if (next.pendingGoal == null && progress.dailyGoal in DailyGoalRules.GOAL_OPTIONS) {

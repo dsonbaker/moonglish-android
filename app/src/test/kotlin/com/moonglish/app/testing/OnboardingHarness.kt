@@ -100,14 +100,18 @@ class OnboardingRig(
     val settingsJson: List<String>
         get() = api.settingsCalls.map { NetworkModule.json.encodeToString(ProgressSettingsRequestDto.serializer(), it) }
 
-    fun viewModel(): OnboardingViewModel {
-        learner =
-            LearnerRepository(
-                api = api,
-                store = sessions,
-                clock = Clock.fixed(TEST_NOW, ZoneOffset.UTC),
-                newInstallationId = { "0d6c5b4a-3f2e-4d1c-8b7a-6f5e4d3c2b1a" },
-            )
+    /** O aluno anônimo de um processo novo, sobre o mesmo aparelho ([sessions]) e a mesma [api]. */
+    fun newLearner(): LearnerRepository =
+        LearnerRepository(
+            api = api,
+            store = sessions,
+            clock = Clock.fixed(TEST_NOW, ZoneOffset.UTC),
+            newInstallationId = { "0d6c5b4a-3f2e-4d1c-8b7a-6f5e4d3c2b1a" },
+        )
+
+    /** Um processo novo. Com [learner], a abertura usa o aluno que outra parte do app (a meta diária) já usou. */
+    fun viewModel(learner: LearnerRepository = newLearner()): OnboardingViewModel {
+        this.learner = learner
         gate = ConsentPromptGate(consent)
         repository =
             OnboardingRepository(

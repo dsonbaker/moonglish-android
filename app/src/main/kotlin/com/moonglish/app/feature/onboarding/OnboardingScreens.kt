@@ -462,6 +462,8 @@ private fun BeginnerConfirmDialog(
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
+        // O alerta abre numa janela própria e não herda o `testTagsAsResourceId` do OnboardingFlow.
+        modifier = Modifier.semantics { testTagsAsResourceId = true },
         title = {
             Text(
                 text = stringResource(R.string.placement_beginner_confirm_title),
