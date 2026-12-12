@@ -533,10 +533,33 @@
     <string name="welcome_offline_body">O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
     <string name="welcome_offline_a11y">Sem internet. O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
 
-    <!-- Teste de nível: S-03, só com "Sou iniciante" e a confirmação neste ticket (estados.md, seção 9) -->
+    <!-- Teste de nível: S-03 Teste de nível (docs/design/teste-de-nivel/textos.md e estados.md, seção 9) -->
     <string name="placement_title_a11y">Teste de nível</string>
     <string name="placement_back_a11y">Voltar</string>
     <string name="placement_back_hint">Sai do teste. As respostas até aqui não ficam salvas.</string>
+    <!-- %1$d = item atual, %2$d = máximo de itens (8). -->
+    <string name="placement_progress">Trecho %1$d de até %2$d</string>
+    <string name="placement_progress_done">Teste concluído</string>
+    <string name="placement_no_subtitle">Sem legenda</string>
+    <string name="placement_play_a11y">Tocar trecho</string>
+    <string name="placement_pause_a11y">Pausar trecho</string>
+    <string name="placement_clip_a11y_playing">Trecho sem legenda, tocando</string>
+    <string name="placement_clip_a11y_paused">Trecho sem legenda, pausado</string>
+    <string name="placement_replay">Ouvir de novo</string>
+    <!-- Obra · origem, sem o nível do item. %1$s = obra, %2$s = origem. -->
+    <string name="placement_source">%1$s · %2$s</string>
+    <string name="placement_source_a11y">Obra: %1$s. Origem: %2$s</string>
+    <string name="placement_hint_first">Ouça quantas vezes quiser antes de responder.</string>
+    <string name="placement_answer">Responder</string>
+    <string name="placement_answer_disabled_hint">Escolha uma alternativa para responder</string>
+    <string name="placement_loading_first">Carregando o trecho</string>
+    <string name="placement_loading_next">Carregando o próximo trecho</string>
+    <string name="placement_error_clip_title">Não deu para carregar o trecho</string>
+    <string name="placement_error_clip_body">Confira a conexão e toque em Tentar de novo. O teste continua deste trecho.</string>
+    <string name="placement_error_send_title">Sua resposta não foi enviada</string>
+    <string name="placement_error_send_body">Toque em Tentar de novo. A alternativa que você escolheu continua marcada.</string>
+    <string name="placement_offline_body">O trecho vem pela internet. Quando a conexão voltar, toque em Tentar de novo. O teste continua deste trecho.</string>
+    <string name="placement_offline_send_body">Sua resposta não foi enviada. Quando a conexão voltar, toque em Tentar de novo.</string>
     <string name="placement_beginner">Sou iniciante, começar do A1</string>
     <string name="placement_beginner_hint">Pede confirmação e encerra o teste com o nível A1.</string>
     <string name="placement_beginner_saving">Salvando o nível A1</string>

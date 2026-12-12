@@ -1169,7 +1169,7 @@ private fun TodaySkeleton(modifier: Modifier = Modifier) {
  * página (estados.md seção 5).
  */
 @Composable
-private fun rememberScreenReaderEnabled(): Boolean {
+internal fun rememberScreenReaderEnabled(): Boolean {
     val context = LocalContext.current
     val manager = remember(context) { context.getSystemService(AccessibilityManager::class.java) }
     var enabled by remember(manager) { mutableStateOf(manager?.isTouchExplorationEnabled == true) }

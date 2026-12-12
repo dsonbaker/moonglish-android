@@ -436,3 +436,54 @@ data class ContentReportDto(
     val id: String,
     @SerialName("created_at") val createdAt: String,
 )
+
+/**
+ * `PlacementClip`: o trecho de um item do teste de nível, sem `transcript_cues` (o teste é sem legenda). O id é o
+ * de `POST /v1/clips/{id}/playback`, para renovar a reprodução.
+ */
+@Serializable
+data class PlacementClipDto(
+    val id: String,
+    @SerialName("duration_ms") val durationMs: Long,
+    val credit: CreditDto,
+    val playback: PlaybackDto,
+)
+
+/** `PlacementItem`: trecho, pergunta e as 3 alternativas. Não traz a alternativa certa (R1.4). */
+@Serializable
+data class PlacementItemDto(
+    val id: String,
+    val position: Int,
+    @SerialName("max_items") val maxItems: Int,
+    val clip: PlacementClipDto,
+    val prompt: String,
+    val options: List<ChoiceOptionDto>,
+)
+
+/** `PlacementResult`: o nível já gravado no aluno e se o teste parou antes do 8º item. */
+@Serializable
+data class PlacementResultDto(
+    @SerialName("cefr_level") val cefrLevel: String,
+    @SerialName("stopped_early") val stoppedEarly: Boolean,
+)
+
+/**
+ * `Placement` (`PlacementInProgress` ou `PlacementFinished`, pelo `status`): `in_progress` traz o [item],
+ * `finished` traz o [result]. Nenhum dos dois diz se a resposta estava certa.
+ */
+@Serializable
+data class PlacementDto(
+    val id: String,
+    val status: String,
+    val item: PlacementItemDto? = null,
+    val result: PlacementResultDto? = null,
+)
+
+/** `PlacementAnswerRequest`: o item respondido e a alternativa escolhida. Nunca vai para log nem para a análise. */
+@Serializable
+data class PlacementAnswerRequestDto(
+    @SerialName("item_id") val itemId: String,
+    @SerialName("option_id") val optionId: String,
+) {
+    override fun toString(): String = "PlacementAnswerRequestDto(<oculto>)"
+}

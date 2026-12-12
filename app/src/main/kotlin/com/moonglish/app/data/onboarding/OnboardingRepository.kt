@@ -190,26 +190,38 @@ class OnboardingRepository(
         }
     }
 
-    /** 409 `learner_has_level`: o progresso diz se a primeira abertura já foi concluída (L7). */
-    private suspend fun alreadyHasLevel(level: PlacementLevel?): BeginnerOutcome {
-        val route = (remote.progress() as? ApiResult.Success)?.value?.let(OpeningRules::routeOf)
-        return when (route) {
-            OpeningRoute.Today -> {
-                remember(OpeningRoute.Today)
-                BeginnerOutcome.AlreadyCompleted
-            }
-            is OpeningRoute.LevelResult -> {
-                remember(route)
-                BeginnerOutcome.Saved(route.level)
-            }
-            // Sem resposta do progresso (ou uma que contradiz o 409): segue com o nível do 409.
-            else -> {
-                if (level == null) return BeginnerOutcome.Failed(offline = !isOnline())
-                remember(OpeningRoute.LevelResult(level))
-                BeginnerOutcome.Saved(level)
-            }
-        }
+    /**
+     * O teste de nível terminou com [level] já gravado no servidor: o aparelho guarda, e o app fechado antes de
+     * gravar a meta volta à S-04 com ele (L2). O teste em si nunca é guardado.
+     */
+    suspend fun rememberLevel(level: PlacementLevel) {
+        remember(OpeningRoute.LevelResult(level))
     }
+
+    /**
+     * 409 `learner_has_level` ao começar o teste ou no "Sou iniciante": a S-04 com o nível, ou Hoje se a primeira
+     * abertura já foi concluída (L7), e o aparelho guarda a rota. Sem resposta do progresso, segue com o [level]
+     * do 409; sem ele também, `null`.
+     */
+    suspend fun routeForExistingLevel(level: PlacementLevel?): OpeningRoute? {
+        val route = (remote.progress() as? ApiResult.Success)?.value?.let(OpeningRules::routeOf)
+        val resolved =
+            when (route) {
+                OpeningRoute.Today, is OpeningRoute.LevelResult -> route
+                // Sem resposta do progresso (ou uma que contradiz o 409): segue com o nível do 409.
+                else -> level?.let(OpeningRoute::LevelResult)
+            } ?: return null
+        remember(resolved)
+        return resolved
+    }
+
+    /** 409 `learner_has_level` no "Sou iniciante": o progresso diz se a primeira abertura já foi concluída (L7). */
+    private suspend fun alreadyHasLevel(level: PlacementLevel?): BeginnerOutcome =
+        when (val route = routeForExistingLevel(level)) {
+            OpeningRoute.Today -> BeginnerOutcome.AlreadyCompleted
+            is OpeningRoute.LevelResult -> BeginnerOutcome.Saved(route.level)
+            else -> BeginnerOutcome.Failed(offline = !isOnline())
+        }
 
     private fun unresolved(
         error: ApiError,

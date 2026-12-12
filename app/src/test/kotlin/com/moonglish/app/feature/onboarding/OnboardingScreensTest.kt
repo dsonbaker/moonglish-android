@@ -46,9 +46,11 @@ import com.moonglish.app.feature.today.MascotExpression
 import com.moonglish.app.feature.today.MascotTestTags
 import com.moonglish.app.feature.today.pressBack
 import com.moonglish.app.links.LinkOpenResult
+import com.moonglish.app.media.ClipPlayerEvent
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.OLD_LEARNER
 import com.moonglish.app.testing.OnboardingRig
+import com.moonglish.app.testing.PlacementServer
 import com.moonglish.app.testing.httpError
 import com.moonglish.app.testing.problemError
 import com.moonglish.app.testing.progressDto
@@ -84,8 +86,15 @@ class OnboardingScreensTest {
         vm = rig.viewModel()
         composeRule.setContent {
             val state by vm.uiState.collectAsStateWithLifecycle()
+            val placementTest by vm.placementTest.collectAsStateWithLifecycle()
             MoonglishTheme {
-                OnboardingFlow(state = state, actions = vm, privacyPolicyUrl = PRIVACY_URL, linkOpener = { LinkOpenResult.CUSTOM_TAB })
+                OnboardingFlow(
+                    state = state,
+                    placementTest = placementTest,
+                    actions = vm,
+                    privacyPolicyUrl = PRIVACY_URL,
+                    linkOpener = { LinkOpenResult.CUSTOM_TAB },
+                )
             }
         }
         composeRule.waitForIdle()
@@ -126,7 +135,9 @@ class OnboardingScreensTest {
         ) + PlacementLevel.entries.map { it.name } + goals
     }
 
-    private fun newLearner(consent: ConsentPreferences = ConsentPreferences()) = OnboardingRig(consent = FakeConsentRepository(consent))
+    /** Aluno novo; o servidor do teste de nível dá o item 1 ao começar (ticket 03). */
+    private fun newLearner(consent: ConsentPreferences = ConsentPreferences()) =
+        OnboardingRig(consent = FakeConsentRepository(consent)).also { PlacementServer(it.api).install() }
 
     /**
      * Aluno desta versão (sessão e estado de primeira abertura já guardados por um processo anterior) com, no
@@ -144,6 +155,9 @@ class OnboardingScreensTest {
         composeRule.onNodeWithTag(OnboardingTestTags.WELCOME_START).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT).assertIsDisplayed()
+        // O trecho do item 1 fica pronto: o item aparece, com "Sou iniciante" (que não aparece no carregando).
+        rig.player.emit(ClipPlayerEvent.Ready(PlacementServer.clipId(1)))
+        composeRule.waitForIdle()
     }
 
     @Test

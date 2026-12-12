@@ -25,6 +25,15 @@ fun MoonglishRoot(
     if (state == OnboardingUiState.Today) {
         MoonglishApp(privacyPolicyUrl = privacyPolicyUrl, modifier = modifier, reminderOpens = reminderOpens)
     } else {
-        OnboardingFlow(state = state, actions = onboardingViewModel, privacyPolicyUrl = privacyPolicyUrl, modifier = modifier)
+        val placementTest by onboardingViewModel.placementTest.collectAsStateWithLifecycle()
+        val placementPlayer by onboardingViewModel.placementSurface.collectAsStateWithLifecycle()
+        OnboardingFlow(
+            state = state,
+            placementTest = placementTest,
+            actions = onboardingViewModel,
+            privacyPolicyUrl = privacyPolicyUrl,
+            modifier = modifier,
+            placementPlayer = placementPlayer,
+        )
     }
 }

@@ -10,7 +10,8 @@ import retrofit2.http.Path
 
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
- * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura) e o "Sou iniciante".
+ * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura), o teste de nível e o
+ * "Sou iniciante".
  */
 interface MoonglishApi {
     /**
@@ -103,4 +104,24 @@ interface MoonglishApi {
     suspend fun choosePlacementBeginner(
         @Header("Authorization") authorization: String,
     ): LearnerLevelDto
+
+    /**
+     * Começa o teste de nível (`createPlacement`, S-03) e devolve o id e o item 1. Sem corpo. Começar de novo
+     * descarta o teste em andamento no servidor. O aluno que já tem nível recebe 409 `learner_has_level`.
+     */
+    @POST("v1/placement")
+    suspend fun createPlacement(
+        @Header("Authorization") authorization: String,
+    ): PlacementDto
+
+    /**
+     * Responde o item atual (`createPlacementAnswer`): o próximo item ou o fim, com o nível. Repetir a última
+     * resposta (mesmo item e mesma alternativa) devolve a mesma resposta: é o "Tentar de novo".
+     */
+    @POST("v1/placement/{id}/answers")
+    suspend fun createPlacementAnswer(
+        @Header("Authorization") authorization: String,
+        @Path("id") placementId: String,
+        @Body request: PlacementAnswerRequestDto,
+    ): PlacementDto
 }

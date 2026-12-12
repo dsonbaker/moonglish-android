@@ -1213,7 +1213,7 @@ class LessonStageController(
             is ClipPlayerEvent.Ready -> onReady()
             is ClipPlayerEvent.Ended -> onEnded()
             is ClipPlayerEvent.Failed -> onFailed(event.httpStatus)
-            // Só o player da S-10 avisa a pausa do sistema; o do feed não emite este evento.
+            // A pausa do sistema no feed (que o player passou a avisar para a S-03) segue sem efeito na lição.
             is ClipPlayerEvent.PausedBySystem -> Unit
         }
     }

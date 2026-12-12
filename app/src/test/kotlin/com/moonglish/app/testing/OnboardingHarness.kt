@@ -13,6 +13,7 @@ import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
 import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.onboarding.OnboardingStore
 import com.moonglish.app.data.onboarding.StoredOnboarding
+import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
@@ -72,9 +73,10 @@ val OLD_LEARNER: StoredLearner =
 
 /**
  * A primeira abertura montada como no app, com a API falsa no lugar da rede: aluno anônimo de verdade
- * ([LearnerRepository]), as chamadas reais ([NetworkOnboardingRemote]) e o [OnboardingRepository]. Cada
- * [viewModel] é um processo novo (aluno, gate da S-40 e ViewModel), com o mesmo aparelho ([sessions], [store],
- * [consent]).
+ * ([LearnerRepository]), as chamadas reais ([NetworkOnboardingRemote], [PlacementRepository]) e o
+ * [OnboardingRepository]. O trecho da S-03 toca no [player] falso, no lugar do Media3; [now] é o relógio da
+ * reprodução assinada. Cada [viewModel] é um processo novo (aluno, gate da S-40 e ViewModel), com o mesmo
+ * aparelho ([sessions], [store], [consent]).
  */
 class OnboardingRig(
     val api: FakeMoonglishApi = FakeMoonglishApi(),
@@ -83,7 +85,11 @@ class OnboardingRig(
     val connectivity: FakeConnectivityMonitor = FakeConnectivityMonitor(),
     val consent: FakeConsentRepository = FakeConsentRepository(),
     val events: AnalyticsEvents = RecordingAnalyticsEvents(),
+    val player: FakeClipPlayer = FakeClipPlayer(),
 ) {
+    /** Agora, para a reprodução assinada do trecho da S-03 (vence em [PLAYBACK_EXPIRES_AT]). */
+    var now: Instant = TEST_NOW
+
     /** O progresso que a meta diária recebeu da S-04. */
     val savedProgress = mutableListOf<ProgressDto>()
 
@@ -135,5 +141,8 @@ class OnboardingRig(
             consent = consent,
             promptGate = gate,
             events = events,
+            placement = PlacementRepository(api = api, learner = learner, json = NetworkModule.json, isOnline = connectivity::isOnline),
+            playerFactory = { player },
+            now = { now },
         )
 }

@@ -35,6 +35,8 @@ import com.moonglish.app.data.network.LessonCompletionRequestDto
 import com.moonglish.app.data.network.LessonDto
 import com.moonglish.app.data.network.LessonListDto
 import com.moonglish.app.data.network.MoonglishApi
+import com.moonglish.app.data.network.PlacementAnswerRequestDto
+import com.moonglish.app.data.network.PlacementDto
 import com.moonglish.app.data.network.PlaybackDto
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
@@ -230,6 +232,38 @@ class FakeMoonglishApi : MoonglishApi {
         authorizations += authorization
         beginnerCalls++
         return beginnerResponse()
+    }
+
+    /** Resposta de `createPlacement`; sem valor, a chamada falha como 404 (o teste da S-03 não começa). */
+    var placementResponse: () -> PlacementDto = { throw httpError(404) }
+    var placementCalls = 0
+
+    override suspend fun createPlacement(authorization: String): PlacementDto {
+        authorizations += authorization
+        placementCalls++
+        return placementResponse()
+    }
+
+    /** Uma chamada a `createPlacementAnswer`: o teste e o corpo (item e alternativa). */
+    data class PlacementAnswerCall(
+        val placementId: String,
+        val request: PlacementAnswerRequestDto,
+    )
+
+    val placementAnswerCalls = mutableListOf<PlacementAnswerCall>()
+
+    /** Resposta de `createPlacementAnswer`; sem valor, a chamada falha como 404. */
+    var placementAnswerResponse: (PlacementAnswerCall) -> PlacementDto = { throw httpError(404) }
+
+    override suspend fun createPlacementAnswer(
+        authorization: String,
+        placementId: String,
+        request: PlacementAnswerRequestDto,
+    ): PlacementDto {
+        authorizations += authorization
+        val call = PlacementAnswerCall(placementId, request)
+        placementAnswerCalls += call
+        return placementAnswerResponse(call)
     }
 }
 

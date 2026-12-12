@@ -513,6 +513,19 @@ class Media3ClipPlayer(
             }
         }
 
+        /**
+         * Pausa que o app não pediu no player da tela (foco de áudio perdido de vez, fone desconectado): avisa
+         * quem controla a mídia, como o player da S-10. As pausas do próprio app chegam como `USER_REQUEST`.
+         */
+        override fun onPlayWhenReadyChanged(
+            playWhenReady: Boolean,
+            reason: Int,
+        ) {
+            if (slot !== current || playWhenReady || reason == Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) return
+            val clipId = currentClipId ?: return
+            eventFlow.tryEmit(ClipPlayerEvent.PausedBySystem(clipId))
+        }
+
         override fun onPlayerError(error: PlaybackException) {
             if (slot !== current) return
             val clipId = currentClipId ?: return

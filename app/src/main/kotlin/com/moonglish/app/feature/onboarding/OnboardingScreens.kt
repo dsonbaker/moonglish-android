@@ -1,7 +1,6 @@
 package com.moonglish.app.feature.onboarding
 
 import android.content.res.Configuration
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
@@ -19,15 +18,12 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -35,13 +31,11 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedButton
@@ -51,9 +45,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -79,13 +70,13 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
+import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.onboarding.PlacementLevel
 import com.moonglish.app.designsystem.generated.MoonglishMotion
@@ -116,6 +107,25 @@ object OnboardingTestTags {
     const val PLACEMENT_BEGINNER = "placement_beginner"
     const val PLACEMENT_NOTICE = "placement_notice"
     const val PLACEMENT_RETRY = "placement_retry"
+    const val PLACEMENT_PROGRESS = "placement_progress"
+    const val PLACEMENT_PROGRESS_TEXT = "placement_progress_text"
+    const val PLACEMENT_MORE = "placement_more"
+    const val PLACEMENT_MENU_CREDITS = "placement_menu_credits"
+    const val PLACEMENT_CLIP = "placement_clip"
+    const val PLACEMENT_NO_SUBTITLE = "placement_no_subtitle"
+    const val PLACEMENT_PLAY = "placement_play"
+    const val PLACEMENT_REPLAY = "placement_replay"
+    const val PLACEMENT_SOURCE = "placement_source"
+    const val PLACEMENT_LOADING = "placement_loading"
+    const val PLACEMENT_CLIP_ERROR = "placement_clip_error"
+    const val PLACEMENT_START_ERROR = "placement_start_error"
+    const val PLACEMENT_CLIP_RETRY = "placement_clip_retry"
+    const val PLACEMENT_SKELETON = "placement_skeleton"
+    const val PLACEMENT_QUESTION = "placement_question"
+    const val PLACEMENT_HINT = "placement_hint"
+    const val PLACEMENT_OPTIONS = "placement_options"
+    const val PLACEMENT_ANSWER = "placement_answer"
+    const val PLACEMENT_SEND_NOTICE = "placement_send_notice"
     const val CONFIRM_ACCEPT = "placement_beginner_confirm_accept"
     const val CONFIRM_CANCEL = "placement_beginner_confirm_cancel"
     const val RESULT = "level_result_screen"
@@ -126,6 +136,9 @@ object OnboardingTestTags {
     const val RESULT_START = "level_result_start"
 
     fun goalOption(goal: Int): String = "level_result_goal_$goal"
+
+    /** Alternativa [index] (0, 1 ou 2) do item da S-03, na ordem da API. */
+    fun placementOption(index: Int): String = "placement_option_$index"
 }
 
 /** O que a primeira abertura faz com cada toque. O [OnboardingViewModel] é a implementação do app. */
@@ -139,6 +152,30 @@ interface OnboardingActions {
     fun onConsentDismiss()
 
     fun onPlacementBack()
+
+    /** Escolher (ou trocar) a alternativa do item. */
+    fun onPlacementSelect(optionId: String)
+
+    /** "Responder"; depois de uma falha ao enviar, o "Tentar de novo" no lugar dele reenvia a mesma resposta. */
+    fun onPlacementAnswer()
+
+    /** "Tentar de novo" do teste que não começou ou do trecho que não carregou. */
+    fun onPlacementRetry()
+
+    /** Tocar e pausar, e o toque no trecho. */
+    fun onPlacementTogglePlay()
+
+    /** "Ouvir de novo". */
+    fun onPlacementReplay()
+
+    /** "Mais opções" ou "Créditos do trecho" abertos: o trecho para. */
+    fun onPlacementOptionsVisible(visible: Boolean)
+
+    /** A S-03 em primeiro plano ou não (o trecho para em segundo plano e não volta sozinho). */
+    fun onPlacementForeground(foreground: Boolean)
+
+    /** Leitor de tela ligado: o trecho toca depois do anúncio do item. */
+    fun onPlacementScreenReader(enabled: Boolean)
 
     fun onBeginner()
 
@@ -156,15 +193,18 @@ interface OnboardingActions {
 /**
  * A primeira abertura em tela cheia, sem as abas (estados.md, seção 4): S-02, a S-40 por cima dela, S-03 e S-04.
  * A troca de tela é um esmaecimento curto (`motion.duration.short`), também com "Remover animações". S-02 e S-04
- * seguem o tema do sistema; a barra do topo da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
- * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2).
+ * seguem o tema do sistema; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
+ * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2). [placementTest] é o teste de escuta da S-03 e
+ * [placementPlayer] o player do trecho dele (nulo nos testes).
  */
 @Composable
 fun OnboardingFlow(
     state: OnboardingUiState,
+    placementTest: PlacementTestUiState,
     actions: OnboardingActions,
     privacyPolicyUrl: String,
     modifier: Modifier = Modifier,
+    placementPlayer: Player? = null,
     linkOpener: LinkOpener = rememberLinkOpener(),
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
@@ -194,14 +234,7 @@ fun OnboardingFlow(
                 when (screen) {
                     is OnboardingUiState.Welcome -> WelcomeScreen(state = screen, onStart = actions::onStart)
                     is OnboardingUiState.Placement ->
-                        PlacementScreen(
-                            state = screen,
-                            onBack = actions::onPlacementBack,
-                            onBeginner = actions::onBeginner,
-                            onBeginnerCancel = actions::onBeginnerCancel,
-                            onBeginnerConfirm = actions::onBeginnerConfirm,
-                            onBeginnerRetry = actions::onBeginnerRetry,
-                        )
+                        PlacementScreen(state = screen, test = placementTest, actions = actions, player = placementPlayer)
                     is OnboardingUiState.LevelResult ->
                         LevelResultScreen(
                             state = screen,
@@ -308,187 +341,6 @@ fun WelcomeScreen(
             modifier = Modifier.fillMaxWidth().padding(top = MoonglishSpacing.sm),
         )
     }
-}
-
-/**
- * S-03 Teste de nível, neste ticket só com "Sou iniciante, começar do A1" e a confirmação (estados.md, seção 9;
- * o teste de escuta chega no ticket 03). A barra do topo é escura, com o voltar, que leva à S-02 (também o voltar
- * do sistema). "Sou iniciante" fica no rodapé do painel, com a faixa da falha acima dele.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun PlacementScreen(
-    state: OnboardingUiState.Placement,
-    onBack: () -> Unit,
-    onBeginner: () -> Unit,
-    onBeginnerCancel: () -> Unit,
-    onBeginnerConfirm: () -> Unit,
-    onBeginnerRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    // Com a confirmação aberta, o voltar fecha só ela (a janela do diálogo recebe o voltar antes).
-    BackHandler(onBack = onBack)
-    val paneTitle = stringResource(R.string.placement_title_a11y)
-    val backHint = stringResource(R.string.placement_back_hint)
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(MaterialTheme.colorScheme.surface)
-                .semantics { this.paneTitle = paneTitle }
-                .testTag(OnboardingTestTags.PLACEMENT),
-    ) {
-        MoonglishTheme(darkTheme = true) {
-            TopAppBar(
-                title = {},
-                navigationIcon = {
-                    IconButton(
-                        onClick = onBack,
-                        modifier =
-                            Modifier
-                                .semantics {
-                                    onClick(label = backHint) {
-                                        onBack()
-                                        true
-                                    }
-                                }.testTag(OnboardingTestTags.PLACEMENT_BACK),
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_arrow_back),
-                            contentDescription = stringResource(R.string.placement_back_a11y),
-                        )
-                    }
-                },
-                windowInsets = WindowInsets.statusBars.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                colors =
-                    TopAppBarDefaults.topAppBarColors(
-                        containerColor = MoonglishTheme.extendedColors.mediaBackground,
-                        navigationIconContentColor = MoonglishTheme.extendedColors.onMedia,
-                    ),
-            )
-        }
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
-                    .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm, Alignment.Bottom),
-        ) {
-            state.notice?.let { notice ->
-                key(state.noticeCount) {
-                    NoticeBanner(
-                        title =
-                            stringResource(
-                                if (notice ==
-                                    FailureNotice.OFFLINE
-                                ) {
-                                    R.string.placement_offline_title
-                                } else {
-                                    R.string.placement_error_beginner_title
-                                },
-                            ),
-                        body = stringResource(R.string.placement_error_beginner_body),
-                        offline = notice == FailureNotice.OFFLINE,
-                        modifier = Modifier.testTag(OnboardingTestTags.PLACEMENT_NOTICE),
-                        action = {
-                            TextButton(
-                                onClick = onBeginnerRetry,
-                                enabled = !state.saving,
-                                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_RETRY),
-                            ) {
-                                Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label)
-                            }
-                        },
-                    )
-                }
-            }
-            BeginnerLink(saving = state.saving, onClick = onBeginner)
-        }
-    }
-    if (state.confirming) {
-        BeginnerConfirmDialog(onConfirm = onBeginnerConfirm, onCancel = onBeginnerCancel)
-    }
-}
-
-/** "Sou iniciante, começar do A1" (M10), botão de texto; gravando, o carregando no lugar do texto. */
-@Composable
-private fun BeginnerLink(
-    saving: Boolean,
-    onClick: () -> Unit,
-) {
-    val hint = stringResource(R.string.placement_beginner_hint)
-    TextButton(
-        onClick = onClick,
-        enabled = !saving,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
-                .semantics {
-                    if (!saving) {
-                        onClick(label = hint) {
-                            onClick()
-                            true
-                        }
-                    }
-                }.testTag(OnboardingTestTags.PLACEMENT_BEGINNER),
-    ) {
-        if (saving) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-            ) {
-                CircularProgressIndicator(modifier = Modifier.size(MoonglishSpacing.md), strokeWidth = MoonglishSpacing.xs / 2)
-                Text(text = stringResource(R.string.placement_beginner_saving), style = MoonglishTypography.label)
-            }
-        } else {
-            Text(text = stringResource(R.string.placement_beginner), style = MoonglishTypography.label, textAlign = TextAlign.Center)
-        }
-    }
-}
-
-/**
- * "Começar do A1?" (L4): alerta do sistema com os dois botões no mesmo peso, nenhum em vermelho. Tocar fora ou
- * voltar cancela, como "Continuar o teste".
- */
-@Composable
-private fun BeginnerConfirmDialog(
-    onConfirm: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // O alerta abre numa janela própria e não herda o `testTagsAsResourceId` do OnboardingFlow.
-        modifier = Modifier.semantics { testTagsAsResourceId = true },
-        title = {
-            Text(
-                text = stringResource(R.string.placement_beginner_confirm_title),
-                style = MoonglishTypography.sectionTitle,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = { Text(text = stringResource(R.string.placement_beginner_confirm_body), style = MoonglishTypography.body) },
-        confirmButton = {
-            TextButton(
-                onClick = onConfirm,
-                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.CONFIRM_ACCEPT),
-            ) {
-                Text(text = stringResource(R.string.placement_beginner_confirm_accept), style = MoonglishTypography.label)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onCancel,
-                modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.CONFIRM_CANCEL),
-            ) {
-                Text(text = stringResource(R.string.placement_beginner_confirm_cancel), style = MoonglishTypography.label)
-            }
-        },
-    )
 }
 
 /**
@@ -820,7 +672,7 @@ private fun OnboardingPage(
  * [announcement] quando a tela tem um texto próprio para o leitor. [action] é o "Tentar de novo" da própria faixa.
  */
 @Composable
-private fun NoticeBanner(
+internal fun NoticeBanner(
     title: String,
     body: String,
     offline: Boolean,
@@ -912,21 +764,6 @@ private fun WelcomePreview() {
 @Composable
 private fun WelcomeOfflinePreview() {
     MoonglishTheme { WelcomeScreen(state = OnboardingUiState.Welcome(notice = FailureNotice.OFFLINE), onStart = {}) }
-}
-
-@Preview(name = "S-03 com a falha")
-@Composable
-private fun PlacementPreview() {
-    MoonglishTheme {
-        PlacementScreen(
-            state = OnboardingUiState.Placement(notice = FailureNotice.ERROR),
-            onBack = {},
-            onBeginner = {},
-            onBeginnerCancel = {},
-            onBeginnerConfirm = {},
-            onBeginnerRetry = {},
-        )
-    }
 }
 
 @Preview(name = "S-04 claro")

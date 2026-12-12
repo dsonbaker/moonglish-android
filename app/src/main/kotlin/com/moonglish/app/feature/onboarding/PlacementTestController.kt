@@ -1,0 +1,527 @@
+package com.moonglish.app.feature.onboarding
+
+import androidx.media3.common.Player
+import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.analytics.PlacementEvents
+import com.moonglish.app.data.lessons.Playback
+import com.moonglish.app.data.network.ApiResult
+import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.data.placement.PlacementAnswer
+import com.moonglish.app.data.placement.PlacementItem
+import com.moonglish.app.data.placement.PlacementRepository
+import com.moonglish.app.data.placement.PlacementStart
+import com.moonglish.app.data.placement.PlacementTurn
+import com.moonglish.app.media.ClipPlayer
+import com.moonglish.app.media.ClipPlayerEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.time.Instant
+
+/** Como está o trecho do item na S-03. */
+sealed interface PlacementClipStatus {
+    /** Carregando (ou renovando a reprodução assinada). */
+    data object Loading : PlacementClipStatus
+
+    data object Ready : PlacementClipStatus
+
+    /** Não deu para tocar: [offline] sem rede ("Sem internet"), senão "Não deu para carregar o trecho". */
+    data class Failed(
+        val offline: Boolean,
+    ) : PlacementClipStatus
+}
+
+/**
+ * O teste de escuta da S-03 (estados.md, seção 9), à parte do resto da primeira abertura ([OnboardingUiState]):
+ * nada daqui é guardado no aparelho, e voltar ou fechar o app descarta tudo.
+ */
+sealed interface PlacementTestUiState {
+    /** `POST /v1/placement` em andamento: "Carregando o trecho", "Trecho 1 de até 8" com a barra vazia. */
+    data object Starting : PlacementTestUiState
+
+    /** O teste não começou ("Não deu para começar o teste" ou "Sem internet"). [noticeCount] sobe a cada falha. */
+    data class StartFailed(
+        val notice: FailureNotice,
+        val noticeCount: Int = 0,
+    ) : PlacementTestUiState
+
+    /**
+     * Um item. [shown]: o trecho já ficou pronto uma vez e o painel (pergunta e alternativas) aparece; até lá, o
+     * carregando com o esqueleto. [selectedOptionId] continua marcada quando o envio falha ([sendFailure]), e o
+     * "Tentar de novo" reenvia a mesma resposta. [afterAnswer]: o item chegou depois de uma resposta ("Carregando
+     * o próximo trecho", com a barra ainda no item respondido).
+     */
+    data class Item(
+        val item: PlacementItem,
+        val clip: PlacementClipStatus = PlacementClipStatus.Loading,
+        val shown: Boolean = false,
+        val playing: Boolean = false,
+        val selectedOptionId: String? = null,
+        val sending: Boolean = false,
+        val sendFailure: FailureNotice? = null,
+        val noticeCount: Int = 0,
+        val afterAnswer: Boolean = false,
+    ) : PlacementTestUiState {
+        /** O painel mostra o carregando: enviando a resposta, ou o trecho do item que ainda não ficou pronto. */
+        val loading: Boolean get() = sending || (clip == PlacementClipStatus.Loading && !shown)
+
+        /** Itens já respondidos, para a barra: no carregando entre itens, ela fica no item respondido. */
+        val answered: Int get() = if (loading && afterAnswer && !sending) item.position - 2 else item.position - 1
+
+        /** O "N" de "Trecho N de até 8". */
+        val shownPosition: Int get() = answered + 1
+
+        /** Dá para escolher e responder: o painel está na tela, o trecho não falhou e nada está sendo enviado. */
+        val answerable: Boolean get() = !loading && clip !is PlacementClipStatus.Failed
+    }
+
+    /** O teste acabou (cedo ou no 8º item): a barra completa e "Teste concluído", antes da S-04. */
+    data class Done(
+        val maxItems: Int,
+    ) : PlacementTestUiState
+}
+
+/** O que segura o trecho parado: nada toca sozinho enquanto houver um. */
+enum class PlacementHold {
+    /** App em segundo plano. */
+    BACKGROUND,
+
+    /** Confirmação "Começar do A1?" aberta, ou o A1 sendo gravado. */
+    BEGINNER,
+
+    /** "Mais opções" ou o sheet "Créditos do trecho" abertos. */
+    OPTIONS,
+}
+
+/**
+ * O teste de escuta da S-03 (spec H2; estados.md, seção 9; contrato `/v1/placement`), com o player da Lição
+ * ([ClipPlayer], Media3 e HLS assinado) sem legenda e na velocidade normal.
+ *
+ * - [begin] começa um teste novo do item 1 (o servidor descarta o anterior). Cada item toca sozinho uma vez,
+ *   quando o trecho fica pronto (depois do anúncio, com leitor de tela), sem laço; "Ouvir de novo" repete à
+ *   vontade. A reprodução vencida ou recusada (401, 403) é renovada em `POST /v1/clips/{id}/playback`, como na
+ *   Lição, sem erro na tela.
+ * - Responder envia o item e a alternativa; o painel mostra o carregando por pelo menos [MIN_LOADING_MILLIS], o
+ *   mesmo para qualquer resposta, e nada diz se estava certa. Se o envio falha, a alternativa continua marcada e
+ *   [retry] reenvia exatamente o mesmo par, que o servidor trata como reenvio: nenhum item é pulado.
+ * - O fim mostra "Teste concluído" por [FINISH_HOLD_MILLIS] e então a S-04 ([Listener.onShowResult]). O nível
+ *   é guardado antes ([Listener.onFinished]).
+ * - 409 `placement_finished` ou `placement_item_not_current`, 404 ou 422 ao responder recomeçam o teste do
+ *   item 1 ([PlacementAnswer.Restart]); 409 `learner_has_level` ao começar vai à S-04 ou a Hoje
+ *   ([Listener.onLearnerHasLevel]).
+ * - Sem rede, a falha diz "Sem internet"; quando a conexão volta, [onBackOnline] tenta de novo uma vez sozinho.
+ * - [discard] (voltar, "Sou iniciante" gravado, ViewModel destruído) esquece o teste e solta o player.
+ * - `placement_started` sai pelo [events] (só com consentimento) quando o item 1 chega, uma vez por visita.
+ *   Nada de resposta, item ou id na análise, e nenhum log.
+ */
+class PlacementTestController(
+    private val scope: CoroutineScope,
+    private val repository: PlacementRepository,
+    private val playerFactory: () -> ClipPlayer,
+    private val events: AnalyticsEvents,
+    private val isOnline: () -> Boolean,
+    private val now: () -> Instant,
+    private val listener: Listener,
+) {
+    /** O que a primeira abertura faz quando o teste sai da S-03. */
+    interface Listener {
+        /** 409 `learner_has_level` ao começar: `true` quando a abertura seguiu com o nível (S-04 ou Hoje). */
+        suspend fun onLearnerHasLevel(level: PlacementLevel?): Boolean
+
+        /** O teste acabou e o nível já está gravado no servidor; "Teste concluído" aparece agora. */
+        suspend fun onFinished(level: PlacementLevel)
+
+        /** "Teste concluído" já foi mostrado: a S-04. */
+        fun onShowResult(
+            level: PlacementLevel,
+            stoppedEarly: Boolean,
+        )
+    }
+
+    private val _state = MutableStateFlow<PlacementTestUiState>(PlacementTestUiState.Starting)
+    val state: StateFlow<PlacementTestUiState> = _state.asStateFlow()
+
+    private val _surface = MutableStateFlow<Player?>(null)
+
+    /** O player do Media3 do trecho, para a superfície de vídeo; `null` sem trecho e nos testes. */
+    val surface: StateFlow<Player?> = _surface.asStateFlow()
+
+    private var player: ClipPlayer? = null
+    private var playerJob: Job? = null
+
+    /** Começar ou responder. */
+    private var job: Job? = null
+
+    /** Renovar e carregar o trecho, e o tempo limite até ele ficar pronto. */
+    private var loadJob: Job? = null
+    private var autoPlayJob: Job? = null
+
+    private var placementId: String? = null
+    private var playback: Playback? = null
+    private var renewedAfterRefusal = false
+    private var autoPlayPending = false
+    private var playWhenReady = false
+    private var ended = false
+
+    /** A resposta que falhou ao enviar: o "Tentar de novo" manda a mesma (item, alternativa). */
+    private var pendingAnswer: Pair<String, String>? = null
+    private var startedSent = false
+    private val holds = mutableSetOf<PlacementHold>()
+
+    /** Leitor de tela ligado: o trecho só toca sozinho depois do anúncio do item. */
+    var screenReader: Boolean = false
+
+    private val item: PlacementTestUiState.Item? get() = _state.value as? PlacementTestUiState.Item
+
+    /** A S-03 abriu: um teste novo, do item 1. */
+    fun begin() {
+        discard()
+        start()
+    }
+
+    /** Voltar, "Sou iniciante" gravado ou a primeira abertura saindo da S-03: o teste é esquecido aqui. */
+    fun discard() {
+        job?.cancel()
+        close()
+    }
+
+    fun select(optionId: String) {
+        val current = item ?: return
+        if (!current.answerable || current.item.options.none { it.id == optionId }) return
+        if (current.selectedOptionId == optionId) return
+        // Trocar de alternativa depois da falha: o botão volta a "Responder" e manda a nova.
+        pendingAnswer = null
+        updateItem { it.copy(selectedOptionId = optionId, sendFailure = null) }
+    }
+
+    fun answer() {
+        val current = item ?: return
+        val option = current.selectedOptionId ?: return
+        if (!current.answerable) return
+        send(current.item.id, option)
+    }
+
+    /** "Tentar de novo" do estado na tela: começar, carregar o trecho ou reenviar a mesma resposta. */
+    fun retry() {
+        when (val current = _state.value) {
+            is PlacementTestUiState.StartFailed -> start()
+            is PlacementTestUiState.Item ->
+                when {
+                    current.sending -> Unit
+                    current.clip is PlacementClipStatus.Failed -> loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
+                    current.sendFailure != null -> pendingAnswer?.let { (itemId, optionId) -> send(itemId, optionId) }
+                }
+            else -> Unit
+        }
+    }
+
+    /** A conexão voltou: o que falhou por falta de rede tenta de novo, uma vez, sem pular item. */
+    fun onBackOnline() {
+        when (val current = _state.value) {
+            is PlacementTestUiState.StartFailed -> if (current.notice == FailureNotice.OFFLINE) retry()
+            is PlacementTestUiState.Item ->
+                if (current.clip == PlacementClipStatus.Failed(offline = true) || current.sendFailure == FailureNotice.OFFLINE) retry()
+            else -> Unit
+        }
+    }
+
+    /** Tocar e pausar, e o toque no trecho. */
+    fun togglePlay() {
+        val current = item ?: return
+        if (current.playing) pause() else play()
+    }
+
+    /** "Ouvir de novo": do início, quantas vezes o aluno quiser, sempre na velocidade normal. */
+    fun replay() {
+        val current = item ?: return
+        if (current.clip != PlacementClipStatus.Ready || current.sending || holds.isNotEmpty()) return
+        ended = false
+        if (playback?.isExpiredAt(now()) == true) {
+            loadClip(positionMs = 0, thenPlay = true, afterRefusal = false)
+            return
+        }
+        player?.seekTo(0)
+        play()
+    }
+
+    /** Algo passou a segurar o trecho: ele para e nada toca sozinho até soltar (e nem depois). */
+    fun hold(reason: PlacementHold) {
+        holds += reason
+        autoPlayJob?.cancel()
+        if (item?.playing == true) pause()
+    }
+
+    fun release(reason: PlacementHold) {
+        holds -= reason
+    }
+
+    private fun start() {
+        job?.cancel()
+        stopClip()
+        placementId = null
+        pendingAnswer = null
+        val previous = _state.value as? PlacementTestUiState.StartFailed
+        _state.value = PlacementTestUiState.Starting
+        job =
+            scope.launch {
+                when (val outcome = repository.start()) {
+                    is PlacementStart.Started -> {
+                        if (!startedSent) {
+                            startedSent = true
+                            events.capture(PlacementEvents.PLACEMENT_STARTED, emptyMap())
+                        }
+                        show(outcome.turn, afterAnswer = false)
+                    }
+                    is PlacementStart.HasLevel ->
+                        if (listener.onLearnerHasLevel(outcome.level)) {
+                            close()
+                        } else {
+                            failStart(FailureNotice.ERROR, previous)
+                        }
+                    is PlacementStart.Failed -> failStart(if (outcome.offline) FailureNotice.OFFLINE else FailureNotice.ERROR, previous)
+                }
+            }
+    }
+
+    private fun failStart(
+        notice: FailureNotice,
+        previous: PlacementTestUiState.StartFailed?,
+    ) {
+        _state.value = PlacementTestUiState.StartFailed(notice, noticeCount = (previous?.noticeCount ?: -1) + 1)
+    }
+
+    private fun show(
+        turn: PlacementTurn,
+        afterAnswer: Boolean,
+    ) {
+        placementId = turn.placementId
+        playback = turn.item.clip.playback
+        renewedAfterRefusal = false
+        ended = false
+        pendingAnswer = null
+        autoPlayPending = true
+        _state.value = PlacementTestUiState.Item(turn.item, afterAnswer = afterAnswer)
+        loadClip(positionMs = 0, thenPlay = false, afterRefusal = false)
+    }
+
+    private fun send(
+        itemId: String,
+        optionId: String,
+    ) {
+        val id = placementId ?: return
+        pendingAnswer = itemId to optionId
+        stopClip()
+        updateItem { it.copy(sending = true, playing = false, sendFailure = null) }
+        job =
+            scope.launch {
+                // O mesmo carregando para qualquer resposta: nem o tempo indica se ela estava certa.
+                val outcome =
+                    coroutineScope {
+                        launch { delay(MIN_LOADING_MILLIS) }
+                        repository.answer(id, itemId, optionId)
+                    }
+                when (outcome) {
+                    is PlacementAnswer.Next -> show(outcome.turn, afterAnswer = true)
+                    is PlacementAnswer.Finished -> finish(outcome.level, outcome.stoppedEarly)
+                    PlacementAnswer.Restart -> start()
+                    is PlacementAnswer.Failed ->
+                        updateItem {
+                            it.copy(
+                                sending = false,
+                                sendFailure = if (outcome.offline) FailureNotice.OFFLINE else FailureNotice.ERROR,
+                                noticeCount = it.noticeCount + 1,
+                            )
+                        }
+                }
+            }
+    }
+
+    private suspend fun finish(
+        level: PlacementLevel,
+        stoppedEarly: Boolean,
+    ) {
+        val maxItems = item?.item?.maxItems ?: DEFAULT_MAX_ITEMS
+        pendingAnswer = null
+        _state.value = PlacementTestUiState.Done(maxItems)
+        listener.onFinished(level)
+        delay(FINISH_HOLD_MILLIS)
+        listener.onShowResult(level, stoppedEarly)
+        close()
+    }
+
+    /** Carrega o trecho do item; renova a reprodução antes quando venceu ou depois de uma recusa (401, 403). */
+    private fun loadClip(
+        positionMs: Long,
+        thenPlay: Boolean,
+        afterRefusal: Boolean,
+    ) {
+        val current = item ?: return
+        val clip = current.item.clip
+        loadJob?.cancel()
+        autoPlayJob?.cancel()
+        playWhenReady = thenPlay
+        updateItem { it.copy(clip = PlacementClipStatus.Loading, playing = false) }
+        loadJob =
+            scope.launch {
+                var signed = playback ?: clip.playback
+                val expired = signed.isExpiredAt(now())
+                if (afterRefusal || expired) {
+                    // Renovar pelo tempo não gasta a renovação reservada para uma recusa.
+                    if (!afterRefusal) renewedAfterRefusal = false
+                    when (val renewed = repository.renewPlayback(clip.id)) {
+                        is ApiResult.Success -> signed = renewed.value
+                        is ApiResult.Failure -> {
+                            failClip()
+                            return@launch
+                        }
+                    }
+                    playback = signed
+                }
+                ensurePlayer().load(clip.id, signed.hlsUrl, positionMs)
+                delay(LOAD_TIMEOUT_MILLIS)
+                if (item?.clip == PlacementClipStatus.Loading) failClip()
+            }
+    }
+
+    private fun ensurePlayer(): ClipPlayer =
+        player ?: playerFactory().also { created ->
+            player = created
+            created.preload(emptyList(), PAGE)
+            playerJob =
+                scope.launch {
+                    launch { created.events.collect(::onPlayerEvent) }
+                    created.pagePlayers.collect { _surface.value = it[PAGE] }
+                }
+        }
+
+    private fun onPlayerEvent(event: ClipPlayerEvent) {
+        val current = item ?: return
+        if (event.clipId != current.item.clip.id || current.sending) return
+        when (event) {
+            is ClipPlayerEvent.Ready -> onReady()
+            is ClipPlayerEvent.Ended -> {
+                ended = true
+                updateItem { it.copy(playing = false) }
+            }
+            is ClipPlayerEvent.PausedBySystem -> updateItem { it.copy(playing = false) }
+            is ClipPlayerEvent.Failed -> onFailed(event.httpStatus)
+        }
+    }
+
+    private fun onReady() {
+        if (item?.clip != PlacementClipStatus.Loading) return
+        loadJob?.cancel()
+        updateItem { it.copy(clip = PlacementClipStatus.Ready, shown = true) }
+        when {
+            playWhenReady -> {
+                playWhenReady = false
+                play()
+            }
+            autoPlayPending -> {
+                // Toca sozinho uma vez por item; segurado (segundo plano, confirmação, menu), não toca depois.
+                autoPlayPending = false
+                if (holds.isEmpty()) {
+                    autoPlayJob =
+                        scope.launch {
+                            if (screenReader) delay(SCREEN_READER_ANNOUNCEMENT_MILLIS)
+                            play()
+                        }
+                }
+            }
+        }
+    }
+
+    private fun onFailed(httpStatus: Int?) {
+        val refused = httpStatus == HTTP_UNAUTHORIZED || httpStatus == HTTP_FORBIDDEN
+        if (refused && !renewedAfterRefusal) {
+            renewedAfterRefusal = true
+            loadClip(positionMs = player?.positionMs ?: 0, thenPlay = item?.playing == true, afterRefusal = true)
+            return
+        }
+        failClip()
+    }
+
+    private fun failClip() {
+        loadJob?.cancel()
+        autoPlayJob?.cancel()
+        playWhenReady = false
+        player?.pause()
+        updateItem { it.copy(clip = PlacementClipStatus.Failed(offline = !isOnline()), playing = false) }
+    }
+
+    private fun play() {
+        val current = item ?: return
+        if (holds.isNotEmpty() || current.clip != PlacementClipStatus.Ready || current.sending) return
+        if (playback?.isExpiredAt(now()) == true) {
+            // URL vencida: renova e continua do mesmo ponto, sem erro na tela.
+            loadClip(positionMs = if (ended) 0 else player?.positionMs ?: 0, thenPlay = true, afterRefusal = false)
+            ended = false
+            return
+        }
+        val clipPlayer = player ?: return
+        if (ended) {
+            clipPlayer.seekTo(0)
+            ended = false
+        }
+        clipPlayer.play()
+        updateItem { it.copy(playing = true) }
+    }
+
+    private fun pause() {
+        autoPlayJob?.cancel()
+        player?.pause()
+        updateItem { it.copy(playing = false) }
+    }
+
+    private fun stopClip() {
+        loadJob?.cancel()
+        autoPlayJob?.cancel()
+        playWhenReady = false
+        player?.stop()
+    }
+
+    /** Esquece o teste e solta o player, sem cancelar quem chamou (o fim do teste e o 409 passam por aqui). */
+    private fun close() {
+        stopClip()
+        playerJob?.cancel()
+        playerJob = null
+        player?.release()
+        player = null
+        _surface.value = null
+        placementId = null
+        playback = null
+        pendingAnswer = null
+        startedSent = false
+        holds.retainAll { it == PlacementHold.BACKGROUND }
+        _state.value = PlacementTestUiState.Starting
+    }
+
+    private inline fun updateItem(crossinline transform: (PlacementTestUiState.Item) -> PlacementTestUiState.Item) {
+        _state.update { (it as? PlacementTestUiState.Item)?.let(transform) ?: it }
+    }
+
+    companion object {
+        /** Tempo mínimo do carregando depois de "Responder" (estados.md, seção 9). */
+        const val MIN_LOADING_MILLIS = 300L
+
+        /** "Teste concluído" com a barra cheia: 350 ms da barra e 300 ms até a S-04 (seção 9 e 11). */
+        const val FINISH_HOLD_MILLIS = 650L
+
+        /** Com leitor de tela, o trecho espera o anúncio "Trecho N de até 8" (como a Lição). */
+        const val SCREEN_READER_ANNOUNCEMENT_MILLIS = 1_500L
+
+        /** Trecho que não fica pronto neste tempo mostra o erro com "Tentar de novo" (como a Lição). */
+        const val LOAD_TIMEOUT_MILLIS = 20_000L
+
+        private const val PAGE = 0
+        private const val DEFAULT_MAX_ITEMS = 8
+        private const val HTTP_UNAUTHORIZED = 401
+        private const val HTTP_FORBIDDEN = 403
+    }
+}

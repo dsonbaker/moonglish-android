@@ -26,6 +26,7 @@ import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.onboarding.DataStoreOnboardingStore
 import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
 import com.moonglish.app.data.onboarding.OnboardingRepository
+import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
@@ -198,6 +199,14 @@ class AppContainer(
             isOnline = connectivity::isOnline,
             onProgressSaved = dailyProgress::onServerProgress,
         )
+
+    /**
+     * Teste de nível da S-03: começar, responder e renovar a reprodução do trecho de um item. Nada fica guardado
+     * no aparelho: o teste vive só na memória da primeira abertura.
+     */
+    val placementRepository: PlacementRepository by lazy {
+        PlacementRepository(api = api, learner = learnerRepository, json = NetworkModule.json, isOnline = connectivity::isOnline)
+    }
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

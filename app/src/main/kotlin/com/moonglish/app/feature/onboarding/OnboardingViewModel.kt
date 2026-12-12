@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.media3.common.Player
 import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.analytics.PlacementEvents
@@ -19,7 +20,10 @@ import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.onboarding.OpeningRoute
 import com.moonglish.app.data.onboarding.PlacementLevel
 import com.moonglish.app.data.onboarding.RouteResolution
+import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
+import com.moonglish.app.media.ClipPlayer
+import com.moonglish.app.media.Media3ClipPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -29,6 +33,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
+import java.time.Instant
 
 /** O que deu errado numa gravação: o servidor não respondeu ([ERROR]) ou o aparelho está sem rede ([OFFLINE]). */
 enum class FailureNotice {
@@ -58,8 +63,9 @@ sealed interface OnboardingUiState {
     ) : OnboardingUiState
 
     /**
-     * S-03 Teste de nível, neste ticket só com "Sou iniciante, começar do A1". [confirming] é a confirmação
-     * "Começar do A1?" (L4); [saving] enquanto o A1 é gravado; [notice] quando não gravou.
+     * S-03 Teste de nível: o que é da primeira abertura nela, o "Sou iniciante, começar do A1". [confirming] é a
+     * confirmação "Começar do A1?" (L4); [saving] enquanto o A1 é gravado; [notice] quando não gravou. O teste de
+     * escuta em si (item, trecho, alternativas, envio) está em [OnboardingViewModel.placementTest].
      */
     data class Placement(
         val confirming: Boolean = false,
@@ -87,8 +93,8 @@ sealed interface OnboardingUiState {
 }
 
 /**
- * A primeira abertura, da rota da abertura (L7) até Hoje: S-02 → S-40 no "Começar" → S-03 com "Sou iniciante" e
- * a confirmação → S-04 → Hoje.
+ * A primeira abertura, da rota da abertura (L7) até Hoje: S-02 → S-40 no "Começar" → S-03 (teste de escuta e
+ * "Sou iniciante" com a confirmação) → S-04 → Hoje.
  *
  * - Abertura: a rota sai do [repository] (primeira abertura concluída guardada, aluno novo, ou o progresso). Sem
  *   resposta em [ROUTE_TIMEOUT_MILLIS], sem rede ou com falha, a S-04 com o nível guardado (L2) ou a S-02, que
@@ -96,9 +102,14 @@ sealed interface OnboardingUiState {
  * - S-02: "Começar" sem rede mostra "Sem internet" e nada avança; com rede, a S-40 se ela ainda não foi
  *   respondida neste processo ([promptGate]) e depois a S-03. Fechar a S-40 sem escolher conta como "Agora não"
  *   e segue (L3). A rede que volta tira a faixa sem avançar.
- * - S-03: voltar leva à S-02. "Sou iniciante" pede a confirmação; confirmar grava A1 e abre a S-04. O "Tentar de
- *   novo" da falha grava de novo sem pedir a confirmação outra vez. O evento `placement_beginner_chosen` sai
- *   quando a API confirma o A1, pelo [events], que só envia com consentimento.
+ * - S-03: o teste de escuta começa ao abrir ([PlacementTestController], estado em [placementTest]) e vive só na
+ *   memória: voltar leva à S-02 e descarta o teste; o app fechado no meio recomeça na S-02. O fim guarda o nível
+ *   no aparelho (L2), mostra "Teste concluído" e abre a S-04, com `placement_completed` (nível e se parou cedo).
+ *   409 `learner_has_level` ao começar segue para a S-04 ou Hoje com o nível do servidor (L7).
+ * - "Sou iniciante" pede a confirmação (o trecho para); confirmar grava A1, descarta o teste e abre a S-04. O
+ *   "Tentar de novo" da falha grava de novo sem pedir a confirmação outra vez. O evento
+ *   `placement_beginner_chosen` sai quando a API confirma o A1. Os eventos vão pelo [events], que só envia com
+ *   consentimento.
  * - S-04: "Fazer a primeira lição" grava a meta com a primeira abertura concluída e abre Hoje; o "Tentar de
  *   novo" manda o mesmo corpo (trocar a meta antes também vale). `learner_has_no_level` volta à S-02.
  */
@@ -108,10 +119,31 @@ class OnboardingViewModel(
     private val consent: ConsentRepository,
     private val promptGate: ConsentPromptGate,
     private val events: AnalyticsEvents,
+    placement: PlacementRepository,
+    /** O player da Lição (Media3) para o trecho da S-03, criado quando o teste começa e solto quando ele sai. */
+    playerFactory: () -> ClipPlayer,
+    now: () -> Instant = Instant::now,
 ) : ViewModel(),
     OnboardingActions {
     private val _uiState = MutableStateFlow<OnboardingUiState>(OnboardingUiState.Opening)
     val uiState: StateFlow<OnboardingUiState> = _uiState.asStateFlow()
+
+    private val test =
+        PlacementTestController(
+            scope = viewModelScope,
+            repository = placement,
+            playerFactory = playerFactory,
+            events = events,
+            isOnline = connectivity::isOnline,
+            now = now,
+            listener = PlacementListener(),
+        )
+
+    /** O teste de escuta da S-03 (item, trecho, alternativas, envio e fim). */
+    val placementTest: StateFlow<PlacementTestUiState> = test.state
+
+    /** O player do Media3 do trecho da S-03, para a superfície de vídeo. */
+    val placementSurface: StateFlow<Player?> = test.surface
 
     /** A S-02 está na tela porque o servidor disse (ou porque a abertura não conseguiu perguntar). */
     private var routeKnown = false
@@ -187,23 +219,59 @@ class OnboardingViewModel(
     /** S-40 fechada sem escolher (arrastar, tocar fora, voltar): conta como "Agora não" e gasta uma aparição (L3). */
     override fun onConsentDismiss() = resolveConsent { consent.recordDismissal() }
 
-    /** Voltar na S-03: a S-02 na hora (spec H2). A gravação em andamento deixa de importar para a tela. */
+    /**
+     * Voltar na S-03: a S-02 na hora (spec H2), e o teste é descartado (o servidor descarta o dele ao começar
+     * outro). A gravação em andamento deixa de importar para a tela.
+     */
     override fun onPlacementBack() {
         if (_uiState.value !is OnboardingUiState.Placement) return
         job?.cancel()
+        test.discard()
         _uiState.value = OnboardingUiState.Welcome()
     }
 
-    /** "Sou iniciante, começar do A1": a confirmação (L4). */
+    override fun onPlacementSelect(optionId: String) {
+        if (placementIdle()) test.select(optionId)
+    }
+
+    /** "Responder" e, depois de uma falha ao enviar, o "Tentar de novo" no lugar dele (a mesma resposta). */
+    override fun onPlacementAnswer() {
+        if (placementIdle()) test.answer()
+    }
+
+    /** "Tentar de novo" do teste que não começou ou do trecho que não carregou. */
+    override fun onPlacementRetry() {
+        if (_uiState.value is OnboardingUiState.Placement) test.retry()
+    }
+
+    override fun onPlacementTogglePlay() {
+        if (placementIdle()) test.togglePlay()
+    }
+
+    override fun onPlacementReplay() {
+        if (placementIdle()) test.replay()
+    }
+
+    override fun onPlacementOptionsVisible(visible: Boolean) = holdPlacement(PlacementHold.OPTIONS, visible)
+
+    override fun onPlacementForeground(foreground: Boolean) = holdPlacement(PlacementHold.BACKGROUND, !foreground)
+
+    override fun onPlacementScreenReader(enabled: Boolean) {
+        test.screenReader = enabled
+    }
+
+    /** "Sou iniciante, começar do A1": a confirmação (L4). O trecho para. */
     override fun onBeginner() {
         val state = _uiState.value as? OnboardingUiState.Placement ?: return
         if (state.saving) return
+        test.hold(PlacementHold.BEGINNER)
         _uiState.value = state.copy(confirming = true)
     }
 
-    /** "Continuar o teste", tocar fora ou voltar: a confirmação fecha e nada é gravado. */
+    /** "Continuar o teste", tocar fora ou voltar: a confirmação fecha e nada é gravado; nada toca sozinho. */
     override fun onBeginnerCancel() {
         val state = _uiState.value as? OnboardingUiState.Placement ?: return
+        test.release(PlacementHold.BEGINNER)
         _uiState.value = state.copy(confirming = false)
     }
 
@@ -257,6 +325,7 @@ class OnboardingViewModel(
     private fun saveBeginner() {
         val state = _uiState.value as? OnboardingUiState.Placement ?: return
         if (state.saving) return
+        test.hold(PlacementHold.BEGINNER)
         _uiState.value = state.copy(saving = true)
         job =
             viewModelScope.launch {
@@ -264,11 +333,16 @@ class OnboardingViewModel(
                     is BeginnerOutcome.Saved -> {
                         val beginner = outcome.level == PlacementLevel.A1
                         if (beginner) events.capture(PlacementEvents.PLACEMENT_BEGINNER_CHOSEN, emptyMap())
+                        test.discard()
                         _uiState.value = OnboardingUiState.LevelResult(outcome.level, beginnerChosen = beginner)
                     }
-                    BeginnerOutcome.AlreadyCompleted -> _uiState.value = OnboardingUiState.Today
+                    BeginnerOutcome.AlreadyCompleted -> {
+                        test.discard()
+                        _uiState.value = OnboardingUiState.Today
+                    }
                     is BeginnerOutcome.Failed -> {
                         val current = _uiState.value as? OnboardingUiState.Placement ?: return@launch
+                        test.release(PlacementHold.BEGINNER)
                         _uiState.value =
                             current.copy(
                                 saving = false,
@@ -282,12 +356,30 @@ class OnboardingViewModel(
 
     /** Depois do "Começar" com rede: a S-40, se ainda não foi respondida neste processo, ou a S-03. */
     private suspend fun leaveWelcome() {
-        _uiState.value =
-            if (promptGate.shouldShow()) {
-                OnboardingUiState.Welcome(consentSheet = true)
-            } else {
-                OnboardingUiState.Placement()
-            }
+        if (promptGate.shouldShow()) {
+            _uiState.value = OnboardingUiState.Welcome(consentSheet = true)
+        } else {
+            openPlacement()
+        }
+    }
+
+    /** A S-03 abre e o teste começa do item 1, depois da S-40 (nenhum trecho toca antes dela, R1.7). */
+    private fun openPlacement() {
+        _uiState.value = OnboardingUiState.Placement()
+        test.begin()
+    }
+
+    /** A S-03 está na tela sem o "Sou iniciante" em andamento (confirmação aberta ou A1 sendo gravado). */
+    private fun placementIdle(): Boolean {
+        val state = _uiState.value as? OnboardingUiState.Placement ?: return false
+        return !state.confirming && !state.saving
+    }
+
+    private fun holdPlacement(
+        reason: PlacementHold,
+        held: Boolean,
+    ) {
+        if (held) test.hold(reason) else test.release(reason)
     }
 
     private fun resolveConsent(save: suspend () -> Unit) {
@@ -304,12 +396,19 @@ class OnboardingViewModel(
                 } catch (failed: IOException) {
                     // Como na S-40 sobre Hoje (seção 18.5 da Lição): nesta sessão vale "Agora não" e nada é enviado.
                 }
-                _uiState.value = OnboardingUiState.Placement()
+                openPlacement()
             }
     }
 
-    /** A rede voltou: a faixa "Sem internet" da S-02 some e, se a rota ainda não saiu, a abertura pergunta de novo. */
+    /**
+     * A rede voltou: na S-03, o que falhou sem rede tenta de novo uma vez. Na S-02, a faixa "Sem internet" some e,
+     * se a rota ainda não saiu, a abertura pergunta de novo.
+     */
     private fun onBackOnline() {
+        if (_uiState.value is OnboardingUiState.Placement) {
+            if (placementIdle()) test.onBackOnline()
+            return
+        }
         val state = _uiState.value as? OnboardingUiState.Welcome ?: return
         if (state.checking || state.consentSheet || job?.isActive == true) return
         if (state.notice == FailureNotice.OFFLINE) _uiState.value = state.copy(notice = null)
@@ -334,6 +433,36 @@ class OnboardingViewModel(
             }
     }
 
+    override fun onCleared() {
+        test.discard()
+    }
+
+    /** O teste de escuta saindo da S-03: o nível do servidor e a S-04 (ou Hoje, L7). */
+    private inner class PlacementListener : PlacementTestController.Listener {
+        override suspend fun onLearnerHasLevel(level: PlacementLevel?): Boolean {
+            val route = repository.routeForExistingLevel(level) ?: return false
+            if (_uiState.value !is OnboardingUiState.Placement) return true
+            go(route)
+            return true
+        }
+
+        override suspend fun onFinished(level: PlacementLevel) {
+            repository.rememberLevel(level)
+        }
+
+        override fun onShowResult(
+            level: PlacementLevel,
+            stoppedEarly: Boolean,
+        ) {
+            if (_uiState.value !is OnboardingUiState.Placement) return
+            events.capture(
+                PlacementEvents.PLACEMENT_COMPLETED,
+                mapOf(PlacementEvents.PROP_CEFR_LEVEL to level.name, PlacementEvents.PROP_STOPPED_EARLY to stoppedEarly),
+            )
+            _uiState.value = OnboardingUiState.LevelResult(level)
+        }
+    }
+
     companion object {
         /** Quanto a abertura espera a rota antes de mostrar a S-02 (ou a S-04 com o nível guardado). */
         const val ROUTE_TIMEOUT_MILLIS = 8_000L
@@ -348,6 +477,8 @@ class OnboardingViewModel(
                         consent = app.container.consentRepository,
                         promptGate = app.container.consentPromptGate,
                         events = app.analytics,
+                        placement = app.container.placementRepository,
+                        playerFactory = { Media3ClipPlayer(app) },
                     )
                 }
             }
