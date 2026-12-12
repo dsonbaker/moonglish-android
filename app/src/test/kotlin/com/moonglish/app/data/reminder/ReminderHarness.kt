@@ -10,6 +10,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Clock
@@ -77,17 +79,17 @@ internal object ReminderHarness {
     }
 
     class RecordingScheduler : ReminderScheduler {
-        val scheduled = mutableListOf<ReminderWake>()
+        val scheduled = mutableListOf<Instant>()
         var cancels = 0
         var refuse = false
 
-        /** O alarme da cadeia pendente agora, ou nulo depois de cancelar. */
-        var current: ReminderWake? = null
+        /** O alarme agendado agora, ou nulo depois de cancelar. */
+        var current: Instant? = null
 
-        override fun schedule(wake: ReminderWake): Boolean {
+        override fun schedule(at: Instant): Boolean {
             if (refuse) return false
-            scheduled += wake
-            current = wake
+            scheduled += at
+            current = at
             return true
         }
 
@@ -111,10 +113,10 @@ internal object ReminderHarness {
     }
 
     /**
-     * A cadeia de alarmes do lembrete no `AlarmManager` do Robolectric (04e): o pendente, o horário da
-     * notificação que ele leva, se é o último, e disparar os elos em sequência com o relógio do teste.
+     * O alarme do lembrete no `AlarmManager` do Robolectric: o pendente (um só, L29), o horário que ele leva,
+     * dispará-lo e conferir que é o alarme único, inexato e liberado em Doze, marcado no horário.
      */
-    class AlarmChain(
+    class ReminderAlarms(
         private val context: Context,
         private val inspect: (ShadowAlarmManager.ScheduledAlarm) -> Unit = {},
     ) {
@@ -124,14 +126,12 @@ internal object ReminderHarness {
         fun pending(): List<ShadowAlarmManager.ScheduledAlarm> =
             shadow.scheduledAlarms.filter { alarm -> intentOf(alarm).action == ReminderAlarmReceiver.ACTION_FIRE }
 
-        /** O único alarme do lembrete pendente (um por vez). */
+        /** O único alarme do lembrete pendente. */
         fun only(): ShadowAlarmManager.ScheduledAlarm = pending().single().also(inspect)
 
-        fun target(alarm: ShadowAlarmManager.ScheduledAlarm): Instant =
+        /** O horário que o alarme leva no extra. */
+        fun scheduledAt(alarm: ShadowAlarmManager.ScheduledAlarm): Instant =
             Instant.ofEpochMilli(intentOf(alarm).getLongExtra(ReminderAlarmReceiver.EXTRA_SCHEDULED_AT, Long.MIN_VALUE))
-
-        fun isFinal(alarm: ShadowAlarmManager.ScheduledAlarm): Boolean =
-            intentOf(alarm).getBooleanExtra(ReminderAlarmReceiver.EXTRA_FINAL, true)
 
         fun fire(alarm: ShadowAlarmManager.ScheduledAlarm) {
             shadow.fireAlarm(alarm)
@@ -144,39 +144,18 @@ internal object ReminderHarness {
         }
 
         /**
-         * Confere que o pendente é o primeiro elo da cadeia até a notificação de [target], visto de [now]: o
-         * instante que a regra dá ([ReminderRules.nextWake]) e o horário da notificação no extra.
+         * O pendente é o alarme único (L29) marcado em [at], o horário do lembrete, com ele no extra:
+         * `setAndAllowWhileIdle` com `RTC_WAKEUP`, inexato, sem despertador e sem repetição.
          */
-        fun assertFirstLink(
-            target: Instant,
-            now: Instant,
-        ) {
+        fun assertSingleAt(at: Instant) {
             val alarm = only()
-            val wake = ReminderRules.nextWake(now, target)
-            assertEquals("horário da notificação", target, target(alarm))
-            assertEquals("instante do elo", wake.at.toEpochMilli(), alarm.triggerAtMs)
-            assertEquals("último elo", wake.final, isFinal(alarm))
-        }
-
-        /**
-         * Dispara os elos intermediários em sequência, cada um no começo da janela ([worst] falso) ou no fim
-         * dela ([worst] verdadeiro), até sobrar o da notificação. Devolve quantos intermediários dispararam.
-         */
-        fun runToFinal(
-            clock: MovableClock,
-            worst: Boolean = false,
-        ): Int {
-            var links = 0
-            while (true) {
-                val alarm = only()
-                if (isFinal(alarm)) return links
-                val lead = alarm.triggerAtMs - clock.instant.toEpochMilli()
-                val firesAt = alarm.triggerAtMs + if (worst) ReminderRules.systemWindowMillis(lead) else 0L
-                clock.instant = Instant.ofEpochMilli(firesAt)
-                fire(alarm)
-                links++
-                check(links <= ReminderRules.MAX_CHAIN_LINKS) { "cadeia longa demais" }
-            }
+            assertEquals("marcado no horário", at.toEpochMilli(), alarm.triggerAtMs)
+            assertEquals("horário no extra", at, scheduledAt(alarm))
+            assertEquals(AlarmManager.RTC_WAKEUP, alarm.type)
+            assertTrue("allow-while-idle", alarm.isAllowWhileIdle)
+            assertTrue("inexato", alarm.windowLengthMs != 0L)
+            assertNull(alarm.alarmClockInfo)
+            assertEquals(0L, alarm.intervalMs)
         }
 
         private fun intentOf(alarm: ShadowAlarmManager.ScheduledAlarm): Intent = shadowOf(alarm.operation).savedIntent

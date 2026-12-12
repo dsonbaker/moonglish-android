@@ -198,8 +198,8 @@ class ReminderSettingsReturnTest {
 
         composeRule.onNodeWithTag(ReminderTestTags.TOGGLE).assertIsOn()
         composeRule.onNodeWithTag(ReminderTestTags.TIME_ROW).assertIsDisplayed()
-        // O primeiro elo da cadeia até as 20:00 (04e), visto de agora.
-        ReminderHarness.AlarmChain(context).assertFirstLink(at(today, "20:00"), shell.rig.clock.instant)
+        // O alarme único no horário (L29).
+        ReminderHarness.ReminderAlarms(context).assertSingleAt(at(today, "20:00"))
         assertEquals(listOf(ReminderEvents.REMINDER_ENABLED, ReminderEvents.REMINDER_ENABLED), shell.rig.events.names)
     }
 

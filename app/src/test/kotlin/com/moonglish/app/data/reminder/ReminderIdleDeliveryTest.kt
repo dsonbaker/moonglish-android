@@ -78,29 +78,13 @@ class ReminderIdleDeliveryTest {
         assertEquals(0L, alarm.intervalMs)
     }
 
-    /** A cadeia do lembrete (04e): cada elo visto é conferido como allow-while-idle e inexato. */
-    private val chain by lazy {
-        ReminderHarness.AlarmChain(context) { alarm ->
-            everyAlarm += alarm
-            assertIdleFriendly(alarm)
-        }
+    private fun fire(alarm: ShadowAlarmManager.ScheduledAlarm) {
+        alarms.fireAlarm(alarm)
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
-    private fun assertChainTo(
-        rig: ReminderHarness.Rig,
-        target: java.time.Instant,
-    ) = chain.assertFirstLink(target, rig.clock.instant)
-
-    /** Dispara os elos intermediários até o da notificação e dispara este em [date] às [time]. */
-    private fun deliver(
-        rig: ReminderHarness.Rig,
-        date: LocalDate,
-        time: String,
-    ) {
-        chain.runToFinal(rig.clock)
-        rig.moveTo(date, time)
-        chain.fire(chain.only())
-    }
+    /** O alarme único do lembrete (L29), conferido no horário e com ele no extra. */
+    private val singleAlarm by lazy { ReminderHarness.ReminderAlarms(context) }
 
     private fun broadcast(action: String) {
         context.sendBroadcast(Intent(action).setPackage(context.packageName))
@@ -121,12 +105,12 @@ class ReminderIdleDeliveryTest {
     }
 
     @Test
-    fun turningOnSchedulesAnInexactAllowWhileIdleChainToTheChosenTime() {
+    fun turningOnSchedulesAnInexactAllowWhileIdleAlarmAtTheChosenTime() {
         val rig = realRig()
 
         assertTrue(rig.repository.enable(LocalTime.of(20, 0), ReminderSource.SETTINGS))
 
-        assertChainTo(rig, at(today, "20:00"))
+        singleAlarm.assertSingleAt(at(today, "20:00"))
     }
 
     @Test
@@ -135,17 +119,18 @@ class ReminderIdleDeliveryTest {
         rig.repository.enable(LocalTime.of(20, 0), ReminderSource.SETTINGS)
 
         // Com o app fechado e a tela apagada, o alarme allow-while-idle dispara (aqui, disparado à mão).
-        deliver(rig, today, "20:04")
+        rig.moveTo(today, "20:04")
+        fire(onlyAlarm())
 
         val posted = notifications.allNotifications.single()
         assertEquals(SystemReminderNotifier.CHANNEL_ID, posted.channelId)
         assertEquals(context.getString(R.string.reminder_notification_1_title), shadowOf(posted).contentTitle)
         // O próximo fica para amanhã, do mesmo tipo.
-        assertChainTo(rig, at(today.plusDays(1), "20:00"))
+        singleAlarm.assertSingleAt(at(today.plusDays(1), "20:00"))
 
-        // No máximo 1 por dia: outro elo que toque hoje não mostra nada.
+        // No máximo 1 por dia: outro disparo hoje não mostra nada.
         rig.moveTo(today, "21:30")
-        chain.fire(chain.only())
+        fire(onlyAlarm())
         assertEquals(1, notifications.allNotifications.size)
     }
 
@@ -154,10 +139,11 @@ class ReminderIdleDeliveryTest {
         val rig = realRig(goalMet = { it == today })
         rig.repository.enable(LocalTime.of(20, 0), ReminderSource.SETTINGS)
 
-        deliver(rig, today, "20:09")
+        rig.moveTo(today, "20:09")
+        fire(onlyAlarm())
 
         assertTrue(notifications.allNotifications.isEmpty())
-        assertChainTo(rig, at(today.plusDays(1), "20:00"))
+        singleAlarm.assertSingleAt(at(today.plusDays(1), "20:00"))
     }
 
     @Test
@@ -166,7 +152,7 @@ class ReminderIdleDeliveryTest {
         rig.repository.enable(LocalTime.of(20, 0), ReminderSource.SETTINGS)
 
         assertTrue(rig.repository.changeTime(LocalTime.of(21, 30)))
-        assertChainTo(rig, at(today, "21:30"))
+        singleAlarm.assertSingleAt(at(today, "21:30"))
 
         rig.repository.disable()
         assertTrue(reminderAlarms().isEmpty())
@@ -181,17 +167,17 @@ class ReminderIdleDeliveryTest {
         // Reinício: os alarmes somem e o recebedor do manifesto agenda de novo.
         alarmManager.cancel(onlyAlarm().operation!!)
         broadcast(Intent.ACTION_BOOT_COMPLETED)
-        assertChainTo(rig, at(today, "20:00"))
+        singleAlarm.assertSingleAt(at(today, "20:00"))
 
         // Fuso novo: 20:00 de Lisboa.
         zone = lisbon
         broadcast(Intent.ACTION_TIMEZONE_CHANGED)
-        assertChainTo(rig, at(today, "20:00", lisbon))
+        singleAlarm.assertSingleAt(at(today, "20:00", lisbon))
 
         // Hora acertada para depois das 20:00: o próximo é amanhã.
         rig.moveTo(today, "22:00")
         broadcast(Intent.ACTION_TIME_CHANGED)
-        assertChainTo(rig, at(today.plusDays(1), "20:00", lisbon))
+        singleAlarm.assertSingleAt(at(today.plusDays(1), "20:00", lisbon))
     }
 
     @Test
@@ -204,6 +190,6 @@ class ReminderIdleDeliveryTest {
             notifier = SystemReminderNotifier(context),
         )
 
-        chain.assertFirstLink(at(today, "20:00"), at(today, "18:00"))
+        singleAlarm.assertSingleAt(at(today, "20:00"))
     }
 }

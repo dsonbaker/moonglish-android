@@ -76,7 +76,7 @@ class ReminderReceiverTimeoutTest {
             val setup = setup(goalMet = { CompletableDeferred<Boolean>().await() })
             var finished = 0
 
-            setup.repository.handleAlarm(at(today, "19:30"), final = true) { finished++ }
+            setup.repository.handleAlarm(at(today, "19:30")) { finished++ }
             advanceTimeBy(RECEIVER_TIMEOUT_MILLIS - 1)
             assertEquals("ainda dentro do limite", 0, finished)
             advanceTimeBy(2)
@@ -88,14 +88,14 @@ class ReminderReceiverTimeoutTest {
         }
 
     @Test
-    fun aRescheduleAndAnIntermediateLinkThatHangOnTheFileFinishAtTheLimit() =
+    fun aRescheduleAndAnAlarmThatHangOnTheFileFinishAtTheLimit() =
         runTest {
             val setup = setup(hangingStore = true)
             var rescheduled = 0
             var woken = 0
 
             setup.repository.handleReschedule { rescheduled++ }
-            setup.repository.handleAlarm(at(today, "19:30"), final = false) { woken++ }
+            setup.repository.handleAlarm(at(today, "19:30")) { woken++ }
             advanceTimeBy(RECEIVER_TIMEOUT_MILLIS - 1)
             assertEquals(0 to 0, rescheduled to woken)
             advanceTimeBy(2)
@@ -110,15 +110,15 @@ class ReminderReceiverTimeoutTest {
             var alarm = 0
             var reschedule = 0
 
-            setup.repository.handleAlarm(at(today, "19:30"), final = true) { alarm++ }
+            setup.repository.handleAlarm(at(today, "19:30")) { alarm++ }
             runCurrent()
             assertEquals(1, alarm)
             assertEquals(1, setup.notifier.posted.size)
             setup.repository.handleReschedule { reschedule++ }
             runCurrent()
             assertEquals(1, reschedule)
-            // A cadeia de amanhã ficou agendada antes do finish.
-            assertEquals(at(today.plusDays(1), "19:30"), setup.scheduler.current?.target)
+            // O alarme de amanhã ficou agendado, no horário, antes do finish.
+            assertEquals(at(today.plusDays(1), "19:30"), setup.scheduler.current)
 
             advanceTimeBy(RECEIVER_TIMEOUT_MILLIS * 2)
             assertEquals(1 to 1, alarm to reschedule)

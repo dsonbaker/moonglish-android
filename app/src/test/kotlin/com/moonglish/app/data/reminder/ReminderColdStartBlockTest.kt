@@ -16,7 +16,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
-import java.time.Instant
 import java.time.LocalTime
 
 /**
@@ -71,7 +70,7 @@ class ReminderColdStartBlockTest {
     ): Process {
         val store = SlowStore(stored)
         val scheduler = ReminderHarness.RecordingScheduler()
-        if (pending) scheduler.current = ReminderRules.nextWake(at(today, "18:00"), at(today, "19:30"))
+        if (pending) scheduler.current = at(today, "19:30")
         val notifier = ReminderHarness.RecordingNotifier()
         val access = ReminderHarness.FakeAccess(allowed = allowed)
         val events = ReminderHarness.RecordingEvents()
@@ -111,9 +110,9 @@ class ReminderColdStartBlockTest {
         assertTrue(process.events.names.isEmpty())
         assertEquals(NotificationsValue.Blocked, viewModel.uiState.value.notificationsValue)
 
-        // A cadeia não segue acordando o app: um elo que ainda tocasse não mostra nem agenda nada.
+        // Nada segue acordando o app: um alarme que ainda tocasse não mostra nem agenda nada.
         process.clock.instant = at(today, "19:31")
-        process.repository.handleAlarm(at(today, "19:30"), final = true) {}
+        process.repository.handleAlarm(at(today, "19:30")) {}
         assertTrue(process.notifier.posted.isEmpty())
         assertNull(process.scheduler.current)
     }
@@ -166,9 +165,8 @@ class ReminderColdStartBlockTest {
         process.store.release()
 
         assertEquals(true, process.store.stored.enabled)
-        // A abertura reagenda a cadeia até as 19:30 a partir de agora.
-        val wake: ReminderWake? = process.scheduler.current
-        assertEquals(Instant.from(at(today, "19:30")), wake?.target)
+        // A abertura reagenda o alarme único das 19:30.
+        assertEquals(at(today, "19:30"), process.scheduler.current)
         assertEquals(true, process.repository.state.value.enabled)
         assertEquals(LocalTime.of(19, 30), process.repository.state.value.timeOrNull)
     }

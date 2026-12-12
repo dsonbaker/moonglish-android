@@ -363,7 +363,7 @@
     <string name="notifications_reminder_title">Lembrete diário</string>
     <string name="notifications_reminder_body">Um aviso por dia com a sua próxima lição. Ele não chega nos dias em que a meta já foi cumprida.</string>
     <string name="notifications_time_title">Horário</string>
-    <string name="notifications_delay_note">O aviso pode chegar alguns minutos depois do horário, no máximo 15.</string>
+    <string name="notifications_delay_note">O lembrete chega perto do horário escolhido. Com a economia de bateria ligada, pode atrasar até uma hora.</string>
     <string name="notifications_blocked_title">Notificações desligadas no celular</string>
     <string name="notifications_blocked_body">Para receber o lembrete, permita as notificações do Moonglish nos ajustes do celular.</string>
     <string name="notifications_open_settings">Abrir ajustes</string>

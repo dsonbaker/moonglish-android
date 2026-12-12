@@ -69,12 +69,11 @@ class ReminderBackgroundWakeTest {
         val app = context as MoonglishApplication
         ReminderHarness.awaitAppReminderStarted(app)
 
-        // O processo do app de verdade, subido sem Activity: o alarme da cadeia, o reinício e a hora mudada.
+        // O processo do app de verdade, subido sem Activity: o alarme do lembrete, o reinício e a hora mudada.
         context.sendBroadcast(
             Intent(context, ReminderAlarmReceiver::class.java)
                 .setAction(ReminderAlarmReceiver.ACTION_FIRE)
-                .putExtra(ReminderAlarmReceiver.EXTRA_SCHEDULED_AT, System.currentTimeMillis() + 3_600_000L)
-                .putExtra(ReminderAlarmReceiver.EXTRA_FINAL, false),
+                .putExtra(ReminderAlarmReceiver.EXTRA_SCHEDULED_AT, System.currentTimeMillis()),
         )
         listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED).forEach { action ->
             context.sendBroadcast(Intent(action).setPackage(context.packageName))
@@ -108,12 +107,13 @@ class ReminderBackgroundWakeTest {
                     },
                 )
 
-            // Acordado em segundo plano: um elo intermediário, o reinício, a hora mudada e o último elo.
-            reminder.repository.handleAlarm(at(today, "19:30"), final = false) {}
+            // Acordado em segundo plano: um elo antigo da cadeia antes do horário, o reinício, a hora mudada e o
+            // alarme das 19:30.
+            reminder.repository.handleAlarm(at(today, "19:30")) {}
             reminder.repository.handleReschedule {}
             reminder.moveTo(today, "19:32")
             reminder.repository.handleReschedule {}
-            reminder.repository.handleAlarm(at(today, "19:30"), final = true) {}
+            reminder.repository.handleAlarm(at(today, "19:30")) {}
             runCurrent()
             advanceTimeBy(NOTICE_WAIT_MILLIS * 3)
 

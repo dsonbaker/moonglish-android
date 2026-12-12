@@ -238,54 +238,6 @@ object ReminderRules {
     /** A variação que usa o dado da próxima lição (a redução foco). */
     const val REDUCTION_VARIATION = 2
 
-    /**
-     * Antecedência máxima do alarme da notificação: marcado no horário com até 20 min de antecedência, a
-     * janela do sistema (75%) fica em até 15 min, a promessa da S-20 (04e).
-     */
-    const val FINAL_LEAD_MILLIS: Long = 20 * 60 * 1_000L
-
-    /** Teto da janela que o sistema dá a um alarme inexato (QA da 04d: `window=+1h0m0s0ms`). */
-    const val SYSTEM_WINDOW_CAP_MILLIS: Long = 60 * 60 * 1_000L
-
-    /** Abaixo desta antecedência o sistema não dá janela ao alarme inexato (`MIN_FUZZABLE_INTERVAL` do AOSP). */
-    const val SYSTEM_NO_WINDOW_MILLIS: Long = 10 * 1_000L
-
-    /** Teto de alarmes da cadeia de um dia, dentro da cota de allow-while-idle. */
-    const val MAX_CHAIN_LINKS = 10
-
-    /**
-     * A janela que o sistema dá a um alarme inexato marcado com [leadMillis] de antecedência: 75% dela, com
-     * teto de 1 h, e nenhuma abaixo de 10 s (o modelo medido pelo QA da 04d no Galaxy e o do AOSP). O alarme
-     * dispara entre o instante marcado e o fim dessa janela, nunca antes.
-     */
-    fun systemWindowMillis(leadMillis: Long): Long =
-        if (leadMillis < SYSTEM_NO_WINDOW_MILLIS) 0L else minOf(leadMillis * 3 / 4, SYSTEM_WINDOW_CAP_MILLIS)
-
-    /**
-     * O próximo alarme da cadeia até a notificação de [target], visto de [now] (04e). Com 20 min ou menos
-     * até o horário, é o da notificação, marcado no horário. Com mais, é um alarme intermediário, marcado o
-     * mais tarde possível para que, mesmo no fim da janela do sistema, ele dispare até 20 min antes do
-     * horário: a parte livre `L` (o que passa dos 20 min) vira `L / 1,75` de espera, ou `L - 1 h` quando a
-     * janela bate no teto. Com `L` abaixo de 10 s, o intermediário fica em 20 min antes do horário, sem janela.
-     */
-    fun nextWake(
-        now: Instant,
-        target: Instant,
-    ): ReminderWake {
-        val remaining = target.toEpochMilli() - now.toEpochMilli()
-        if (remaining <= FINAL_LEAD_MILLIS) return ReminderWake(at = target, target = target, final = true)
-        val slack = remaining - FINAL_LEAD_MILLIS
-        val delay =
-            when {
-                slack < SYSTEM_NO_WINDOW_MILLIS -> slack
-                // Espera de 80 min ou mais: a janela bate no teto de 1 h.
-                slack >= SYSTEM_WINDOW_CAP_MILLIS * 7 / 3 -> slack - SYSTEM_WINDOW_CAP_MILLIS
-                // Espera + 75% dela cabe na parte livre; abaixo de 10 s de espera, não há janela.
-                else -> maxOf(slack * 4 / 7, SYSTEM_NO_WINDOW_MILLIS - 1)
-            }
-        return ReminderWake(at = now.plusMillis(delay), target = target, final = false)
-    }
-
     fun parseTime(stored: String): LocalTime? =
         try {
             LocalTime.parse(stored)
@@ -303,16 +255,6 @@ object ReminderRules {
 
 /** Hora guardada como "HH:mm". */
 fun LocalTime.toStored(): String = String.format(Locale.ROOT, "%02d:%02d", hour, minute)
-
-/**
- * Um alarme da cadeia do lembrete (04e): marcado em [at], para a notificação de [target]. Só o [final] mostra
- * a notificação; o intermediário só agenda o seguinte.
- */
-data class ReminderWake(
-    val at: Instant,
-    val target: Instant,
-    val final: Boolean,
-)
 
 /** Em que pé estão as ofertas do lembrete (Q5, Q7). */
 @Serializable
