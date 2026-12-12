@@ -478,7 +478,7 @@ internal fun ReminderSheetContent(
  * S-20 Notificações (estados.md seção 11): barra com voltar e o título; o aviso de bloqueado com "Abrir
  * ajustes" quando o celular bloqueia; a linha "Lembrete diário" inteira alterna o interruptor
  * (indisponível com o bloqueio); com o lembrete ligado, "Horário" abre o seletor de hora do M3; e a nota do
- * atraso de até 15 min. Sem carregando nem erro de rede: tudo é do aparelho.
+ * atraso, de até 1 h com a economia de bateria (L29). Sem carregando nem erro de rede: tudo é do aparelho.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

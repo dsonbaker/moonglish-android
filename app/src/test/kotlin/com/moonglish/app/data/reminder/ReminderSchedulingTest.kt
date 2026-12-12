@@ -60,7 +60,7 @@ import java.time.ZoneId
 
 /**
  * Ticket 04 do Progresso diário, critério C2: o agendamento do lembrete com relógio falso, sobre o
- * `AlarmManager` e o `NotificationManager` do Robolectric. Ligar agenda com janela de até 15 min e sem
+ * `AlarmManager` e o `NotificationManager` do Robolectric. Ligar agenda o alarme inexato (até 1 h, L29) e sem
  * rede; no máximo 1 notificação por dia; meta cumprida não envia e deixa o dia seguinte agendado; mudar o
  * horário reagenda e desligar cancela; reinício do celular e mudança de hora ou fuso reagendam; o toque na
  * notificação abre Hoje (S-05) com a lição na tela.

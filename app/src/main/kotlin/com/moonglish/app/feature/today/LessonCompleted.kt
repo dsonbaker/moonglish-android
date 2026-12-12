@@ -128,7 +128,8 @@ object LessonCompletedTestTags {
  * fonte grande). Na lição que cumpre a meta ([DailyGoalOutcome.metNow]), o cartão vira "Meta do dia
  * cumprida": o Lumi maior e centralizado, "3 de 3 lições hoje", a sequência subindo, a linha da lição e
  * "Mais uma lição" (em [onNextLesson]), sem "Ou deslize para cima." (deslizar para na página da meta).
- * O cartão não muda enquanto está na tela: [goal] é o cálculo do aparelho no fim da lição. Atrás do
+ * O cartão não muda enquanto está na tela: [goal] é o cálculo do aparelho no fim da lição e [xpEarned], o XP
+ * de quando o cartão apareceu, mesmo que o servidor mande outro número depois. Atrás do
  * `scrim`, a faixa do topo ([goalStrip], com a sequência [stripStreak]), com o selo "Concluída" logo abaixo.
  *
  * Lembrete diário (ticket 04, estados.md seção 7): na 2ª conclusão depois da atualização, o card "Ativar
@@ -136,8 +137,9 @@ object LessonCompletedTestTags {
  * "Meta do dia cumprida" (L9).
  *
  * Lição refeita (Progresso diário H5): o XP é o que veio, inclusive "+0 XP" quando nenhum exercício era novo,
- * sem destaque. Sem [lastLessonNote], a última refeita não diz que era a última lição nova nem convida a
- * deslizar: depois dela o feed acaba.
+ * sem destaque. Sem [lastLessonNote], uma refeita sem [onNextLesson] não diz que era a última lição nova
+ * nem convida a deslizar. No feed de Hoje, a última refeita leva à página "Você fez todas as lições novas"
+ * de novo (L32).
  *
  * Entrada: sobe em 350 ms; com "Remover animações", esmaece em 200 ms. O foco vai para o título, lido
  * com os acertos.
@@ -272,8 +274,8 @@ private fun LessonCompletedCard(
                     )
                 }
             }
-            // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Depois
-            // da última refeita não há página: também sem a dica.
+            // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Sem
+            // destino e sem a nota da última lição nova, também sem a dica.
             if (!goalMet && (onNextLesson != null || lastLessonNote)) {
                 Text(
                     text = stringResource(R.string.done_swipe_hint),

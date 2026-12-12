@@ -43,17 +43,24 @@ object ReminderRules {
 
     /**
      * Uma lição concluída agora ([today], [now]): conta as conclusões até a 2ª. Na 2ª, com o lembrete
-     * desligado, o card abre e a hora sugerida fica guardada; com o lembrete já ligado, as ofertas acabam.
+     * desligado, o card abre e a hora sugerida fica guardada, com o dia; com o lembrete já ligado, as ofertas
+     * acabam.
      */
     fun onCompletion(
         state: ReminderState,
         now: LocalTime,
+        today: LocalDate? = null,
     ): ReminderState {
         if (state.offer != OfferStage.WAITING) return state
         val count = (state.completions + 1).coerceAtMost(CARD_COMPLETION)
         if (count < CARD_COMPLETION) return state.copy(completions = count)
         if (state.enabled) return state.copy(completions = count, offer = OfferStage.CLOSED)
-        return state.copy(completions = count, offer = OfferStage.CARD, suggested = suggestedTime(now).toStored())
+        return state.copy(
+            completions = count,
+            offer = OfferStage.CARD,
+            suggested = suggestedTime(now).toStored(),
+            cardOn = today?.toString(),
+        )
     }
 
     /** O card da S-11 está aberto (2ª conclusão, ainda sem resposta) e o lembrete está desligado. */
@@ -110,6 +117,16 @@ object ReminderRules {
         state: ReminderState,
         today: LocalDate,
     ): ReminderState = if (state.offer == OfferStage.CARD) decline(state, today) else state
+
+    /**
+     * O guardado lido numa abertura do app ([today]) ainda diz que o card está na tela: o processo morreu com
+     * a S-11 aberta e sem resposta, e nenhum card deste processo está na tela. Conta como recusa (L28), no dia
+     * em que o card apareceu (sem o dia guardado, hoje), para a oferta única sair em outro dia (Q7).
+     */
+    fun orphanCard(
+        state: ReminderState,
+        today: LocalDate,
+    ): ReminderState = leftCard(state, state.cardOn?.let(::parseDate) ?: today)
 
     /**
      * A faixa de meia hora da hora do lembrete para `reminder_enabled` (L27): "HH:00" ou "HH:30", a faixa que
@@ -325,6 +342,8 @@ data class ReminderState(
     /** A hora sugerida da 2ª conclusão, arredondada (Q6). */
     val suggested: String? = null,
     val offer: OfferStage = OfferStage.WAITING,
+    /** O dia em que o card abriu na S-11, para a recusa de um card que o processo deixou sem resposta. */
+    val cardOn: String? = null,
     /** O dia da primeira recusa. */
     val declinedOn: String? = null,
     /** O dia em que a oferta única apareceu. */

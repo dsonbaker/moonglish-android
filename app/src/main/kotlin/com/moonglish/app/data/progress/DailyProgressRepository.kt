@@ -65,8 +65,12 @@ interface DailyProgressSource {
     /** Recalcula "hoje" (a volta ao app pode ter passado da meia-noite ou trocado o fuso). */
     fun refresh()
 
-    /** "Meta diária" em Conta: vale na hora, com ou sem rede (H1). */
-    fun setDailyGoal(goal: Int)
+    /**
+     * "Meta diária" em Conta: vale na hora, com ou sem rede (H1). Devolve a sequência nova quando a meta
+     * baixou para um valor já alcançado hoje e o dia passou a contar, para a confirmação da Conta (estados.md
+     * seção 10, PD-02-02); senão, nula.
+     */
+    fun setDailyGoal(goal: Int): Int?
 
     /** "Mais uma lição": o feed segue depois da página "Meta do dia cumprida". */
     fun releaseGoalStop()
@@ -106,7 +110,7 @@ interface DailyProgressSource {
 
                 override fun refresh() = Unit
 
-                override fun setDailyGoal(goal: Int) = Unit
+                override fun setDailyGoal(goal: Int): Int? = null
 
                 override fun releaseGoalStop() = Unit
 
@@ -295,24 +299,27 @@ class DailyProgressRepository(
         return outcome
     }
 
-    override fun setDailyGoal(goal: Int) {
-        if (goal !in DailyGoalRules.GOAL_OPTIONS) return
+    override fun setDailyGoal(goal: Int): Int? {
+        if (goal !in DailyGoalRules.GOAL_OPTIONS) return null
         val connected = isOnline()
-        synchronized(lock) {
-            val current = snapshot.value
-            if (goal == current.dailyGoal && current.pendingGoal == null) return
-            val date = todayDate()
-            val (changed, metNow) = DailyGoalRules.changeGoal(current, goal, date)
-            val changedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS).toString()
-            var next = changed.copy(pendingGoal = PendingGoalChange(goal = goal, changedAt = changedAt, queued = !connected))
-            if (metNow) {
-                val completed = DailyGoalRules.dayProgress(next, date).completed
-                next = goalMetEvent(next, date, goal, completed, ProgressEvents.SOURCE_GOAL_CHANGE)
+        val streakIfMet =
+            synchronized(lock) {
+                val current = snapshot.value
+                if (goal == current.dailyGoal && current.pendingGoal == null) return null
+                val date = todayDate()
+                val (changed, metNow) = DailyGoalRules.changeGoal(current, goal, date)
+                val changedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS).toString()
+                var next = changed.copy(pendingGoal = PendingGoalChange(goal = goal, changedAt = changedAt, queued = !connected))
+                if (metNow) {
+                    val completed = DailyGoalRules.dayProgress(next, date).completed
+                    next = goalMetEvent(next, date, goal, completed, ProgressEvents.SOURCE_GOAL_CHANGE)
+                }
+                set(next)
+                if (metNow) StreakRules.compute(next, date).summary.current else null
             }
-            set(next)
-        }
         persist()
         if (connected) scope.launch { sync() }
+        return streakIfMet
     }
 
     override fun releaseGoalStop() {

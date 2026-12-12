@@ -135,7 +135,9 @@ private val EXPLANATION_BLOCKING_HOLDS = setOf(LessonHold.MENU, LessonHold.OPTIO
  * Lição refeita (H5, L10, L26): exercício já acertado rende 0 XP, pelo `already_correct` do detalhe ou
  * por um acerto feito neste aparelho ([correctExercises], que cada acerto atualiza). Quando o servidor
  * corrige uma Tentativa desta visita depois de a tela mostrar o XP do aparelho ([gradedAttempts], a fila
- * sem rede que entregou), o `xp_earned` dele troca o da resposta e o total da S-11, sem animação de perda.
+ * sem rede que entregou), o `xp_earned` dele troca o da resposta e o total da lição, sem animação de perda.
+ * Com a S-11 já na tela, o cartão não muda ([ExerciseProgress.completedXp], fixado quando ela aparece,
+ * estados.md do Progresso diário, seção 7): só o total da lição recebe o valor do servidor.
  */
 class LessonStageController(
     lessonId: String,
@@ -716,7 +718,8 @@ class LessonStageController(
 
     /**
      * O servidor corrigiu uma Tentativa desta visita depois de a tela mostrar o XP do aparelho (H2): o
-     * `xp_earned` dele vale. A resposta na tela e o total da S-11 trocam na hora, sem animação de perda.
+     * `xp_earned` dele vale. A resposta na tela e o total da lição trocam na hora, sem animação de perda; o
+     * "+N XP" da S-11 já na tela fica como apareceu ([ExerciseProgress.completedXp]).
      */
     private fun applyServerXp(graded: GradedAttempt) {
         val key = graded.idempotencyKey
@@ -873,7 +876,15 @@ class LessonStageController(
             it.copy(
                 inExercise = false,
                 exerciseCollapsed = false,
-                exercise = progress.copy(phase = ExercisePhase.FINISHED, outcome = null, outcomeXp = null, result = result),
+                // O XP do cartão fica fixo a partir daqui (estados.md do Progresso diário, seção 7).
+                exercise =
+                    progress.copy(
+                        phase = ExercisePhase.FINISHED,
+                        outcome = null,
+                        outcomeXp = null,
+                        result = result,
+                        completedXp = progress.xpEarned,
+                    ),
                 dailyGoal = goal,
             )
         }

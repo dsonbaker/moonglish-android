@@ -203,9 +203,21 @@ class TodayViewModel(
         if (_uiState.value is TodayUiState.Feed) _uiState.value = feedStateOf(lessons, completedHere, redoStarted = true)
     }
 
-    /** "Meta diária" em Conta (S-08): vale na hora, com ou sem rede. */
+    /**
+     * A confirmação curta da Conta (estados.md seção 10, PD-02-02): a sequência nova, quando a meta baixou para
+     * um valor já alcançado hoje; nula depois de mostrada ([onGoalMetConfirmShown]).
+     */
+    private val _goalMetConfirm = MutableStateFlow<Int?>(null)
+    val goalMetConfirm: StateFlow<Int?> = _goalMetConfirm.asStateFlow()
+
+    /** "Meta diária" em Conta (S-08): vale na hora, com ou sem rede; cumprindo o dia, pede a confirmação. */
     fun setDailyGoal(goal: Int) {
-        progress.setDailyGoal(goal)
+        progress.setDailyGoal(goal)?.let { streak -> _goalMetConfirm.value = streak }
+    }
+
+    /** A confirmação da meta cumprida na Conta apareceu. */
+    fun onGoalMetConfirmShown() {
+        _goalMetConfirm.value = null
     }
 
     /**

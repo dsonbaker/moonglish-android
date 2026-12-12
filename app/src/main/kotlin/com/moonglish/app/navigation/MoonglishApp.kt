@@ -166,6 +166,7 @@ fun MoonglishApp(
     val dailyGoal by todayViewModel.dailyGoal.collectAsStateWithLifecycle()
     val goalStop by todayViewModel.goalStop.collectAsStateWithLifecycle()
     val streak by todayViewModel.streak.collectAsStateWithLifecycle()
+    val goalMetConfirm by todayViewModel.goalMetConfirm.collectAsStateWithLifecycle()
     val streakNotice by todayViewModel.notice.collectAsStateWithLifecycle()
     val progressSync by todayViewModel.syncState.collectAsStateWithLifecycle()
     // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta e pelo aviso da abertura.
@@ -187,7 +188,8 @@ fun MoonglishApp(
     val explanationSurface by lessonViewModel.explanationSurface.collectAsStateWithLifecycle()
     val firstFramePages by lessonViewModel.firstFramePages.collectAsStateWithLifecycle()
     val reminderState by reminderViewModel.uiState.collectAsStateWithLifecycle()
-    var todayReselectRequests by remember { mutableIntStateOf(0) }
+    // Guardado como o feed guarda o último pedido atendido: recriar a tela não vira um pedido novo.
+    var todayReselectRequests by rememberSaveable { mutableIntStateOf(0) }
     var todayFocusRequests by remember { mutableIntStateOf(0) }
     var consentSheetWasVisible by remember { mutableStateOf(false) }
 
@@ -229,6 +231,14 @@ fun MoonglishApp(
         scope.launch { snackbarHostState.showSnackbar(message) }
         reminderViewModel.onConfirmationShown()
     }
+    // Conta: a meta baixou para um valor já alcançado hoje (estados.md do Progresso diário, seção 10). O
+    // Snackbar do M3 é anunciado como mensagem educada.
+    LaunchedEffect(goalMetConfirm) {
+        val newStreak = goalMetConfirm ?: return@LaunchedEffect
+        val message = resources.getQuantityString(R.plurals.account_goal_met_confirm, newStreak, newStreak)
+        scope.launch { snackbarHostState.showSnackbar(message) }
+        todayViewModel.onGoalMetConfirmShown()
+    }
     val scheduleErrorMessage = stringResource(R.string.notifications_schedule_error)
     LaunchedEffect(reminderState.scheduleError) {
         if (reminderState.scheduleError) {
@@ -236,15 +246,12 @@ fun MoonglishApp(
             reminderViewModel.onScheduleErrorShown()
         }
     }
-    // O toque na notificação abre Hoje, com a lição na tela: de outra aba, Hoje volta à página em que estava;
-    // já em Hoje, o feed vai para a próxima lição, como no toque na aba.
+    // O toque na notificação abre Hoje na primeira lição não concluída do dia (estados.md do Progresso diário,
+    // seção 5), como o toque na aba Hoje estando nela: de outra aba, Hoje volta e o feed atende o pedido ao voltar.
     LaunchedEffect(reminderOpens) {
         if (reminderOpens > 0) {
-            if (navigationState.currentDestination == TopLevelDestination.TODAY) {
-                todayReselectRequests++
-            } else {
-                navigator.selectTab(TopLevelDestination.TODAY)
-            }
+            if (navigationState.currentDestination != TopLevelDestination.TODAY) navigator.selectTab(TopLevelDestination.TODAY)
+            todayReselectRequests++
         }
     }
     val lessonReminder =

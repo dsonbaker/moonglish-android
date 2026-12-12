@@ -281,8 +281,8 @@ object LessonTestTags {
  * recolhido, lido como "Voltar ao exercício", P40c), seletor, barra de tempo e "Mais opções".
  *
  * Depois de "Ver resultado", a S-11 fica sobre a página ([LessonCompletedLayout]), com "Próxima lição"
- * levando a [onNextLesson] (nulo na última lição; sem [lastLessonNote], a última lição refeita fica sem
- * o aviso de última lição nova). O Lumi reage a cada resposta com vibração leve
+ * levando a [onNextLesson] (nulo na última lição nova; na última refeita, a página de fim de novo, L32;
+ * sem [lastLessonNote], a refeita fica sem o aviso de última lição nova). O Lumi reage a cada resposta com vibração leve
  * ([MascotHapticEffect]) e as animações dele ficam no cache desde o primeiro exercício.
  *
  * [sounds] toca o som de acerto com o Lumi feliz e o de conclusão com a comemoração da S-11 (nunca no
@@ -450,7 +450,7 @@ fun LessonPage(
                     onNextLesson = onNextLesson,
                     lastLessonNote = lastLessonNote,
                     completedBadge = lesson.completed,
-                    xpEarned = session?.exercise?.xpEarned ?: 0,
+                    xpEarned = session?.exercise?.cardXp ?: 0,
                     goal = session?.dailyGoal,
                     goalStrip = dailyGoal,
                     stripStreak = streak?.days,

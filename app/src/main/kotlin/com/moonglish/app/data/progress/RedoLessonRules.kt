@@ -14,7 +14,7 @@ import com.moonglish.app.data.lessons.LessonSummary
  *   volta (H2). "Já acertado" é o `already_correct` do detalhe (sem o campo, `false`) ou um acerto feito
  *   neste aparelho que o servidor ainda não respondeu.
  * - O `xp_earned` do servidor prevalece sobre o do aparelho; o número troca sem animação de perda
- *   ([DailyGoalRules.countChange]).
+ *   ([DailyGoalRules.countChange]). A S-11 já na tela não muda: o cartão fica com o XP de quando apareceu.
  * - A lição refeita e concluída conta para a meta como qualquer lição: uma vez por dia
  *   ([DailyGoalRules.recordCompletion]).
  */

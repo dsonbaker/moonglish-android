@@ -97,8 +97,9 @@ class ReminderRepository(
      */
     fun recordCompletion(): LocalTime? {
         val now = nowTime()
+        val today = today()
         val before = _state.value
-        val next = update { ReminderRules.onCompletion(it, now) }
+        val next = update { ReminderRules.onCompletion(it, now, today) }
         return if (before.offer != OfferStage.CARD && next.offer == OfferStage.CARD) next.suggestedOrNull else null
     }
 
@@ -310,8 +311,14 @@ class ReminderRepository(
         scheduler.schedule(nextAt(time, current.lastSentOn))
     }
 
+    /**
+     * Lê o guardado, uma vez por processo. Um card ainda sem resposta no arquivo é de um processo que morreu
+     * com a S-11 na tela: conta como recusa ([ReminderRules.orphanCard], L28), antes das mudanças deste
+     * processo (o card desta abertura vem por cima, em [beforeLoad]).
+     */
     private suspend fun load() {
-        val stored = store.read()
+        val read = store.read()
+        val stored = ReminderRules.orphanCard(read, today())
         val pending: List<(ReminderState) -> ReminderState>
         synchronized(lock) {
             pending = beforeLoad.toList()
@@ -319,7 +326,7 @@ class ReminderRepository(
             _state.value = pending.fold(stored) { state, change -> change(state) }
             loaded.complete(Unit)
         }
-        if (pending.isNotEmpty()) persist()
+        if (pending.isNotEmpty() || stored != read) persist()
     }
 
     private fun update(change: (ReminderState) -> ReminderState): ReminderState {

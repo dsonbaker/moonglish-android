@@ -348,6 +348,12 @@
     </plurals>
     <string name="account_goal_sheet_title">Meta diária</string>
     <string name="account_goal_help">Muda na hora. Se você já fez as lições da meta nova hoje, o dia conta.</string>
+    <!-- S-08 Conta: Snackbar quando a meta baixa para um valor já alcançado hoje (progresso-diario/estados.md,
+         seções 10 e 15; textos.md). %1$d = sequência nova, em dias. -->
+    <plurals name="account_goal_met_confirm">
+        <item quantity="one">Meta do dia cumprida. Sua sequência agora é de %1$d dia.</item>
+        <item quantity="other">Meta do dia cumprida. Sua sequência agora é de %1$d dias.</item>
+    </plurals>
     <!-- S-08 Conta: linha Notificações, com o estado do lembrete (progresso-diario/estados.md, seção 10).
          %1$s = horário do lembrete, no formato do celular. -->
     <string name="account_notifications_title">Notificações</string>

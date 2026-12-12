@@ -18,7 +18,7 @@ import java.time.Instant
 
 /** Agenda e cancela o alarme do lembrete no celular. */
 interface ReminderScheduler {
-    /** Agenda o próximo lembrete para [at] (com a janela de até 15 min); `false` se o sistema recusou. */
+    /** Agenda o próximo lembrete para [at] (alarme inexato, até 1 h depois, L29); `false` se o sistema recusou. */
     fun schedule(at: Instant): Boolean
 
     fun cancel()

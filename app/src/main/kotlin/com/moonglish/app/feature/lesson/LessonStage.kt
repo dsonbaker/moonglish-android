@@ -435,9 +435,20 @@ data class ExerciseProgress(
      * servidor (`xp_earned`) quando ele respondeu a tempo. Nulo sem resposta na tela.
      */
     val outcomeXp: Int? = null,
-    /** XP que a lição rendeu até aqui, somando as respostas (o "+20 XP" da S-11). */
+    /**
+     * XP que a lição rendeu até aqui, somando as respostas. O `xp_earned` do servidor que chega depois troca o
+     * valor aqui, também com a S-11 na tela.
+     */
     val xpEarned: Int = 0,
+    /**
+     * O "+20 XP" da S-11, fixado quando ela aparece: um número diferente do servidor depois disso não muda o
+     * cartão enquanto ele está na tela (estados.md do Progresso diário, seção 7). Nulo antes da S-11.
+     */
+    val completedXp: Int? = null,
 ) {
+    /** O XP que a S-11 mostra: o fixado quando ela apareceu. */
+    val cardXp: Int get() = completedXp ?: xpEarned
+
     /** Ainda há um exercício da primeira passada depois deste, ou uma repetição esperando. */
     val hasMore: Boolean get() = (attemptNumber == 1 && index < total - 1) || pendingRetries.isNotEmpty()
 

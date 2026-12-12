@@ -45,7 +45,8 @@ typealias AttemptRetryPolicy = OutboxRetryPolicy
  * de uma falha passageira.
  *
  * Cada correção do servidor, a tempo ou depois (reenvio da fila), vai para [correct] e sai em [graded]:
- * a lição na tela troca o XP do aparelho pelo `xp_earned` dela (Progresso diário H2).
+ * a lição na tela troca o XP do aparelho pelo `xp_earned` dela (Progresso diário H2), menos o "+N XP" da
+ * S-11 que já está na tela, que fica como apareceu (estados.md do Progresso diário, seção 7).
  */
 class AttemptQueue(
     store: AttemptQueueStore,

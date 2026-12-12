@@ -94,7 +94,7 @@ import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
 import com.moonglish.app.feature.lesson.LessonTiming
 import com.moonglish.app.feature.reminder.ReminderCardSlot
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -112,12 +112,16 @@ object TodayTestTags {
     const val END_ITEM = "today_end_item"
     const val END_ACTION = "today_end_action"
 
+    /** A página "Você fez todas as lições novas" de novo, depois da última lição refeita (L32). */
+    const val REDO_END_ITEM = "today_redo_end_item"
+
     fun lessonPage(index: Int): String = "today_lesson_page_$index"
 }
 
 /** Mesmo pré-carregamento do design: as 2 lições seguintes ficam prontas (seção 6, H2). */
 private const val BEYOND_VIEWPORT_PAGES = 2
 private const val END_ITEM_KEY = "today_end_item"
+private const val REDO_END_ITEM_KEY = "today_end_item_after_redo"
 private const val GOAL_STOP_KEY = "today_goal_stop"
 
 /** As lições refeitas repetem lições do feed: a chave delas leva este prefixo. */
@@ -145,7 +149,8 @@ private const val REDO_KEY_PREFIX = "today_redo_"
  * Lições refeitas (ticket 05): depois das lições novas vem a página "Você fez todas as lições novas", um
  * ponto de parada; "Refazer lições" ([onRedoLessons]) põe as refeitas depois dela, na ordem da API, cada uma
  * com o selo "Concluída". Se as novas acabaram na lição que cumpriu a meta, a página da meta faz o papel da
- * de fim: ganha a frase das refeitas e "Mais uma lição" leva à primeira refeita.
+ * de fim: ganha a frase das refeitas e "Mais uma lição" leva à primeira refeita. Depois da última refeita, o
+ * feed volta à página "Você fez todas as lições novas", com "Refazer lições" de novo (L32).
  *
  * Sequência (ticket 03): [streak] entra na faixa do topo, que vira o botão da S-16 ([onOpenStreak]). O
  * aviso da abertura ([notice]) aparece abaixo da faixa na página que estava na tela quando ele chegou;
@@ -364,9 +369,12 @@ private fun TodayFeed(
     }
 
     val latestReselect by rememberUpdatedState(reselectRequests)
+    // O último pedido atendido fica guardado com o feed: voltar para Hoje recompõe sem disparar a rolagem, mas
+    // um pedido feito de outra aba (o toque na notificação do lembrete, estados.md seção 5) é atendido na volta.
+    var handledReselect by rememberSaveable { mutableIntStateOf(reselectRequests) }
     LaunchedEffect(pagerState, feed.initialPage) {
-        // Só toques novos na aba: voltar para Hoje recompõe sem disparar a rolagem.
-        snapshotFlow { latestReselect }.drop(1).collect {
+        snapshotFlow { latestReselect }.filter { it != handledReselect }.collect { request ->
+            handledReselect = request
             val target = latestPages.clamp(latestPages.pageOf(feed.initialPage))
             if (target != pagerState.currentPage) pendingArrival = LessonArrival.BUTTON
             pagerState.animateScrollToPage(target)
@@ -477,7 +485,7 @@ private fun TodayFeed(
                 stringResource(R.string.today_page_a11y, number, total)
             }
             // Sem as lições refeitas depois dela, a página de fim é um ponto de parada, anunciado como tal.
-            pages.endIsStop -> stringResource(R.string.today_end_a11y)
+            pages.isStopEnd(settled) -> stringResource(R.string.today_end_a11y)
             else -> stringResource(R.string.today_end_title)
         }
 
@@ -512,9 +520,8 @@ private fun TodayFeed(
                                 moreLesson(FeedTarget.FirstRedo)
                                 onRedoLessons()
                             }
-                            // Na fila de refazer, a refeita seguinte; depois da última, o feed só fica liberado.
-                            pages.isRedo(page - 1) ->
-                                moreLesson((stopLesson + 1).takeIf { it < feedLessons.size }?.let { FeedTarget.Page(page + 1) })
+                            // Na fila de refazer, a refeita seguinte; depois da última, a página de fim de novo (L32).
+                            pages.isRedo(page - 1) -> moreLesson(FeedTarget.Page(page + 1))
                             else -> {
                                 val next = moreLessonPage(feed, stopLesson, lessonState.details[feedLessons[stopLesson].id])
                                 moreLesson(FeedTarget.Page(next?.let(pages::pageOf) ?: (page + 1)))
@@ -568,12 +575,15 @@ private fun TodayFeed(
                     reminder = lessonReminder,
                 )
             } else {
+                // Com as refeitas no feed, a página de fim aparece duas vezes (antes e depois delas, L32): o foco
+                // pedido vai só para a da tela.
                 FeedEndItem(
                     onRedoLessons = redoLessons,
-                    titleFocus = endTitleFocus,
+                    titleFocus = if (page == settled) endTitleFocus else remember { FocusRequester() },
                     dailyGoal = dailyGoal,
                     streak = streak,
                     notice = notice.takeIf { page == noticePage },
+                    modifier = if (pages.isRedoEnd(page)) Modifier.testTag(TodayTestTags.REDO_END_ITEM) else Modifier,
                 )
             }
         }
@@ -695,6 +705,9 @@ internal class FeedPages private constructor(
         ) : Entry
 
         data object End : Entry
+
+        /** A página de fim de novo, depois da última lição refeita (L32). */
+        data object RedoEnd : Entry
     }
 
     /** Os ids das lições do feed, para a lição e a pré-carga. */
@@ -702,8 +715,11 @@ internal class FeedPages private constructor(
 
     private val endPage: Int? = entries.indexOf(Entry.End).takeIf { it >= 0 }
 
-    /** A página de fim é a última do feed: ponto de parada (as refeitas ainda não entraram). */
-    val endIsStop: Boolean get() = endPage != null && endPage == count - 1
+    /**
+     * A página [page] é uma página de fim e a última do feed: ponto de parada (antes de as refeitas entrarem,
+     * ou depois da última refeita).
+     */
+    fun isStopEnd(page: Int): Boolean = isEnd(page) && page == count - 1
 
     /** A primeira lição refeita no feed; nula antes de "Refazer lições". */
     val firstRedoPage: Int? = entries.indexOfFirst { it is Entry.Lesson && it.index >= newCount }.takeIf { it >= 0 }
@@ -712,19 +728,26 @@ internal class FeedPages private constructor(
 
     fun isGoalStop(page: Int): Boolean = entry(page) is Entry.GoalStop
 
-    fun isEnd(page: Int): Boolean = entry(page) == Entry.End
+    fun isEnd(page: Int): Boolean = entry(page).let { it == Entry.End || it == Entry.RedoEnd }
+
+    /** A página [page] é a de fim depois da última lição refeita (L32). */
+    fun isRedoEnd(page: Int): Boolean = entry(page) == Entry.RedoEnd
+
+    /** A página de fim depois da última refeita, como o feed fica depois de liberado; nula sem refeitas. */
+    val redoEndPage: Int? = entries.indexOf(Entry.RedoEnd).takeIf { it >= 0 }
 
     /** A página [page] é de uma lição refeita. */
     fun isRedo(page: Int): Boolean = (entry(page) as? Entry.Lesson)?.let { it.index >= newCount } == true
 
     /**
-     * O índice na lista do feed do que está em [page]: a lição, o fim (o número de lições novas) ou, na
-     * página da meta, a lição que cumpriu a meta.
+     * O índice na lista do feed do que está em [page]: a lição, o fim (o número de lições novas; depois da
+     * última refeita, o de todas as lições, fora da lista) ou, na página da meta, a lição que cumpriu a meta.
      */
     fun feedIndex(page: Int): Int =
         when (val entry = entry(page)) {
             is Entry.Lesson -> entry.index
             is Entry.GoalStop -> entry.afterIndex
+            Entry.RedoEnd -> lessons.size
             Entry.End, null -> newCount
         }
 
@@ -772,6 +795,7 @@ internal class FeedPages private constructor(
         when (val entry = entry(page)) {
             is Entry.GoalStop -> GOAL_STOP_KEY
             is Entry.Lesson -> if (entry.index < newCount) lessonIds[entry.index] else REDO_KEY_PREFIX + lessonIds[entry.index]
+            Entry.RedoEnd -> REDO_END_ITEM_KEY
             Entry.End, null -> END_ITEM_KEY
         }
 
@@ -802,6 +826,8 @@ internal class FeedPages private constructor(
             // Com as lições novas esgotadas junto com a meta, a página da meta faz o papel da de fim.
             if (!endsNewLessons) entries += Entry.End
             redo.indices.forEach { addLesson(newCount + it) }
+            // Depois da última refeita, o feed volta à página de fim, com "Refazer lições" de novo (L32).
+            if (redo.isNotEmpty()) entries += Entry.RedoEnd
             val released = stopAfter != null && goalStop?.released == true
             val stopPage = stopAfter?.let { entries.indexOf(Entry.GoalStop(it)) }
             return FeedPages(
@@ -820,7 +846,7 @@ internal class FeedPages private constructor(
  * Para onde vai "Próxima lição" (ou "Mais uma lição") na S-11 da lição [index]. Nas lições novas, a
  * `next_lesson_id` do detalhe ([nextLessonPage]); na última, só "Mais uma lição" (a que cumpriu a meta), que
  * leva à primeira refeita com as novas esgotadas ou, com uma nova pulada, a ela ([moreLessonPage]). Nas
- * refeitas, a seguinte da fila. Nula sem destino.
+ * refeitas, a seguinte da fila e, depois da última, a página de fim de novo (L32). Nula sem destino.
  */
 internal fun nextLessonTarget(
     feed: TodayUiState.Feed,
@@ -830,7 +856,9 @@ internal fun nextLessonTarget(
 ): FeedTarget? {
     val newCount = feed.lessons.size
     return when {
-        index >= newCount -> (index + 1).takeIf { it < pages.lessons.size }?.let { FeedTarget.Page(pages.pageOf(it)) }
+        // Nas refeitas, a seguinte da fila; depois da última, a página de fim de novo (L32).
+        index >= newCount ->
+            if (index + 1 < pages.lessons.size) FeedTarget.Page(pages.pageOf(index + 1)) else pages.redoEndPage?.let(FeedTarget::Page)
         pages.stopsAfter(index) && pages.stopEndsNewLessons -> FeedTarget.FirstRedo
         // "Mais uma lição" na que cumpriu a meta: na última do catálogo, a nova que ficou para trás.
         pages.stopsAfter(index) -> moreLessonPage(feed, index, detail)?.let { FeedTarget.Page(pages.pageOf(it)) }
