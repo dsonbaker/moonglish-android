@@ -127,6 +127,9 @@ object OnboardingTestTags {
 
     /** O último quadro do trecho como imagem parada, na página do item respondido. */
     const val PLACEMENT_FROZEN_FRAME = "placement_frozen_frame"
+
+    /** O primeiro quadro do trecho como imagem parada, na página que entra, até a superfície dela desenhar. */
+    const val PLACEMENT_INCOMING_FRAME = "placement_incoming_frame"
     const val PLACEMENT_PAGE = "placement_page"
     const val PLACEMENT_PANEL = "placement_panel"
     const val PLACEMENT_PANEL_SCROLL = "placement_panel_scroll"

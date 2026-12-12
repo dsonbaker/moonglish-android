@@ -48,7 +48,7 @@ fun ClipFrame(
     // apareceria (o mesmo motivo do ContentFrame).
     AndroidView(
         modifier = modifier.resizeWithContentScale(contentScale, presentationState.videoSizeDp),
-        factory = ::TextureView,
+        factory = ::ClipTextureView,
         onReset = {},
         update = { view = it },
     )
