@@ -1,0 +1,283 @@
+# Progresso diário, ticket 04, subtarefa c: o lembrete diário, caminho feliz no Android 13+ (plano
+# do hub qa/plans/progresso-diario.md, PD-04-03 e seção 7, fluxo 04-ativar-e-desligar-lembrete).
+# Regras no hub: docs/specs/progresso-diario/ (ticket 04, H6; seções 15 e 18, L5, L11, L27, L28) e
+# docs/design/progresso-diario/estados.md, seções 7 (card da S-11) e 10 a 12 (Conta, S-20, S-21 com
+# S-30). Textos iguais a strings.xml.
+#
+# 1. Estado limpo (clearState), consentimento recusado (consent_decline), meta padrão de 3 lições.
+#    Permissão de notificação sem decisão: launchApp com `permissions: notifications: unset`. O
+#    Maestro concede todas as permissões por padrão no launchApp; com `unset`, ele roda `pm revoke`
+#    na POST_NOTIFICATIONS depois do clearState (que já zera as flags user-set e user-fixed), então
+#    o pedido do sistema (S-30) aparece no toque em "Ativar lembrete".
+# 2. Lição 1 até a S-11 (sem card: o card só vem na 2ª lição concluída); deslizar leva à lição 2.
+# 3. Lição 2 até a S-11: o card "Ativar lembrete" (reminder_card) com a hora sugerida no apoio
+#    (done_reminder_body). O fluxo guarda essa hora para conferir a confirmação e a Conta.
+# 4. "Ativar lembrete" no card abre a S-21 (reminder_sheet) com o seletor de hora
+#    (reminder_sheet_time) já na hora sugerida; "Ativar lembrete" na S-21 (reminder_sheet_enable).
+# 5. S-30: "Permitir" no diálogo do sistema (permission_allow_button do permissioncontroller).
+# 6. O sheet fecha e sai "Lembrete ativado para as <hora sugerida>." (reminder_enabled_confirm).
+# 7. Conta: a linha Notificações (account_notifications) mostra "Lembrete às <hora>"
+#    (account_notifications_on).
+# 8. S-20 (notifications_screen): desligar no interruptor (notifications_reminder_toggle), sem
+#    confirmação; o horário some; voltar (notifications_back) e a Conta mostra "Desligadas"
+#    (account_notifications_off).
+#
+# Contra o que roda: a api local real em 127.0.0.1:4010, com adb reverse tcp:4010 tcp:4010, o banco
+# moonglish-db com 3 lições publicadas e o app debug já instalado, num Android 13 ou mais novo
+# (Galaxy A26, Android 16). O card depende de 2 conclusões reais, que o mock não guarda. Cada
+# execução com clearState cria um aluno anônimo novo, sem lição concluída. Os trechos vêm do HLS
+# real do conteúdo, por isso o aparelho precisa de internet. Respostas certas (do banco):
+# - lição 1 "Juro que vou matar ela": "Juro que vou matar ela." e "I swear I'm _____ kill her." (gonna);
+# - lição 2 "Vamos lá, equipe": "Vamos lá, equipe!" e "_____, team!" (o fluxo digita "come on").
+# Ao terminar, o lembrete fica desligado e a POST_NOTIFICATIONS fica concedida.
+#
+# Fora do fluxo, já cobertos por testes do app (relógio e permissão falsos, sem mexer no aparelho):
+# - Card só na 2ª conclusão, nunca com o lembrete ligado (PD-04-01) e a hora sugerida arredondada
+#   para a meia hora mais próxima (PD-04-02): ReminderRulesTest e ReminderScreensTest.
+# - Janela de 15 min sem alarme exato, meta cumprida antes do horário, 1 por dia, fuso, reinício e
+#   mudança de hora (PD-04-08 a PD-04-10, PD-04-14): ReminderSchedulingTest e ReminderRulesTest.
+# - Variações do texto da notificação (PD-04-11): ReminderRulesTest e ReminderSchedulingTest.
+# - S-20 ligar sem permissão abre a S-21, desligar cancela, mudar o horário reagenda (PD-04-15) e
+#   a oferta única depois da recusa (PD-04-17): ReminderScreensTest e ReminderRulesTest.
+# - Eventos reminder_enabled, reminder_disabled, reminder_opened e reminder_permission_denied, só
+#   com consentimento e sem hora exata (PD-TL-03, PD-TL-04): ReminderEventsTest.
+# Fica no roteiro manual (seção 8 do plano): primeira abertura, negar uma e duas vezes, notificação
+# no horário com Doze, toque na notificação e bloqueio pelo sistema.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId). Texto só onde é o que se confere,
+# igual a strings.xml (done_reminder_body, reminder_enabled_confirm, account_notifications_on,
+# account_notifications_off) e às opções das lições reais.
+#
+# Sem espera fixa: assertVisible (que já espera), extendedWaitUntil com tetos e repeat que para
+# quando o resultado aparece. 30 s: abrir o app limpo e cada passo depois de um toque. 90 s: cada
+# lição abrir o exercício depois das etapas 1 e 2 com o trecho real.
+appId: com.moonglish.app
+name: 04 Ativar e desligar o lembrete
+tags:
+  - progresso-diario-04
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+    permissions:
+      notifications: unset
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+
+# Lição 1 até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "Juro que vou matar ela."
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+- assertNotVisible:
+    id: reminder_card
+
+# Lição 2 até a S-11 (meta 3: deslizar leva direto à lição 2)
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_1
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "Vamos lá, equipe!"
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: come on
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+
+# Card "Ativar lembrete" na S-11 da 2ª lição, com a hora sugerida
+- scrollUntilVisible:
+    element:
+      id: reminder_card_enable
+    direction: DOWN
+    timeout: 30000
+- copyTextFrom:
+    text: "Um aviso às \\d{1,2}:\\d{2} com a sua próxima lição\\..*"
+    childOf:
+      id: reminder_card
+- evalScript: ${output.hora = maestro.copiedText.match(/\d{1,2}:\d{2}/)[0]}
+- takeScreenshot: 04-lembrete--01-card-s11
+- tapOn:
+    id: reminder_card_enable
+
+# S-21 com a hora sugerida; "Ativar lembrete"; S-30 "Permitir"
+- extendedWaitUntil:
+    visible:
+      id: reminder_sheet_time
+    timeout: 30000
+- assertVisible:
+    id: reminder_sheet_title
+- takeScreenshot: 04-lembrete--02-s21
+- tapOn:
+    id: reminder_sheet_enable
+- extendedWaitUntil:
+    visible:
+      id: com.android.permissioncontroller:id/permission_allow_button
+    timeout: 30000
+- takeScreenshot: 04-lembrete--03-s30
+- tapOn:
+    id: com.android.permissioncontroller:id/permission_allow_button
+- extendedWaitUntil:
+    visible:
+      text: "Lembrete ativado para as ${output.hora}\\."
+    timeout: 30000
+- assertNotVisible:
+    id: reminder_sheet
+- takeScreenshot: 04-lembrete--04-confirmacao
+
+# Conta: "Lembrete às <hora>"
+- tapOn:
+    id: tab_account
+- extendedWaitUntil:
+    visible:
+      text: "Lembrete às ${output.hora}"
+      childOf:
+        id: account_notifications
+    timeout: 30000
+- takeScreenshot: 04-lembrete--05-conta-ligado
+
+# S-20: desligar; a Conta mostra "Desligadas"
+- tapOn:
+    id: account_notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications_reminder_toggle
+    timeout: 30000
+- assertVisible:
+    id: notifications_time_row
+- tapOn:
+    id: notifications_reminder_toggle
+- extendedWaitUntil:
+    notVisible:
+      id: notifications_time_row
+    timeout: 30000
+- takeScreenshot: 04-lembrete--06-s20-desligado
+- tapOn:
+    id: notifications_back
+- extendedWaitUntil:
+    visible:
+      text: "Desligadas"
+      childOf:
+        id: account_notifications
+    timeout: 30000
+- takeScreenshot: 04-lembrete--07-conta-desligado

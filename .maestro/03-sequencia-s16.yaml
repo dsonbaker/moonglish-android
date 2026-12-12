@@ -1,0 +1,218 @@
+# Progresso diário, ticket 03, subtarefa e: a sequência, caminho feliz (plano do hub
+# qa/plans/progresso-diario.md, PD-03-14 e seção 7, fluxo 03-sequencia-s16). Regras no hub:
+# docs/specs/progresso-diario/ (ticket 03) e docs/design/progresso-diario/estados.md, seções 5
+# (faixa do topo com a sequência) e 8 (S-16). Textos iguais a strings.xml.
+#
+# 1. Estado limpo, consentimento recusado (consent_decline).
+# 2. Conta: meta de 1 lição (account_daily_goal, account_daily_goal_option_1), como no fluxo 02.
+# 3. Hoje: a faixa (today_goal_strip) começa com a sequência em 0. A faixa é um nó só para o
+#    leitor de tela (clearAndSetSemantics), então o texto conferido é a descrição inteira
+#    (today_progress_a11y_streak + today_goal_progress_a11y).
+# 4. A primeira lição real até a S-11, com as respostas certas (as mesmas do fluxo 02).
+# 5. Deslizar para cima leva à página da meta (today_goal_page), com a faixa no topo: agora
+#    "Sequência de 1 dia. Meta de hoje cumprida, 1 de 1 lição." A chama da faixa é um ícone sem
+#    descrição (decorativo), então não aparece na árvore: fica na captura 03-sequencia--02.
+# 6. Tocar na faixa abre a S-16 (streak_sheet): "1 dia" e "Maior sequência: 1 dia" no bloco dos
+#    dias (streak_sheet_days), "Congelamentos" com "1 de 2" no bloco dos congelamentos
+#    (streak_sheet_freezes, um nó só com a descrição "Congelamentos: 1 de 2. ...").
+# 7. O sheet abre parcialmente expandido no Android e "Fechar" fica no rodapé, abaixo da borda
+#    da tela: o fluxo arrasta o sheet para cima até "Fechar" (streak_sheet_close) aparecer, toca
+#    nele e confere que a S-16 fechou e a página da meta voltou.
+#
+# Contra o que roda: a api local real em 127.0.0.1:4010, com adb reverse tcp:4010 tcp:4010, e o
+# app debug já instalado. O mock do contrato não guarda estado nem calcula a sequência. Cada
+# execução com clearState cria um aluno anônimo novo: sequência 0, maior 0 e 1 congelamento.
+# A primeira lição real é "Juro que vou matar ela": escolha certa "Juro que vou matar ela." e
+# lacuna "I swear I'm _____ kill her." (certa: "gonna"). O trecho vem do HLS real do conteúdo,
+# por isso o aparelho precisa de internet.
+#
+# Fora do fluxo, já cobertos por testes com relógio e fuso controlados (não se troca a hora do
+# aparelho):
+# - Virada de segunda-feira no fuso do aluno (PD-03-03): backend, internal/progress/streak_test.go
+#   (TestMondaysBetween) e internal/httpapi/streak_test.go (TestStreakAndFreezes, caso L17:
+#   domingo 23:59 em São Paulo não dá, segunda 00:00 dá 1, até 2); app,
+#   StreakRulesTest.everyMondayAddsOneFreezeUpToTwoAfterSundayCloses.
+# - Sequência que sobe, congelamento usado, recomeço com a maior guardada (PD-03-01, 02, 04, 05,
+#   06): backend TestStreakAndFreezes e TestStreakWalkSettle; app StreakRulesTest.
+# - Conclusão que chega atrasada (PD-03-07): backend TestStreakLateCompletion.
+# - "Hoje" pelo relógio e fuso injetados: app StreakRulesTest.todayComesFromTheInjectedClockAndTimeZone.
+# - Avisos uma vez por id, 7 dias, plurais (PD-03-08, 09, 11): app StreakNoticesTest e
+#   StreakScreensTest; backend TestPendingNotices.
+# - Estados da S-16 (vazio, erro, sem internet, fonte grande, semana) (PD-03-12): app
+#   StreakScreensTest; backend TestStreakWeek e TestStreakWeekDays.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId). Texto só onde é o que se confere,
+# igual a strings.xml (today_progress_a11y_streak, today_goal_progress_a11y,
+# today_goal_progress_met_a11y, streak_title, streak_days, streak_best, streak_freezes_a11y)
+# e às opções da lição real.
+#
+# Sem espera fixa: assertVisible (que já espera), extendedWaitUntil com tetos e repeat que para
+# quando o resultado aparece. 30 s: abrir o app limpo e cada passo depois de um toque. 90 s: a
+# lição abrir com o trecho real depois da volta de Conta para Hoje.
+appId: com.moonglish.app
+name: 03 Sequência e S-16
+tags:
+  - progresso-diario-03
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+
+# Conta: meta de 1 lição
+- tapOn:
+    id: tab_account
+- tapOn:
+    id: account_daily_goal
+- extendedWaitUntil:
+    visible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+- tapOn:
+    id: account_daily_goal_option_1
+- extendedWaitUntil:
+    notVisible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+
+# Hoje: sequência em 0, meta 0 de 1
+- tapOn:
+    id: tab_today
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+      text: "Sequência de 0 dias. Meta de hoje: 0 de 1 lição."
+    timeout: 30000
+- takeScreenshot: 03-sequencia--01-hoje-sequencia-0
+
+# A primeira lição até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- assertVisible:
+    id: lesson_exercise_heading
+    text: "O que ele quis dizer?"
+- tapOn:
+    text: "Juro que vou matar ela."
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+
+# Página da meta: a faixa com a chama e a sequência em 1
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_goal_page
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: today_goal_strip
+      text: "Sequência de 1 dia. Meta de hoje cumprida, 1 de 1 lição."
+    timeout: 30000
+- takeScreenshot: 03-sequencia--02-topo-chama-1
+
+# S-16
+- tapOn:
+    id: today_goal_strip
+- extendedWaitUntil:
+    visible:
+      id: streak_sheet
+    timeout: 30000
+- assertVisible:
+    id: streak_sheet_title
+    text: "Sequência"
+- assertVisible:
+    text: "1 dia"
+    childOf:
+      id: streak_sheet_days
+- assertVisible:
+    text: "Maior sequência: 1 dia"
+    childOf:
+      id: streak_sheet_days
+- assertVisible:
+    id: streak_sheet_freezes
+    text: "Congelamentos: 1 de 2\\..*"
+- takeScreenshot: 03-sequencia--03-s16
+- repeat:                                     # o sheet abre parcialmente expandido (estados.md,
+    while:                                    # seção 8); "Fechar" fica no rodapé e aparece ao arrastar
+      notVisible:
+        id: streak_sheet_close
+    times: 3
+    commands:
+      - swipe:
+          start: "50%, 85%"
+          end: "50%, 30%"
+          duration: 600
+- tapOn:                                      # o texto é filho do botão
+    text: "Fechar"
+    childOf:
+      id: streak_sheet_close
+- extendedWaitUntil:
+    notVisible:
+      id: streak_sheet
+    timeout: 30000
+- assertVisible:
+    id: today_goal_page

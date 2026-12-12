@@ -1,0 +1,342 @@
+# Progresso diário, ticket 05, subtarefa d: as lições refeitas, caminho feliz (plano do hub
+# qa/plans/progresso-diario.md, PD-05-04 e seção 7, fluxo 05-refazer-licoes). Regras no hub:
+# docs/specs/progresso-diario/ (ticket 05, H5 e H2) e docs/design/progresso-diario/estados.md,
+# seção 5 (página "Você fez todas as lições novas" e lições refeitas). Textos iguais a strings.xml.
+#
+# 1. Estado limpo, consentimento recusado (consent_decline).
+# 2. Conta: meta de 1 lição (account_daily_goal, account_daily_goal_option_1), como nos fluxos 02 e
+#    03. Com a meta 1, a meta cai na lição 1 e não na última nova; com a meta 3, a página da meta
+#    tomaria o lugar da página de fim (PD-05-05, fora deste fluxo).
+# 3. Lição 1 até a S-11; deslizar leva à página da meta; "Mais uma lição" (today_goal_page_more) abre
+#    a lição 2 (today_lesson_page_1).
+# 4. Lição 2 até a S-11; deslizar leva à lição 3 (today_lesson_page_2).
+# 5. Lição 3, a última nova, até a S-11, que traz done_last_lesson (lesson_done_last_lesson).
+# 6. Deslizar leva à página "Você fez todas as lições novas" (today_end_item), anunciada como ponto
+#    de parada (today_end_a11y em today_page_announcement). Deslizar de novo não passa dela: a
+#    página continua na tela e nenhuma lição entra depois.
+# 7. "Refazer lições" (today_end_action) leva à primeira lição refeita (today_lesson_page_3), com o
+#    selo "Concluída" (lesson_done_badge). As 3 lições foram feitas sem erro, então a fila vem na
+#    ordem do catálogo e a primeira refeita é a lição 1.
+#
+# Contra o que roda: a api local real em 127.0.0.1:4010, com adb reverse tcp:4010 tcp:4010, o banco
+# moonglish-db com 3 lições publicadas e o app debug já instalado. O mock do contrato não guarda
+# conclusões, e a página de fim só existe depois de concluir todas. Cada execução com clearState cria
+# um aluno anônimo novo, sem lição concluída. Os trechos vêm do HLS real do conteúdo, por isso o
+# aparelho precisa de internet. Respostas certas (do banco):
+# - lição 1 "Juro que vou matar ela": "Juro que vou matar ela." e "I swear I'm _____ kill her." (gonna);
+# - lição 2 "Vamos lá, equipe": "Vamos lá, equipe!" e "_____, team!" (aceita "C'mon" e "come on";
+#   o fluxo digita "come on", sem apóstrofo);
+# - lição 3 "A gente só ia pegar um": "A gente só ia pegar um, mas eles são malucos!" e
+#   "We were just _____ catch one, but they're psycho!" (gonna).
+#
+# Fora do fluxo, já cobertos por testes:
+# - Ordem da fila (erro primeiro, empate pelo catálogo) e lesson_redo só sem lição nova (PD-05-01):
+#   backend internal/httpapi/redo_test.go (TestRedoLessons) e internal/lesson/lesson_test.go
+#   (TestAssignStatusesRedo); app RedoLessonRulesTest (theRedoQueueFollowsTheApiPosition...,
+#   withoutLessonRedoTheQueueIsTheCompletedLessonsInCatalogOrder).
+# - XP da refeita: 0 no exercício já acertado, 10 e 5 no nunca acertado, sem pagar duas vezes,
+#   inclusive sem rede (PD-05-02): backend TestRedoLessonXP; app RedoLessonRulesTest
+#   (anExerciseAlreadyCorrectGivesZeroXp..., aRedoneLessonWithoutNetwork..., theServersXpEarnedPrevails...).
+# - Refeita conta uma vez por dia para a meta e para a sequência (PD-05-03): backend TestRedoLessonXP
+#   (caso da conclusão da refeita); app RedoLessonRulesTest.aRedoneLessonCountsForTheGoalOncePerDay.
+# - Página da meta no lugar da de fim, today_goal_body_redo, S-11 com "+0 XP", done_last_lesson e o
+#   estado vazio (PD-05-04 a PD-05-06): app RedoLessonScreensTest.
+#
+# Seletores: resource-id das testTags (testTagsAsResourceId). Texto só onde é o que se confere,
+# igual a strings.xml (today_end_title, today_end_a11y, today_end_action, lesson_done_badge,
+# today_page_a11y) e às opções das lições reais.
+#
+# Sem espera fixa: assertVisible (que já espera), extendedWaitUntil com tetos e repeat que para
+# quando o resultado aparece. 30 s: abrir o app limpo e cada passo depois de um toque. 90 s: cada
+# lição abrir o exercício depois das etapas 1 e 2 com o trecho real.
+appId: com.moonglish.app
+name: 05 Refazer lições
+tags:
+  - progresso-diario-05
+---
+- launchApp:
+    clearState: true
+    stopApp: true
+- extendedWaitUntil:
+    visible:
+      id: consent_decline
+    timeout: 30000
+- tapOn:
+    id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 30000
+
+# Conta: meta de 1 lição
+- tapOn:
+    id: tab_account
+- tapOn:
+    id: account_daily_goal
+- extendedWaitUntil:
+    visible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+- tapOn:
+    id: account_daily_goal_option_1
+- extendedWaitUntil:
+    notVisible:
+      id: account_daily_goal_sheet
+    timeout: 30000
+- tapOn:
+    id: tab_today
+
+# Lição 1 até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "Juro que vou matar ela."
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:                                     # rola só o painel até a faixa do resultado
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+
+# Página da meta e "Mais uma lição": lição 2
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_goal_page
+    timeout: 30000
+- tapOn:
+    id: today_goal_page_more
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_1
+    timeout: 30000
+
+# Lição 2 até a S-11
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "Vamos lá, equipe!"
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: come on
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+
+# Lição 3, a última nova
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_2
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise
+    timeout: 90000
+- tapOn:
+    text: "A gente só ia pegar um, mas eles são malucos!"
+    childOf:
+      id: lesson_exercise
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_gap_field
+    timeout: 30000
+- tapOn:
+    id: lesson_exercise_gap_field
+- inputText: gonna
+- hideKeyboard
+- tapOn:
+    id: lesson_exercise_check
+- extendedWaitUntil:
+    visible:
+      id: lesson_exercise_continue
+    timeout: 30000
+- repeat:
+    while:
+      notVisible:
+        text: "Você acertou."
+        childOf:
+          id: lesson_exercise_feedback
+    times: 4
+    commands:
+      - swipe:
+          start: "50%, 73%"
+          end: "50%, 60%"
+          duration: 600
+- tapOn:
+    id: lesson_exercise_continue
+- extendedWaitUntil:
+    visible:
+      id: lesson_done_card
+    timeout: 30000
+- assertVisible:
+    id: lesson_done_last_lesson
+- takeScreenshot: 05-refazer--01-s11-ultima-nova
+
+# Página "Você fez todas as lições novas", ponto de parada
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
+      id: today_end_item
+    timeout: 30000
+- assertVisible:
+    text: "Você fez todas as lições novas"
+    childOf:
+      id: today_end_item
+- assertVisible:
+    id: today_page_announcement
+    text: "Fim das lições novas. Para seguir, toque em Refazer lições."
+- takeScreenshot: 05-refazer--02-pagina-de-fim
+- swipe:
+    start: "50%, 75%"
+    end: "50%, 15%"
+- assertVisible:
+    id: today_end_item
+- assertNotVisible:
+    id: today_lesson_page_3
+- takeScreenshot: 05-refazer--03-deslizar-nao-passa
+
+# "Refazer lições": a primeira refeita com o selo "Concluída"
+- tapOn:                                      # o texto é filho do botão
+    text: "Refazer lições"
+    childOf:
+      id: today_end_action
+- extendedWaitUntil:
+    visible:
+      id: today_lesson_page_3
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      text: "Concluída"
+      childOf:
+        id: today_lesson_page_3
+    timeout: 30000
+- assertNotVisible:
+    id: today_end_item
+- takeScreenshot: 05-refazer--04-primeira-refeita
