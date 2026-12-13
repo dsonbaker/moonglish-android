@@ -178,6 +178,7 @@ import com.moonglish.app.feature.lesson.ReportSource
 import com.moonglish.app.feature.lesson.SubtitleStage
 import com.moonglish.app.feature.lesson.captionCue
 import com.moonglish.app.feature.lesson.pageClipStatus
+import com.moonglish.app.feature.lesson.shownInARow
 import com.moonglish.app.feature.reminder.ReminderCardLeaveEffect
 import com.moonglish.app.feature.reminder.ReminderCardSlot
 import com.moonglish.app.media.ClipFrame
@@ -284,7 +285,7 @@ object LessonTestTags {
  * sem [lastLessonNote], a refeita fica sem o aviso de última lição nova). O Lumi reage a cada resposta com vibração leve
  * ([MascotHapticEffect]) e as animações dele ficam no cache desde o primeiro exercício.
  *
- * [sounds] toca o som de acerto com o Lumi feliz e o de conclusão com a comemoração da S-11 (nunca no
+ * [sounds] toca o som de acerto com o Lumi comemorando e o de conclusão com a comemoração da S-11 (nunca no
  * erro); o feed passa os sons carregados uma vez para todas as páginas ([rememberReactionSounds]).
  *
  * Depois de uma resposta errada, a Explicação do erro (S-10, [ErrorExplanationSheet]) abre sobre a
@@ -700,6 +701,14 @@ private fun ExerciseLayout(
                 focusContentOnOpen = session.exerciseReopened,
                 opened = { panelState.isIdle && panelState.currentState },
                 keyboardOpen = imeOpen,
+                header = {
+                    InARowRegion(
+                        count = session.exercise?.shownInARow,
+                        play = content.playReaction,
+                        reducedMotion = reducedMotion,
+                        modifier = Modifier.padding(start = MoonglishSpacing.lg),
+                    )
+                },
                 footer = { ExerciseFooter(content.exercises, session.exercise, content.gapAnswer, content.actions) },
             ) { headingFocus ->
                 if (content.offline) {
@@ -2244,6 +2253,7 @@ private fun ExercisePanel(
     opened: () -> Boolean,
     modifier: Modifier = Modifier,
     keyboardOpen: Boolean = false,
+    header: @Composable () -> Unit = {},
     footer: @Composable () -> Unit = {},
     content: @Composable ColumnScope.(headingFocus: FocusRequester) -> Unit,
 ) {
@@ -2267,7 +2277,20 @@ private fun ExercisePanel(
             shape = RoundedCornerShape(topStart = MoonglishRadius.lg, topEnd = MoonglishRadius.lg),
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                CollapseExerciseButton(onCollapse, keyboardOpen)
+                // A seta fica no centro do topo; o [header] ("3 seguidas") à esquerda dela, sem passar do
+                // espaço até a seta, e lido no fim do painel, antes da seta.
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        modifier =
+                            Modifier.weight(1f).semantics {
+                                isTraversalGroup = true
+                                traversalIndex = TRAVERSAL_PANEL_COLLAPSE
+                            },
+                        contentAlignment = Alignment.CenterStart,
+                    ) { header() }
+                    CollapseExerciseButton(onCollapse, keyboardOpen)
+                    Spacer(Modifier.weight(1f))
+                }
                 Column(
                     modifier =
                         Modifier

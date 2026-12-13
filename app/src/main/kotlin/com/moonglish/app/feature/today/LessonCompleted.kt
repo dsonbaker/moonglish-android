@@ -294,7 +294,7 @@ private fun LessonHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        Mascot(expression = MascotExpression.CELEBRATING, play = true, reducedMotion = reducedMotion)
+        Mascot(expression = MascotExpression.LESSON_CELEBRATION, play = true, reducedMotion = reducedMotion)
         Column(
             modifier =
                 Modifier
@@ -473,7 +473,7 @@ private fun GoalMetHeader(
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
         Mascot(
-            expression = MascotExpression.CELEBRATING,
+            expression = MascotExpression.LESSON_CELEBRATION,
             play = true,
             reducedMotion = reducedMotion,
             size = if (largeFont) MoonglishSpacing.xl * 2 else MoonglishSize.touchMin * 2,

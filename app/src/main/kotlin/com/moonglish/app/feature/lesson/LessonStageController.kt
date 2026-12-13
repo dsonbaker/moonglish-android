@@ -678,6 +678,7 @@ class LessonStageController(
                         outcomeXp = xp,
                         xpEarned = progress.xpEarned + xp,
                         firstAttempts = if (first) progress.firstAttempts + (exercise.id to outcome.correct) else progress.firstAttempts,
+                        correctInARow = CorrectInARow.after(progress.correctInARow, attempt.attemptNumber, outcome.correct),
                         pendingRetries =
                             if (first && !outcome.correct) progress.pendingRetries + progress.index else progress.pendingRetries,
                     ),

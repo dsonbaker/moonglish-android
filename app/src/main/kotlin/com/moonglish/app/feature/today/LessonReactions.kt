@@ -1,0 +1,398 @@
+package com.moonglish.app.feature.today
+
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathMeasure
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import com.moonglish.app.R
+import com.moonglish.app.designsystem.generated.MoonglishMotion
+import com.moonglish.app.designsystem.generated.MoonglishRadius
+import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.generated.MoonglishSpacing
+import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishEasing
+import com.moonglish.app.designsystem.theme.MoonglishTheme
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/*
+ * Reações da Lição com o Lumi novo (identidade nova, ticket 05b), como na prévia aprovada pelo dono
+ * (`docs/design/identidade-nova/animacoes/licao/index.html` do hub): a faixa de acerto sobe com quique e o
+ * ✓ se desenha; a faixa de erro sobe e treme de leve; "3 seguidas" aparece na barra do painel.
+ * Só as curvas do guia ([MoonglishEasing]: entrada 0.2, 0, 0, 1 e saída 0.4, 0, 1, 1), cada etapa entre
+ * 150 e 500 ms, nada linear. Com "Remover animações", nada se move: o estado final por esmaecimento de
+ * 200 ms. Nada aqui recebe toque.
+ */
+
+/** Tags estáveis das reações da Lição. */
+object LessonReactionTestTags {
+    /** O selo redondo com o ✓ (acerto) ou o ! (erro) da faixa do resultado. */
+    const val OUTCOME_BADGE = "lesson_outcome_badge"
+
+    /** A região de "3 seguidas" no topo do painel, com o rótulo. */
+    const val IN_A_ROW = "lesson_in_a_row"
+
+    /** A mesma região sem o rótulo: já na árvore, vazia, para o rótulo ser anunciado quando aparece. */
+    const val IN_A_ROW_REGION = "lesson_in_a_row_region"
+}
+
+/** Durações e passos das reações, tirados da prévia aprovada (05a). */
+internal object LessonReactionMotion {
+    /** Faixa de acerto: sobe de 120% da própria altura até o lugar, com quique, em 420 ms. */
+    const val CORRECT_RISE_MILLIS = 420
+
+    /** O topo do quique: a faixa passa 10% da altura acima do lugar e cai de volta. */
+    const val CORRECT_PEAK_MILLIS = 270
+
+    /** A faixa entra de 0 a 100% de opacidade nos primeiros 250 ms da subida. */
+    const val BAND_FADE_MILLIS = 250
+
+    /** O ✓ se desenha em 300 ms, começando 260 ms depois da faixa. */
+    const val CHECK_DRAW_MILLIS = 300
+    const val CHECK_DRAW_DELAY_MILLIS = 260
+
+    /** Faixa de erro: sobe sem quique em 250 ms e depois treme de leve em 400 ms. */
+    const val WRONG_RISE_MILLIS = 250
+    const val SHAKE_MILLIS = 400
+
+    /** "3 seguidas" cresce de 60% a 100% com um leve passo além, em 320 ms, depois que a faixa assenta. */
+    const val IN_A_ROW_POP_MILLIS = 320
+    const val IN_A_ROW_POP_PEAK_MILLIS = 220
+    const val IN_A_ROW_POP_DELAY_MILLIS = CORRECT_RISE_MILLIS
+
+    /** De onde a faixa sobe e quanto passa do lugar no quique, em frações da altura dela. */
+    const val RISE_FROM = 1.2f
+    const val BOUNCE_OVERSHOOT = -0.1f
+
+    /** Os passos do tremor, em múltiplos de `space.xs` (4 dp): -5, 4, -3 e 2 dp, e de volta ao lugar. */
+    val SHAKE_STEPS = floatArrayOf(-1.25f, 1f, -0.75f, 0.5f)
+
+    /** Escala inicial e o passo além do "3 seguidas". */
+    const val POP_FROM = 0.6f
+    const val POP_OVERSHOOT = 1.06f
+}
+
+/** Como a faixa do resultado entra: parada (já estava na tela), por esmaecimento ou com movimento. */
+private enum class BandEntrance { STILL, FADE, MOTION }
+
+/**
+ * O movimento da faixa do resultado: deslocamento vertical em frações da altura da faixa ([rise]),
+ * opacidade ([alpha]), tremor em múltiplos de `space.xs` ([shake]) e quanto do ✓ está desenhado ([check]).
+ */
+@Stable
+internal class FeedbackBandMotion(
+    rise: Float,
+    alpha: Float,
+    check: Float,
+) {
+    val rise = Animatable(rise)
+    val alpha = Animatable(alpha)
+    val shake = Animatable(0f)
+    val check = Animatable(check)
+
+    /** Acerto: sobe com quique (entrada até o topo, saída na queda de volta), esmaece e desenha o ✓. */
+    suspend fun playCorrect() {
+        coroutineScope {
+            launch {
+                rise.animateTo(
+                    0f,
+                    keyframes {
+                        durationMillis = LessonReactionMotion.CORRECT_RISE_MILLIS
+                        LessonReactionMotion.RISE_FROM at 0 using MoonglishEasing.Enter
+                        LessonReactionMotion.BOUNCE_OVERSHOOT at LessonReactionMotion.CORRECT_PEAK_MILLIS using MoonglishEasing.Exit
+                    },
+                )
+            }
+            launch { alpha.animateTo(1f, tween(LessonReactionMotion.BAND_FADE_MILLIS, easing = MoonglishEasing.Enter)) }
+            check.animateTo(
+                1f,
+                tween(
+                    LessonReactionMotion.CHECK_DRAW_MILLIS,
+                    delayMillis = LessonReactionMotion.CHECK_DRAW_DELAY_MILLIS,
+                    easing = MoonglishEasing.Enter,
+                ),
+            )
+        }
+    }
+
+    /** Erro: sobe sem quique e, assentada, treme de leve para os dois lados e volta ao lugar. */
+    suspend fun playWrong() {
+        coroutineScope {
+            launch { alpha.animateTo(1f, tween(LessonReactionMotion.WRONG_RISE_MILLIS, easing = MoonglishEasing.Enter)) }
+            rise.animateTo(0f, tween(LessonReactionMotion.WRONG_RISE_MILLIS, easing = MoonglishEasing.Enter))
+        }
+        val steps = LessonReactionMotion.SHAKE_STEPS
+        val step = LessonReactionMotion.SHAKE_MILLIS / (steps.size + 1)
+        shake.animateTo(
+            0f,
+            keyframes {
+                durationMillis = LessonReactionMotion.SHAKE_MILLIS
+                0f at 0 using MoonglishEasing.Enter
+                steps.forEachIndexed { index, value -> value at step * (index + 1) using MoonglishEasing.Enter }
+            },
+        )
+    }
+}
+
+/** Desloca, treme e esmaece a faixa com [motion] sem mudar o lugar dela no layout, nem a área que recebe toque. */
+internal fun Modifier.feedbackBandMotion(
+    motion: FeedbackBandMotion,
+    shakeUnit: Dp,
+): Modifier =
+    graphicsLayer {
+        translationY = motion.rise.value * size.height
+        translationX = motion.shake.value * shakeUnit.toPx()
+        alpha = motion.alpha.value
+    }
+
+/**
+ * O movimento da faixa do resultado, decidido na primeira vez que ela aparece: com [play] (o resultado
+ * acabou de chegar), sobe com quique no acerto ([correct]) ou sobe e treme no erro; com [reducedMotion],
+ * só esmaece em 200 ms com o ✓ inteiro; sem [play] (painel reaberto, Activity recriada), parada.
+ */
+@Composable
+internal fun rememberFeedbackBandMotion(
+    correct: Boolean,
+    play: Boolean,
+    reducedMotion: Boolean,
+): FeedbackBandMotion {
+    val entrance =
+        remember(correct) {
+            when {
+                !play -> BandEntrance.STILL
+                reducedMotion -> BandEntrance.FADE
+                else -> BandEntrance.MOTION
+            }
+        }
+    val motion =
+        remember(correct) {
+            when (entrance) {
+                BandEntrance.STILL -> FeedbackBandMotion(rise = 0f, alpha = 1f, check = 1f)
+                BandEntrance.FADE -> FeedbackBandMotion(rise = 0f, alpha = 0f, check = 1f)
+                BandEntrance.MOTION -> FeedbackBandMotion(rise = LessonReactionMotion.RISE_FROM, alpha = 0f, check = 0f)
+            }
+        }
+    LaunchedEffect(motion) {
+        when (entrance) {
+            BandEntrance.STILL -> Unit
+            BandEntrance.FADE -> motion.alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
+            BandEntrance.MOTION -> if (correct) motion.playCorrect() else motion.playWrong()
+        }
+    }
+    return motion
+}
+
+/**
+ * O selo da faixa do resultado (prévia 05a): círculo de 40 dp com contorno de 3 dp e, dentro, o ✓ do
+ * acerto, que se desenha conforme [check] (de 0 a 1), ou o ! do erro, sempre inteiro. Decorativo: o texto
+ * ao lado diz o resultado. Na cor [color]: `success` no acerto, `error` (o laranja do tema) no erro.
+ */
+@Composable
+internal fun OutcomeBadge(
+    correct: Boolean,
+    color: Color,
+    check: () -> Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(
+        modifier =
+            modifier
+                .size(OUTCOME_BADGE_SIZE)
+                .testTag(LessonReactionTestTags.OUTCOME_BADGE)
+                .clearAndSetSemantics {},
+    ) {
+        val ring = OUTCOME_BADGE_RING.toPx()
+        drawCircle(color = color, radius = (size.minDimension - ring) / 2, style = Stroke(width = ring))
+        val unit = OUTCOME_GLYPH.toPx() / GLYPH_VIEWPORT
+        val origin = Offset((size.width - OUTCOME_GLYPH.toPx()) / 2, (size.height - OUTCOME_GLYPH.toPx()) / 2)
+        val stroke = Stroke(width = GLYPH_STROKE * unit, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        if (correct) {
+            drawCheck(origin, unit, check().coerceIn(0f, 1f), color, stroke)
+        } else {
+            drawAlert(origin, unit, color, stroke)
+        }
+    }
+}
+
+/** O ✓ da prévia (`M5 12.5 l4.5 4.5 L19 7.5`, grade de 24), desenhado até a fração [drawn] do traço. */
+private fun DrawScope.drawCheck(
+    origin: Offset,
+    unit: Float,
+    drawn: Float,
+    color: Color,
+    stroke: Stroke,
+) {
+    if (drawn <= 0f) return
+    val full =
+        Path().apply {
+            moveTo(origin.x + CHECK_X[0] * unit, origin.y + CHECK_Y[0] * unit)
+            for (i in 1 until CHECK_X.size) lineTo(origin.x + CHECK_X[i] * unit, origin.y + CHECK_Y[i] * unit)
+        }
+    val measure = PathMeasure().apply { setPath(full, false) }
+    val part = Path()
+    measure.getSegment(0f, measure.length * drawn, part, true)
+    drawPath(part, color = color, style = stroke)
+}
+
+/** O ! da prévia (`M12 6.5 v7` e `M12 17.5 v.5`, grade de 24). */
+private fun DrawScope.drawAlert(
+    origin: Offset,
+    unit: Float,
+    color: Color,
+    stroke: Stroke,
+) {
+    val x = origin.x + ALERT_X * unit
+    drawLine(
+        color,
+        Offset(x, origin.y + ALERT_BAR_TOP * unit),
+        Offset(x, origin.y + ALERT_BAR_BOTTOM * unit),
+        stroke.width,
+        StrokeCap.Round,
+    )
+    drawLine(
+        color,
+        Offset(x, origin.y + ALERT_DOT_TOP * unit),
+        Offset(x, origin.y + ALERT_DOT_BOTTOM * unit),
+        stroke.width,
+        StrokeCap.Round,
+    )
+}
+
+/**
+ * "3 seguidas" no topo do painel do exercício, à esquerda da seta (o estados.md da Lição tirou a barra de
+ * progresso do topo; a barra de tempo e o rótulo da etapa contam onde o aluno está): uma pílula `reward` com o raio e o número ([count], a partir de 3), que
+ * some quando [count] é nulo. A região fica sempre na árvore, vazia sem o rótulo, e anuncia o rótulo
+ * novo como mensagem de status educada. Com [play] (o acerto acabou de chegar), cresce com um leve passo
+ * além depois que a faixa assenta; com [reducedMotion], só esmaece em 200 ms; sem [play], parada.
+ * Não recebe toque.
+ */
+@Composable
+internal fun InARowRegion(
+    count: Int?,
+    play: Boolean,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier =
+            modifier
+                .semantics(mergeDescendants = count != null) { liveRegion = LiveRegionMode.Polite }
+                .testTag(if (count != null) LessonReactionTestTags.IN_A_ROW else LessonReactionTestTags.IN_A_ROW_REGION),
+    ) {
+        if (count != null) {
+            key(count) { InARowBadge(count, play, reducedMotion) }
+        }
+    }
+}
+
+@Composable
+private fun InARowBadge(
+    count: Int,
+    play: Boolean,
+    reducedMotion: Boolean,
+) {
+    val extended = MoonglishTheme.extendedColors
+    val animate = remember { play }
+    val scale = remember { Animatable(if (animate && !reducedMotion) LessonReactionMotion.POP_FROM else 1f) }
+    val alpha = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(Unit) {
+        if (!animate) return@LaunchedEffect
+        if (reducedMotion) {
+            alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
+            return@LaunchedEffect
+        }
+        // Depois que a faixa do acerto assenta, no topo do painel.
+        delay(LessonReactionMotion.IN_A_ROW_POP_DELAY_MILLIS.toLong())
+        launch { alpha.animateTo(1f, tween(LessonReactionMotion.IN_A_ROW_POP_PEAK_MILLIS, easing = MoonglishEasing.Enter)) }
+        scale.animateTo(
+            1f,
+            keyframes {
+                durationMillis = LessonReactionMotion.IN_A_ROW_POP_MILLIS
+                LessonReactionMotion.POP_FROM at 0 using MoonglishEasing.Enter
+                LessonReactionMotion.POP_OVERSHOOT at LessonReactionMotion.IN_A_ROW_POP_PEAK_MILLIS using MoonglishEasing.Exit
+            },
+        )
+    }
+    val spoken = pluralStringResource(R.plurals.lesson_in_a_row_a11y, count, count)
+    Row(
+        modifier =
+            Modifier
+                .graphicsLayer {
+                    scaleX = scale.value
+                    scaleY = scale.value
+                    this.alpha = alpha.value
+                }.background(extended.reward, MoonglishRadius.full)
+                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
+                .clearAndSetSemantics { contentDescription = spoken },
+        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_in_a_row),
+            contentDescription = null,
+            tint = extended.onReward,
+            modifier = Modifier.size(IN_A_ROW_ICON),
+        )
+        Text(
+            text = pluralStringResource(R.plurals.lesson_in_a_row, count, count),
+            style = MoonglishTypography.label,
+            color = extended.onReward,
+        )
+    }
+}
+
+/** Selo da faixa: 40 dp (`space.xl` + `space.sm`), contorno de 3 dp, símbolo na grade de 24 dp (`space.lg`). */
+private val OUTCOME_BADGE_SIZE: Dp = MoonglishSpacing.xl + MoonglishSpacing.sm
+private val OUTCOME_BADGE_RING: Dp = MoonglishSpacing.xs * 3 / 4
+private val OUTCOME_GLYPH: Dp = MoonglishSpacing.lg
+
+/** O raio do "3 seguidas": 18 dp, como na prévia (`space.md` + `space.xs` / 2). */
+private val IN_A_ROW_ICON: Dp = MoonglishSpacing.md + MoonglishSpacing.xs / 2
+
+/** O Lumi ao lado da faixa: 56 dp (ficha `.motion.json` da 05a), o alvo de 48 dp mais `space.sm`. */
+internal val BAND_MASCOT_SIZE: Dp = MoonglishSize.touchMin + MoonglishSpacing.sm
+
+/** Grade dos símbolos da prévia (24 unidades) e o traço de 3 unidades. */
+private const val GLYPH_VIEWPORT = 24f
+private const val GLYPH_STROKE = 3f
+private val CHECK_X = floatArrayOf(5f, 9.5f, 19f)
+private val CHECK_Y = floatArrayOf(12.5f, 17f, 7.5f)
+private const val ALERT_X = 12f
+private const val ALERT_BAR_TOP = 6.5f
+private const val ALERT_BAR_BOTTOM = 13.5f
+private const val ALERT_DOT_TOP = 17.5f
+private const val ALERT_DOT_BOTTOM = 18f

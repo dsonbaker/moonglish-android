@@ -12,11 +12,14 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airbnb.lottie.LottieCompositionFactory
@@ -43,9 +46,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import kotlin.math.abs
 
 /**
- * C3 da 05g: o Lumi reage à resposta. Acerto: "feliz" com uma vibração leve; erro: "encorajando" com
+ * C3 da 05g, com o Lumi novo da identidade nova (05b): o Lumi reage à resposta. Acerto: "comemorando"
+ * (`lumi-comemorando`, no lugar do antigo "feliz") com uma vibração leve; erro: "encorajando" com
  * outra vibração leve; na S-11, a comemoração toca uma vez sem bloquear toque nem deslize. Sem vibração
  * quando o sistema a desliga. Com "Remover animações" ou falha da animação, o quadro parado da
  * expressão, e a lição segue. Enquanto a animação carrega, o espaço fica vazio (05h: o quadro parado
@@ -116,12 +121,31 @@ class LumiReactionTest {
             SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick)
 
     @Test
-    fun aCorrectAnswerBringsHappyWithConfirmAndAWrongOneEncouragingWithReject() {
-        assertEquals(MascotReaction(MascotExpression.HAPPY, ReactionHaptic.CONFIRM), answered(correct = true).mascotReaction())
+    fun theAcertoUsesTheApprovedComemorandoAndTheErroTheEncorajandoWithTheirStillFrames() {
+        val correct = requireNotNull(answered(correct = true).mascotReaction()).expression
+        val wrong = requireNotNull(answered(correct = false).mascotReaction()).expression
+        assertEquals("acerto: a animação aprovada na 05a", R.raw.lumi_comemorando, correct.animation)
+        assertEquals("acerto: o quadro parado do comemorando", R.drawable.ill_lumi_comemorando, correct.still)
+        assertEquals("erro: a animação aprovada na 05a", R.raw.lumi_encorajando, wrong.animation)
+        assertEquals("erro: o quadro parado do encorajando", R.drawable.ill_lumi_encorajando, wrong.still)
+        assertEquals(R.raw.celebration_licao_concluida, MascotExpression.LESSON_CELEBRATION.animation)
+        assertEquals(R.drawable.ill_lumi_comemorando, MascotExpression.LESSON_CELEBRATION.still)
+        assertNull("o Lumi feliz antigo saiu: só o quadro parado novo", MascotExpression.HAPPY.animation)
+
+        // As reações tocam em menos de 1 s, como nas fichas (comemorando 700 ms, encorajando 750 ms).
+        listOf(R.raw.lumi_comemorando to 700f, R.raw.lumi_encorajando to 750f).forEach { (raw, ms) ->
+            val duration = requireNotNull(LottieCompositionFactory.fromRawResSync(context, raw).value).duration
+            assertEquals(ms, duration, 20f)
+        }
+    }
+
+    @Test
+    fun aCorrectAnswerBringsCelebratingWithConfirmAndAWrongOneEncouragingWithReject() {
+        assertEquals(MascotReaction(MascotExpression.CELEBRATING, ReactionHaptic.CONFIRM), answered(correct = true).mascotReaction())
         assertEquals(MascotReaction(MascotExpression.ENCOURAGING, ReactionHaptic.REJECT), answered(correct = false).mascotReaction())
         assertEquals(
             "depois da pausa do D1, o mesmo Lumi",
-            MascotExpression.HAPPY,
+            MascotExpression.CELEBRATING,
             answered(correct = true, phase = ExercisePhase.ANSWERED).mascotReaction()?.expression,
         )
         assertNull("antes da resposta, nada", ExerciseProgress(index = 0, total = 2).mascotReaction())
@@ -132,9 +156,9 @@ class LumiReactionTest {
     fun theReactionPlaysTheAnimationOfTheExpressionAndTheScreenReaderOnlyReadsTheText() {
         showPage(inExercise(answered(correct = true)))
 
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         composeRule
-            .onNodeWithTag(MascotTestTags.animation(MascotExpression.HAPPY), useUnmergedTree = true)
+            .onNodeWithTag(MascotTestTags.animation(MascotExpression.CELEBRATING), useUnmergedTree = true)
             .assert(decorative)
         // A faixa é lida só pelo texto ("Você acertou."), sem o Lumi.
         composeRule
@@ -143,12 +167,57 @@ class LumiReactionTest {
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
     }
 
+    private fun badgeBounds() =
+        composeRule
+            .onNodeWithTag(LessonReactionTestTags.OUTCOME_BADGE, useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+
+    /** Abre a página com o resultado e devolve onde o selo da faixa está a cada instante pedido (ms). */
+    private fun badgePositions(
+        correct: Boolean,
+        vararg atMillis: Long,
+    ): List<DpRect> {
+        composeRule.mainClock.autoAdvance = false
+        showPage(inExercise(answered(correct = correct)))
+        composeRule.mainClock.advanceTimeByFrame()
+        var elapsed = 0L
+        return atMillis.map { at ->
+            composeRule.mainClock.advanceTimeBy(at - elapsed)
+            elapsed = at
+            badgeBounds()
+        }
+    }
+
+    @Test
+    fun theCorrectBandRisesWithABounceIntoPlace() {
+        val (start, peak, rest) = badgePositions(correct = true, 16, 272, 1_200)
+        assertTrue("começa abaixo do lugar", start.top > rest.top + 1.dp)
+        assertTrue("no quique, passa um pouco acima do lugar", peak.top < rest.top - 1.dp)
+        assertEquals("sem tremor no acerto", rest.left, peak.left)
+    }
+
+    @Test
+    fun theWrongBandRisesThenShakesLightlyAndRestsInPlace() {
+        val (start, shake, rest) = badgePositions(correct = false, 16, 340, 1_200)
+        assertTrue("começa abaixo do lugar", start.top > rest.top + 1.dp)
+        assertEquals("já subiu quando treme", rest.top, shake.top)
+        assertTrue("treme de leve para o lado", abs((shake.left - rest.left).value) in 1f..6f)
+    }
+
+    @Test
+    fun withRemoveAnimationsTheBandsDoNotMove() {
+        Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 0f)
+        val (start, middle, rest) = badgePositions(correct = false, 16, 340, 1_200)
+        assertEquals(rest, start)
+        assertEquals(rest, middle)
+    }
+
     @Test
     fun aWrongAnswerPlaysEncouraging() {
         showPage(inExercise(answered(correct = false)))
 
         waitFor(MascotTestTags.animation(MascotExpression.ENCOURAGING))
-        assertTrue(!exists(MascotTestTags.animation(MascotExpression.HAPPY)))
+        assertTrue(!exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
     }
 
     @Test
@@ -253,18 +322,18 @@ class LumiReactionTest {
         var spec by mutableStateOf<LottieCompositionSpec>(LottieCompositionSpec.JsonString("{ isto não é uma animação"))
         composeRule.setContent {
             MoonglishTheme {
-                Mascot(expression = MascotExpression.HAPPY, play = true, reducedMotion = false, spec = spec)
+                Mascot(expression = MascotExpression.CELEBRATING, play = true, reducedMotion = false, spec = spec)
             }
         }
-        composeRule.waitUntil(timeoutMillis = 5_000) { exists(MascotTestTags.still(MascotExpression.HAPPY)) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { exists(MascotTestTags.still(MascotExpression.CELEBRATING)) }
         composeRule.mainClock.advanceTimeBy(2_000)
         composeRule.waitForIdle()
-        assertTrue(exists(MascotTestTags.still(MascotExpression.HAPPY)))
-        assertTrue("a animação inválida não aparece", !exists(MascotTestTags.animation(MascotExpression.HAPPY)))
+        assertTrue(exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
+        assertTrue("a animação inválida não aparece", !exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
 
         // O mesmo Mascot com o arquivo do app carrega a animação: a falha acima é do arquivo.
-        spec = LottieCompositionSpec.RawRes(R.raw.lumi_feliz)
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        spec = LottieCompositionSpec.RawRes(R.raw.lumi_comemorando)
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
     }
 
     @Test
@@ -282,9 +351,9 @@ class LumiReactionTest {
                 )
             }
         }
-        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
+        waitFor(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION))
         composeRule
-            .onNodeWithTag(MascotTestTags.animation(MascotExpression.CELEBRATING), useUnmergedTree = true)
+            .onNodeWithTag(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION), useUnmergedTree = true)
             .assert(decorative)
 
         // Com a comemoração tocando, o botão responde.
@@ -294,12 +363,12 @@ class LumiReactionTest {
         // Uma vez, sem laço, e no máximo 3 s (ficha da 05f); as reações duram menos de 1 s.
         val celebration = requireNotNull(LottieCompositionFactory.fromRawResSync(context, R.raw.celebration_licao_concluida).value)
         assertTrue(celebration.duration <= 3_000f)
-        listOf(R.raw.lumi_feliz, R.raw.lumi_encorajando).forEach { raw ->
+        listOf(R.raw.lumi_comemorando, R.raw.lumi_encorajando).forEach { raw ->
             assertTrue(requireNotNull(LottieCompositionFactory.fromRawResSync(context, raw).value).duration < 1_000f)
         }
         composeRule.mainClock.advanceTimeBy(3_000)
         composeRule.waitForIdle()
-        assertTrue("parada no último quadro, na tela", exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
+        assertTrue("parada no último quadro, na tela", exists(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION)))
     }
 
     @Test
@@ -318,8 +387,8 @@ class LumiReactionTest {
         }
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
-        assertTrue(exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
-        assertTrue(!exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
+        assertTrue(exists(MascotTestTags.still(MascotExpression.LESSON_CELEBRATION)))
+        assertTrue(!exists(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION)))
     }
 
     @Test
@@ -328,21 +397,21 @@ class LumiReactionTest {
         composeRule.setContent {
             MoonglishTheme {
                 Mascot(
-                    expression = MascotExpression.HAPPY,
+                    expression = MascotExpression.CELEBRATING,
                     play = true,
                     reducedMotion = false,
-                    spec = LottieCompositionSpec.RawRes(R.raw.lumi_feliz),
+                    spec = LottieCompositionSpec.RawRes(R.raw.lumi_comemorando),
                 )
             }
         }
 
-        assertTrue("o espaço reservado", exists(MascotTestTags.loading(MascotExpression.HAPPY)))
-        assertFalse("sem o quadro parado (o último quadro)", exists(MascotTestTags.still(MascotExpression.HAPPY)))
+        assertTrue("o espaço reservado", exists(MascotTestTags.loading(MascotExpression.CELEBRATING)))
+        assertFalse("sem o quadro parado (o último quadro)", exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
 
         composeRule.mainClock.autoAdvance = true
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
-        assertFalse(exists(MascotTestTags.still(MascotExpression.HAPPY)))
-        assertFalse(exists(MascotTestTags.loading(MascotExpression.HAPPY)))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
+        assertFalse(exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
+        assertFalse(exists(MascotTestTags.loading(MascotExpression.CELEBRATING)))
     }
 
     private fun text(id: Int): String = context.getString(id)

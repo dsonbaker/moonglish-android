@@ -7,7 +7,6 @@ import android.view.HapticFeedbackConstants
 import androidx.annotation.DrawableRes
 import androidx.annotation.RawRes
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
@@ -35,13 +34,14 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
 
 /**
- * Expressões do Lumi (`mascot`, CONTEXT.md) usadas na lição e na primeira abertura: a animação aprovada no hub (05f, Lottie
- * em `res/raw`, cópia byte a byte de `animations/lottie/`) e o quadro parado, convertido do SVG-mestre
+ * Expressões do Lumi (`mascot`, CONTEXT.md) usadas na lição e na primeira abertura: a animação aprovada no hub (identidade
+ * nova, 05a; Lottie em `res/raw`, cópia byte a byte de `animations/lottie/`) e o quadro parado, convertido do SVG-mestre
  * de `assets/illustrations/characters/lumi/` pelo `svg2platform.py`. O último quadro de cada animação é
  * igual ao quadro parado. Expressão sem [animation] só aparece parada.
  */
@@ -51,14 +51,23 @@ enum class MascotExpression(
     /** Nome do estado no glossário, para as tags de teste. */
     val state: String,
 ) {
-    /** Acerto no exercício: `lumi-feliz`, 700 ms. */
-    HAPPY(R.raw.lumi_feliz, R.drawable.ill_lumi_feliz, "happy"),
+    /**
+     * Resultado do nível (S-04): o Lumi feliz, só o quadro parado. A animação do Lumi novo para esta tela vem
+     * no ticket 07 da identidade nova; o `lumi-feliz` antigo saiu do app.
+     */
+    HAPPY(null, R.drawable.ill_lumi_feliz, "happy"),
 
-    /** Erro no exercício: `lumi-encorajando`, 767 ms. Calor, nunca culpa (D-16). */
+    /** Acerto no exercício (S-09): `lumi-comemorando`, 700 ms, ao lado da faixa de acerto (guia 2.0). */
+    CELEBRATING(R.raw.lumi_comemorando, R.drawable.ill_lumi_comemorando, "celebrating"),
+
+    /** Erro no exercício (S-09): `lumi-encorajando`, 750 ms. Calor, nunca culpa (D-16). */
     ENCOURAGING(R.raw.lumi_encorajando, R.drawable.ill_lumi_encorajando, "encouraging"),
 
-    /** S-11: a comemoração `celebration-licao-concluida` (2 s), que termina no Lumi comemorando. */
-    CELEBRATING(R.raw.celebration_licao_concluida, R.drawable.ill_lumi_comemorando, "celebrating"),
+    /**
+     * S-11 e a página da meta cumprida: a comemoração `celebration-licao-concluida` (2,2 s), que termina no
+     * Lumi comemorando.
+     */
+    LESSON_CELEBRATION(R.raw.celebration_licao_concluida, R.drawable.ill_lumi_comemorando, "lesson_celebration"),
 
     /**
      * S-10, ao lado de "Por que soa assim": `lumi-pensando` (06e), 750 ms. Pensa junto com o aluno,
@@ -90,20 +99,20 @@ data class MascotReaction(
     val expression: MascotExpression,
     val haptic: ReactionHaptic,
 ) {
-    /** O som que acompanha: o de acerto com o Lumi feliz; no erro, nenhum (R3.3, D-16). */
+    /** O som que acompanha: o de acerto com o Lumi comemorando; no erro, nenhum (R3.3, D-16). */
     val sound: ReactionSound?
-        get() = if (expression == MascotExpression.HAPPY) ReactionSound.CORRECT else null
+        get() = if (expression == MascotExpression.CELEBRATING) ReactionSound.CORRECT else null
 }
 
 /**
- * A reação ao resultado da resposta na tela: "feliz" com a vibração de confirmação no acerto,
+ * A reação ao resultado da resposta na tela: "comemorando" com a vibração de confirmação no acerto,
  * "encorajando" com a de recusa no erro. Só com o resultado na tela (a pausa do D1 e depois dela).
  */
 fun ExerciseProgress.mascotReaction(): MascotReaction? {
     val result = outcome ?: return null
     if (phase != ExercisePhase.FEEDBACK && phase != ExercisePhase.ANSWERED) return null
     return if (result.correct) {
-        MascotReaction(MascotExpression.HAPPY, ReactionHaptic.CONFIRM)
+        MascotReaction(MascotExpression.CELEBRATING, ReactionHaptic.CONFIRM)
     } else {
         MascotReaction(MascotExpression.ENCOURAGING, ReactionHaptic.REJECT)
     }
@@ -215,9 +224,9 @@ internal fun PreloadMascotAnimations() {
  * quadro (a expressão); enquanto o arquivo carrega, o espaço fica vazio (o quadro parado é o último
  * quadro, e mostrá-lo antes faria o Lumi piscar). Sem [play] (o resultado já estava na tela, por
  * exemplo ao reabrir o painel ou ao recriar a Activity), aparece o quadro parado. Com "Remover
- * animações" ([reducedMotion]), o quadro parado: na comemoração, por esmaecimento de 200 ms
- * (`cubic-bezier(0.2, 0, 0, 1)`, ficha da 05f); nas reações, na hora. Se o arquivo não carregar,
- * também o quadro parado, e a tela segue sem erro.
+ * animações" ([reducedMotion]), o quadro parado, sem movimento: a reação que ia tocar ([play]) entra por
+ * esmaecimento de 200 ms com a curva de entrada (fichas `.motion.json` da 05a). Se o arquivo não
+ * carregar, também o quadro parado, e a tela segue sem erro.
  * [spec] só muda nos testes, para simular arquivo inválido.
  */
 @Composable
@@ -233,7 +242,7 @@ fun Mascot(
     // Decide na primeira composição: o mesmo resultado na tela não toca de novo.
     val animate = remember(expression) { play && !reducedMotion }
     if (!animate || spec == null) {
-        MascotStill(expression, fadeIn = play && reducedMotion && expression == MascotExpression.CELEBRATING, modifier = decorative)
+        MascotStill(expression, fadeIn = play && reducedMotion, modifier = decorative)
         return
     }
     val result = rememberLottieComposition(spec)
@@ -269,7 +278,7 @@ private fun MascotStill(
 ) {
     val alpha = remember(expression) { Animatable(if (fadeIn) 0f else 1f) }
     if (fadeIn) {
-        LaunchedEffect(expression) { alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = EMPHASIZED_DECELERATE)) }
+        LaunchedEffect(expression) { alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
     }
     Image(
         painter = painterResource(expression.still),
@@ -281,6 +290,3 @@ private fun MascotStill(
                 .clearAndSetSemantics {},
     )
 }
-
-/** `cubic-bezier(0.2, 0, 0, 1)` do esmaecimento da comemoração com "Remover animações" (ficha `.motion.json`). */
-private val EMPHASIZED_DECELERATE = CubicBezierEasing(0.2f, 0f, 0f, 1f)

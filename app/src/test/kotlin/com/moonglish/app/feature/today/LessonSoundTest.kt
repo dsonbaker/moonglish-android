@@ -25,7 +25,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * C2 da 04b: o som de acerto toca uma vez com o Lumi feliz e a vibração; o erro não toca som (fica a
+ * C2 da 04b: o som de acerto toca uma vez com o Lumi comemorando e a vibração; o erro não toca som (fica a
  * vibração, D-16); a S-11 toca o som de conclusão uma vez com a comemoração; recriar a Activity no
  * resultado ou na S-11 não repete. Uma visita nova à lição toca de novo. Os sons são um falso injetado.
  */
@@ -114,16 +114,16 @@ class LessonSoundTest {
     }
 
     @Test
-    fun theReactionSoundIsTheCorrectSoundOnlyForTheHappyLumi() {
-        assertEquals(ReactionSound.CORRECT, MascotReaction(MascotExpression.HAPPY, ReactionHaptic.CONFIRM).sound)
+    fun theReactionSoundIsTheCorrectSoundOnlyForTheCelebratingLumi() {
+        assertEquals(ReactionSound.CORRECT, MascotReaction(MascotExpression.CELEBRATING, ReactionHaptic.CONFIRM).sound)
         assertNull("nenhum som no erro", MascotReaction(MascotExpression.ENCOURAGING, ReactionHaptic.REJECT).sound)
     }
 
     @Test
-    fun aCorrectAnswerPlaysTheCorrectSoundOnceWithTheHappyLumiAndTheVibration() {
+    fun aCorrectAnswerPlaysTheCorrectSoundOnceWithTheCelebratingLumiAndTheVibration() {
         var session by mutableStateOf(answered(correct = true))
         showPage { session }
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
 
         assertEquals(listOf(ReactionSound.CORRECT), played)
         assertEquals(listOf(ReactionHaptic.CONFIRM), vibrations)
@@ -147,7 +147,7 @@ class LessonSoundTest {
 
         // A repetição certa do mesmo exercício (outro exercício aberto) toca o som de acerto.
         session = answered(correct = true, openCount = 2)
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         assertEquals(listOf(ReactionSound.CORRECT), played)
     }
 
@@ -155,7 +155,7 @@ class LessonSoundTest {
     fun theS11PlaysTheCompletionSoundOnceWithTheCelebration() {
         var session by mutableStateOf(answered(correct = true, index = 1, openCount = 2))
         showPage { session }
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         assertEquals(listOf(ReactionSound.CORRECT), played)
 
         session = completed()
@@ -173,7 +173,7 @@ class LessonSoundTest {
     @Test
     fun recreatingTheActivityDuringTheResultDoesNotPlayTheCorrectSoundAgain() {
         showPage { answered(correct = true) }
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         assertEquals(listOf(ReactionSound.CORRECT), played)
 
         restoration.emulateSavedInstanceStateRestore()

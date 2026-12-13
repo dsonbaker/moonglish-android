@@ -445,6 +445,8 @@ data class ExerciseProgress(
      * cartão enquanto ele está na tela (estados.md do Progresso diário, seção 7). Nulo antes da S-11.
      */
     val completedXp: Int? = null,
+    /** Acertos de primeira em sequência nesta lição, as "seguidas" da barra ([CorrectInARow]). */
+    val correctInARow: Int = 0,
 ) {
     /** O XP que a S-11 mostra: o fixado quando ela apareceu. */
     val cardXp: Int get() = completedXp ?: xpEarned

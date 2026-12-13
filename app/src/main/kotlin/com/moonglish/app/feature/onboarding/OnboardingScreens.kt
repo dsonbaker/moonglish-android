@@ -382,7 +382,8 @@ fun WelcomeScreen(
 }
 
 /**
- * S-04 Resultado do nível (estados.md, seção 10): o Lumi feliz uma vez (parado com "Remover animações"), o bloco
+ * S-04 Resultado do nível (estados.md, seção 10): o Lumi feliz parado (a animação do Lumi novo vem no ticket 07
+ * da identidade nova; com "Remover animações", entra por esmaecimento), o bloco
  * do nível como cabeçalho, a frase, a escala dos 4 níveis, a meta 1, 2 ou 3 (3 marcada ao abrir) e "Fazer a
  * primeira lição" fixo no rodapé. O mesmo Lumi e o mesmo desenho para A1 e B2. Sem XP, meta do dia ou sequência:
  * o teste não conta para nada disso. Sem voltar: o voltar do sistema fecha o app (L2).

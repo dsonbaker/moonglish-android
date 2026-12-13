@@ -108,7 +108,7 @@ class ExerciseRecreationTest {
     fun recreatingDuringTheResultDoesNotVibrateOrPlayTheLumiAgain() {
         var session by mutableStateOf(inExercise(answered(correct = true)))
         showPage { session }
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         assertEquals(listOf(ReactionHaptic.CONFIRM), vibrations)
 
         restoration.emulateSavedInstanceStateRestore()
@@ -116,8 +116,8 @@ class ExerciseRecreationTest {
         composeRule.waitForIdle()
 
         assertEquals("não vibra de novo", listOf(ReactionHaptic.CONFIRM), vibrations)
-        assertTrue("o Lumi parado na expressão", exists(MascotTestTags.still(MascotExpression.HAPPY)))
-        assertFalse("sem tocar a animação de novo", exists(MascotTestTags.animation(MascotExpression.HAPPY)))
+        assertTrue("o Lumi parado na expressão", exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
+        assertFalse("sem tocar a animação de novo", exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
 
         // A pausa do D1 acaba depois de recriar: nada se repete.
         session = inExercise(answered(correct = true).copy(phase = ExercisePhase.ANSWERED))
@@ -141,7 +141,7 @@ class ExerciseRecreationTest {
         session = inExercise(ExerciseProgress(index = 0, total = 2, openCount = 1), visitId = "visita-2")
         composeRule.waitForIdle()
         session = inExercise(answered(correct = true), visitId = "visita-2")
-        waitFor(MascotTestTags.animation(MascotExpression.HAPPY))
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         assertEquals(2, vibrations.size)
     }
 }

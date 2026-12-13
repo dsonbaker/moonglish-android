@@ -216,6 +216,17 @@
     <string name="exercise_correct">Você acertou.</string>
     <string name="exercise_wrong">Não era essa resposta.</string>
     <string name="exercise_answer_was">Resposta certa: %1$s</string>
+    <!-- "Seguidas" no topo do painel do exercício (identidade nova, ticket 05): acertos de primeira em
+         sequência na lição, a partir de 3. A quantidade é o número de seguidas. O leitor de tela lê
+         lesson_in_a_row_a11y no lugar do rótulo. -->
+    <plurals name="lesson_in_a_row">
+        <item quantity="one">%1$d seguida</item>
+        <item quantity="other">%1$d seguidas</item>
+    </plurals>
+    <plurals name="lesson_in_a_row_a11y">
+        <item quantity="one">%1$d acerto seguido</item>
+        <item quantity="other">%1$d acertos seguidos</item>
+    </plurals>
     <!-- Nome da alternativa depois de conferir (identidade-nova/componentes.md, seção 2, Acessibilidade):
          o texto da alternativa e o resultado, além da faixa da tela. -->
     <string name="option_correct_a11y">%1$s, resposta certa</string>

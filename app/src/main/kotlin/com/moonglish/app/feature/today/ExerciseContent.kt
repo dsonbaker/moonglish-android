@@ -1,6 +1,5 @@
 package com.moonglish.app.feature.today
 
-import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -54,6 +53,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ExerciseNextAction
 import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
@@ -330,11 +330,15 @@ private fun Gap(
 }
 
 /**
- * "Você acertou." ou "Não era essa resposta.", com ícone de marca ou de alerta, como mensagem de status
- * educada (WCAG 4.1.3), anunciada pela região viva em volta ([PoliteStatusRegion]). Na segunda
- * tentativa errada, "Resposta certa: ..." logo abaixo (H8). O Lumi
- * reage no fim da faixa ([reaction]: feliz no acerto, encorajando no erro, D-25), decorativo: o leitor
- * de tela lê só o texto.
+ * "Você acertou." ou "Não era essa resposta.", com o selo do ✓ ou do ! ([OutcomeBadge]), como mensagem de
+ * status educada (WCAG 4.1.3), anunciada pela região viva em volta ([PoliteStatusRegion]). Na segunda
+ * tentativa errada, "Resposta certa: ..." logo abaixo (H8). O Lumi reage no fim da faixa ([reaction]:
+ * comemorando no acerto, encorajando no erro, D-25), decorativo: o leitor de tela lê só o texto. Cor nunca
+ * é o único sinal: sempre selo e texto; o erro usa o laranja de erro do tema, nunca o vermelho da marca.
+ *
+ * Com [playReaction] (o resultado acabou de chegar), a faixa de acerto sobe com quique e o ✓ se desenha;
+ * a de erro sobe e treme de leve ([rememberFeedbackBandMotion]). Com "Remover animações", só esmaece.
+ * O movimento é só de desenho: o lugar da faixa no layout não muda e nada nela recebe toque.
  */
 @Composable
 private fun FeedbackBanner(
@@ -344,14 +348,17 @@ private fun FeedbackBanner(
     expectedInEnglish: Boolean,
     reaction: MascotReaction?,
     playReaction: Boolean,
+    reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = MoonglishTheme.extendedColors
     val container = if (correct) extended.successContainer else colors.errorContainer
     val content = if (correct) extended.onSuccessContainer else colors.onErrorContainer
+    val motion = rememberFeedbackBandMotion(correct = correct, play = playReaction, reducedMotion = reducedMotion)
     Row(
         modifier =
             Modifier
+                .feedbackBandMotion(motion, shakeUnit = MoonglishSpacing.xs)
                 .fillMaxWidth()
                 .clip(MoonglishShapes.medium)
                 .background(container)
@@ -359,7 +366,7 @@ private fun FeedbackBanner(
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        OutcomeIcon(correct, tint = content)
+        OutcomeBadge(correct = correct, color = if (correct) extended.success else colors.error, check = { motion.check.value })
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
             Text(
                 text = stringResource(if (correct) R.string.exercise_correct else R.string.exercise_wrong),
@@ -391,23 +398,10 @@ private fun FeedbackBanner(
                 )
             }
         }
-        reaction?.let { Mascot(expression = it.expression, play = playReaction) }
+        reaction?.let {
+            Mascot(expression = it.expression, play = playReaction, size = BAND_MASCOT_SIZE, reducedMotion = reducedMotion)
+        }
     }
-}
-
-/** Ícone de acerto (marca) ou de erro (alerta), decorativo: o texto ao lado já diz o resultado. */
-@Composable
-private fun OutcomeIcon(
-    correct: Boolean,
-    tint: Color,
-) {
-    @DrawableRes val icon = if (correct) R.drawable.ic_check else R.drawable.ic_state_error
-    Icon(
-        painter = painterResource(icon),
-        contentDescription = null,
-        tint = tint,
-        modifier = Modifier.size(MoonglishSpacing.lg),
-    )
 }
 
 /** Aviso da repetição no fim (H8), com o foco no título ao aparecer. */

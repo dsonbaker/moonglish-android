@@ -91,7 +91,7 @@ class ExplanationMascotTest {
         val why = composeRule.onNodeWithTag(ExplanationTestTags.WHY, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         assertTrue("à direita do texto", slot.left >= why.right - 1)
         assertTrue("na mesma faixa da seção", slot.top < why.bottom && slot.bottom > why.top - why.height)
-        assertFalse("nunca a expressão de culpa nem outra", exists(MascotTestTags.animation(MascotExpression.HAPPY)))
+        assertFalse("nunca a expressão de culpa nem outra", exists(MascotTestTags.animation(MascotExpression.CELEBRATING)))
 
         // Toca uma vez e para: depois do fim, continua na tela, sem repetir.
         composeRule.mainClock.advanceTimeBy(2_000)

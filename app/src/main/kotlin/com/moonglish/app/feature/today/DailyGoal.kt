@@ -486,7 +486,7 @@ private fun GoalStopColumn(
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm, Alignment.CenterVertically),
         ) {
             Mascot(
-                expression = MascotExpression.CELEBRATING,
+                expression = MascotExpression.LESSON_CELEBRATION,
                 play = false,
                 size = MoonglishSize.touchMin * STOP_PAGE_MASCOT_SCALE,
             )

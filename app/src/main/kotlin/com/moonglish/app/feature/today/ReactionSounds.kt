@@ -25,7 +25,7 @@ import java.util.concurrent.ConcurrentHashMap
 enum class ReactionSound(
     @param:RawRes val raw: Int,
 ) {
-    /** Acerto no exercício, com o Lumi feliz e a vibração: 0,44 s. */
+    /** Acerto no exercício, com o Lumi comemorando e a vibração: 0,44 s. */
     CORRECT(R.raw.sfx_acerto),
 
     /** Comemoração da S-11: 1,6 s, dentro dos 3 s da comemoração. */
