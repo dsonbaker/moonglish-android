@@ -10,11 +10,9 @@
 #    "Conferir resposta" mostram "Você acertou." e "Ver resultado".
 # 4. "Ver resultado" abre a S-11 (lesson_done_card), em tela cheia desde a identidade nova 05d, com
 #    o título (lesson_done_title) "Lição perfeita" ou "Primeira lição concluída", conforme o estado
-#    do mock. A linha "Acertos: x de y" (lesson_done_score) saiu na 05d; os acertos foram para o
-#    texto lido do título, mas esse texto fica num nó de tamanho zero que não entra na árvore de
-#    acessibilidade (nem no uiautomator dump nem no maestro hierarchy, medido no Galaxy A26 em
-#    2026-12-13), e os cartões XP, Acertos e Tempo limpam a semântica. Por isso o fluxo confere só o
-#    título; "Acertos: 2 de 2" fica para a conferência manual com o TalkBack (relatório da 05c).
+#    do mock. A linha de acertos antiga saiu na 05d; desde a 05e, o texto do título (filho de
+#    lesson_done_title) lê os valores dos cartões na descrição de acessibilidade, por exemplo
+#    "Lição perfeita, +20 XP, Acertos: 2 de 2, Tempo: ...". O fluxo confere "Acertos: 2 de 2" nela.
 # 5. Deslizar para cima sobre o cartão leva à lição 4 (a S-11 não segura o arrasto); deslizar para
 #    baixo volta a Hoje na lição 3, agora com "Concluída" e sem a S-11.
 # Fora do fluxo, já cobertos por testes de unidade e de Compose: erro, repetição no fim e resposta
@@ -189,6 +187,10 @@ tags:
     timeout: 30000
 - assertVisible:                               # o texto é filho do título (mergeDescendants)
     text: "Lição perfeita|Primeira lição concluída"
+    childOf:
+      id: lesson_done_title
+- assertVisible:                               # descrição do texto do título (05e)
+    text: "(Lição perfeita|Primeira lição concluída), .*Acertos: 2 de 2.*"
     childOf:
       id: lesson_done_title
 - takeScreenshot: 05-licao--04-s11
