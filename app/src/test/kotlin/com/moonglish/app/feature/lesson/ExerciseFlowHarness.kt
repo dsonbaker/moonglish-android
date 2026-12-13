@@ -35,6 +35,7 @@ import java.util.UUID
  * [zone] é o fuso do celular e [dailyGoal] recebe a conclusão para a meta do dia (Progresso diário).
  * [correctExercises] e [gradedAttempts] são os acertos do aparelho e as correções que o servidor manda
  * depois (lição refeita, ticket 05); [keyPrefix] separa as chaves das Tentativas de duas visitas.
+ * [inARow] são as seguidas do dia (05f), que duas lições do mesmo teste podem dividir.
  */
 internal class ExerciseFlowHarness(
     private val scope: TestScope,
@@ -46,6 +47,7 @@ internal class ExerciseFlowHarness(
     correctExercises: CorrectExercises = CorrectExercises(),
     gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
     private val keyPrefix: String = "chave",
+    inARow: InARowCounter = InARowCounter.inMemory(),
 ) {
     val player = FakeClipPlayer()
     val events = RecordingAnalyticsEvents()
@@ -88,6 +90,7 @@ internal class ExerciseFlowHarness(
             correctExercises = correctExercises,
             gradedAttempts = gradedAttempts,
             elapsedMillis = { scope.testScheduler.currentTime },
+            inARow = inARow,
         )
 
     val state: LessonStageState get() = controller.state.value

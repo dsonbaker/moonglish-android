@@ -30,6 +30,7 @@ import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
+import com.moonglish.app.data.progress.DataStoreInARowStore
 import com.moonglish.app.data.progress.NetworkProgressRemote
 import com.moonglish.app.data.reminder.AlarmReminderScheduler
 import com.moonglish.app.data.reminder.DataStoreReminderStore
@@ -39,6 +40,8 @@ import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
+import com.moonglish.app.feature.lesson.DailyInARowCounter
+import com.moonglish.app.feature.lesson.InARowCounter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -70,6 +73,10 @@ private val Context.dailyProgressDataStore: DataStore<Preferences> by preference
 
 private val Context.reminderDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreReminderStore.FILE_NAME,
+)
+
+private val Context.inARowDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreInARowStore.FILE_NAME,
 )
 
 private val Context.onboardingDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -140,6 +147,12 @@ class AppContainer(
             isOnline = connectivity::isOnline,
         )
     }
+
+    /**
+     * As seguidas do dia na Lição (identidade nova, 05f): acertos de primeira em sequência ao longo das lições
+     * do dia, guardados só no aparelho.
+     */
+    val dailyInARow: InARowCounter by lazy { DailyInARowCounter(DataStoreInARowStore(appContext.inARowDataStore), appScope) }
 
     /** A meta diária guardada no aparelho; o lembrete lê dela se a meta de hoje já foi cumprida. */
     private val dailyProgressStore by lazy { DataStoreDailyProgressStore(appContext.dailyProgressDataStore, NetworkModule.json) }

@@ -42,7 +42,9 @@ import org.robolectric.annotation.Config
 /**
  * "Seguidas" da Lição (identidade nova, ticket 05b; spec, parte C, item 1, ligadas a acertos reais): conta
  * os acertos de primeira em sequência, aparece no topo do painel a partir do 3º ("3 seguidas"), some e
- * zera no erro; o acerto na segunda tentativa (a volta do fim) não conta. O rótulo vem do plural
+ * zera no erro; o acerto na segunda tentativa (a volta do fim) não conta. Desde a 05f a contagem segue ao
+ * longo das lições do dia; aqui, uma lição só, que começa do zero (o dia e a ida de uma lição para a outra
+ * estão no `DailyInARowTest`). O rótulo vem do plural
  * `lesson_in_a_row`, é anunciado como mensagem de status educada e não tira o toque de nada.
  */
 @RunWith(AndroidJUnit4::class)

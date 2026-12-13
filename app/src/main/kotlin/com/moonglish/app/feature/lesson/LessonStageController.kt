@@ -36,6 +36,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.UUID
@@ -161,6 +162,8 @@ class LessonStageController(
     private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
     /** Relógio monotônico do aparelho, em ms (não muda com a hora do sistema): mede o tempo da lição da S-11 (05d). */
     private val elapsedMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
+    /** As seguidas do dia (05f): continuam de uma lição para a outra no mesmo dia, só no aparelho. */
+    private val inARow: InARowCounter = InARowCounter.inMemory(),
 ) {
     /**
      * Quando o primeiro exercício abriu ([elapsedMillis]): o tempo da lição do cartão "Tempo" da S-11 vai
@@ -686,7 +689,7 @@ class LessonStageController(
                         outcomeXp = xp,
                         xpEarned = progress.xpEarned + xp,
                         firstAttempts = if (first) progress.firstAttempts + (exercise.id to outcome.correct) else progress.firstAttempts,
-                        correctInARow = CorrectInARow.after(progress.correctInARow, attempt.attemptNumber, outcome.correct),
+                        correctInARow = inARow.record(today(), attempt.attemptNumber, outcome.correct),
                         pendingRetries =
                             if (first && !outcome.correct) progress.pendingRetries + progress.index else progress.pendingRetries,
                     ),
@@ -861,6 +864,9 @@ class LessonStageController(
         seekTo(_state.value.loopRange?.startMs ?: 0)
         if (changed) stageChanged(current.stage, SubtitleStage.NONE, StageTrigger.GAP)
     }
+
+    /** Hoje, na data local do aparelho (a mesma do dia da meta). */
+    private fun today(): LocalDate = DailyGoalRules.localDate(now(), zone())
 
     /**
      * "Ver resultado": a lição termina com os acertos da primeira tentativa (D5). O painel sai, a página
@@ -1192,6 +1198,8 @@ class LessonStageController(
                             total = exercises.size,
                             highestStage = maxOf(highestStageSeen, it.stage),
                             openCount = 1,
+                            // As seguidas que o dia já tem: a pílula continua de onde a lição anterior parou.
+                            correctInARow = inARow.count(today()),
                         )
                     } else {
                         null

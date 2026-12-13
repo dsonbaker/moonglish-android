@@ -277,6 +277,8 @@ class LessonFeedViewModel(
     private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
     private val correctExercises: CorrectExercises = CorrectExercises(),
     private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
+    /** As seguidas do dia, de uma lição para a outra (05f). */
+    private val inARow: InARowCounter = InARowCounter.inMemory(),
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
@@ -596,6 +598,7 @@ class LessonFeedViewModel(
                 dailyGoal = dailyGoal,
                 correctExercises = correctExercises,
                 gradedAttempts = gradedAttempts,
+                inARow = inARow,
             )
         val media =
             ExplanationMediaController(
@@ -753,6 +756,7 @@ class LessonFeedViewModel(
                         dailyGoal = ReminderAwareGoalRecorder(app.dailyProgress, app.reminder),
                         correctExercises = app.container.correctExercises,
                         gradedAttempts = app.container.attemptQueue.graded,
+                        inARow = app.container.dailyInARow,
                     )
                 }
             }

@@ -174,4 +174,20 @@ class LessonCompletedAccessibilityNodeTest {
         )
         assertCardsAreNotReadAgain()
     }
+
+    @Test
+    fun theGoalMetTitleWithoutStreakReadsTheGoalAndTheValues() {
+        // Sem sequência (streak nulo), os valores dos cartões vêm na leitura da meta "3 de 3 lições hoje".
+        showS11(
+            LessonResult(correctCount = 1, total = 2),
+            goal = DailyGoalOutcome(completedToday = 3, goal = 3, metNow = true, streak = null),
+        )
+        val count = context.resources.getQuantityString(R.plurals.done_goal_met_count, 3, 3, 3)
+        assertTitleReads(text(R.string.done_goal_met_title), count, text(R.string.done_xp, 20), text(R.string.done_score, 1, 2), time)
+        assertEquals(
+            "${text(R.string.done_goal_met_title)}, $count, ${text(R.string.done_xp, 20)}, ${text(R.string.done_score, 1, 2)}, $time",
+            titleRead(),
+        )
+        assertCardsAreNotReadAgain()
+    }
 }

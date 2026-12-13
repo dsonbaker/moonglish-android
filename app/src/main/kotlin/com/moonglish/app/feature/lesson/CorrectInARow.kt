@@ -1,10 +1,13 @@
 package com.moonglish.app.feature.lesson
 
+import java.time.LocalDate
+
 /**
- * "Seguidas" da Lição (identidade nova, ticket 05; spec, parte C, item 1): quantos acertos de primeira o
- * aluno tem em sequência nesta lição. Ligadas a acertos reais (política de engajamento): só a primeira
- * tentativa soma; o acerto na volta do fim (segunda tentativa) não soma nem zera; qualquer erro zera.
- * A barra mostra o número a partir do terceiro ([SHOWN_FROM]) e ele some no erro.
+ * "Seguidas" da Lição (identidade nova, ticket 05; spec, parte C, item 1 e seção 13): quantos acertos de
+ * primeira o aluno tem em sequência ao longo das lições do dia ([DailyInARow]; decisão do dono na 05f, porque
+ * cada lição tem 2 exercícios). Ligadas a acertos reais (política de engajamento): só a primeira tentativa
+ * soma; o acerto na volta do fim (segunda tentativa) não soma nem zera; qualquer erro zera; a lição refeita
+ * conta como as outras. A pílula mostra o número a partir do terceiro ([SHOWN_FROM]) e ele some no erro.
  */
 object CorrectInARow {
     /** A partir de quantas seguidas o rótulo aparece: "3 seguidas". */
@@ -28,3 +31,42 @@ object CorrectInARow {
 
 /** O número de seguidas que a barra mostra agora ("3 seguidas"), ou `null` quando não aparece. */
 val ExerciseProgress.shownInARow: Int? get() = CorrectInARow.shown(correctInARow)
+
+/**
+ * As seguidas do dia: a contagem de [CorrectInARow] e o dia dela ([date], a data local do aparelho). Num
+ * outro dia, a contagem é zero: a virada do dia zera.
+ */
+data class DailyInARow(
+    val date: LocalDate? = null,
+    val count: Int = 0,
+) {
+    /** A contagem em [day]: a guardada, se for desse dia; senão, zero. */
+    fun countOn(day: LocalDate): Int = if (date == day) count else 0
+
+    /** Depois de uma resposta conferida em [day]. */
+    fun after(
+        day: LocalDate,
+        attemptNumber: Int,
+        correct: Boolean,
+    ): DailyInARow = DailyInARow(day, CorrectInARow.after(countOn(day), attemptNumber, correct))
+}
+
+/**
+ * Quem guarda as seguidas do dia para a Lição. Fica só no aparelho: nada vai para a API, evento ou log.
+ */
+interface InARowCounter {
+    /** As seguidas em [day], quando a lição começa. */
+    fun count(day: LocalDate): Int
+
+    /** Uma resposta conferida em [day]: guarda e devolve a contagem nova. */
+    fun record(
+        day: LocalDate,
+        attemptNumber: Int,
+        correct: Boolean,
+    ): Int
+
+    companion object {
+        /** Só na memória (testes e telas sem o aparelho guardando): começa em zero. */
+        fun inMemory(): InARowCounter = DailyInARowCounter(store = null, scope = null)
+    }
+}
