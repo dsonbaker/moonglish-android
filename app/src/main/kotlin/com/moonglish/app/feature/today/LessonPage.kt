@@ -122,6 +122,8 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -300,6 +302,9 @@ object LessonTestTags {
  * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
  * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
  * estiver aberto. [reminder] é o card "Ativar lembrete" da S-11, que só aparece na conclusão que o abriu.
+ * [noLessonCompletedYet]: nenhuma lição concluída no feed (servidor e aparelho). O valor do começo da visita
+ * à lição fica guardado: se era verdade, a S-11 desta visita é a da primeira lição do app, "Primeira lição
+ * concluída" (05d), mesmo com a lista já marcando esta lição como concluída.
  */
 @Composable
 fun LessonPage(
@@ -331,6 +336,7 @@ fun LessonPage(
     streak: StripStreak? = null,
     notice: NoticeSlot? = null,
     reminder: ReminderCardSlot? = null,
+    noLessonCompletedYet: Boolean = false,
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -346,7 +352,17 @@ fun LessonPage(
     val reactionKey = exerciseProgress.reactionKey(visitId)
     val playReaction = reactionKey != null && reactionKey != shownReaction.value
     MascotHapticEffect(exerciseProgress, visitId, shownReaction, haptics, sounds)
+    // A estrela cadente no 3º, 5º e 10º acerto seguido (05d), decidida quando o resultado chega: some no
+    // exercício seguinte. Com "Remover animações", nenhuma (a pílula só esmaece).
+    val pageReducedMotion = rememberReducedMotion()
+    val starAnchor = remember { InARowStarAnchor() }
+    val starMarker =
+        remember(reactionKey) {
+            if (playReaction && !pageReducedMotion) InARowStarRules.markerFor(exerciseProgress?.shownInARow) else null
+        }
     val shownCompletion = rememberShownCompletion()
+    // A primeira lição do app: nenhuma lição concluída quando esta visita começou (guardado com a tela).
+    val firstLesson = rememberSaveable(visitId) { noLessonCompletedYet }
     if (ready && session.exercise != null) PreloadMascotAnimations()
     // A palavra da lacuna fica na página, não no painel: recolher e voltar mantém o que foi digitado
     // (P33d), e recriar a Activity também. Recomeça a cada exercício aberto e a cada visita à lição.
@@ -371,6 +387,8 @@ fun LessonPage(
             exercises = loaded?.exercises.orEmpty(),
             gapAnswer = gapAnswer,
             playReaction = playReaction,
+            starMarker = starMarker,
+            starAnchor = starAnchor,
             offline = offline && ready,
             canReport = isActive && clip != null,
             dailyGoal = dailyGoal,
@@ -386,6 +404,7 @@ fun LessonPage(
             modifier
                 .fillMaxSize()
                 .background(MoonglishTheme.extendedColors.mediaBackground)
+                .onGloballyPositioned { starAnchor.origin = it.positionInRoot() }
                 .semantics { isTraversalGroup = true },
     ) {
         val session = content.session
@@ -441,6 +460,8 @@ fun LessonPage(
             exerciseArrangement && session != null -> ExerciseLayout(content, session, topHeight, panelState)
             // S-11 sobre a página, depois que o painel do exercício desceu (seção 12).
             result != null -> {
+                // A comemoração toca uma vez por visita, como o som: recriar a Activity mostra o quadro final.
+                val celebrate = lessonCompletedSoundKey(visitId) != shownCompletion.value
                 // O som de conclusão entra com a comemoração, uma vez por visita.
                 LessonCompletedSoundEffect(visitId, shownCompletion, sounds)
                 LessonCompletedLayout(
@@ -455,12 +476,19 @@ fun LessonPage(
                     goalStrip = dailyGoal,
                     stripStreak = streak?.days,
                     reminder = reminderCard,
+                    firstLesson = firstLesson,
+                    lessonTimeMillis = session?.exercise?.lessonTimeMillis,
+                    celebrate = celebrate,
                 )
                 // Sair da S-11 com o card na tela, sem responder, é recusa (L28). A página inativa perde a
                 // sessão, então deslizar, "Próxima lição", "Mais uma lição" e outra aba tiram o card daqui.
                 reminderCard?.let { ReminderCardLeaveEffect(onLeave = it.onLeave) }
             }
             else -> WatchLayout(content)
+        }
+        // Por cima da página, sem corte e sem receber toque: a estrela cai na pílula do painel.
+        if (exerciseArrangement && session != null) {
+            content.starMarker?.let { marker -> InARowStar(marker, starAnchor, pageWidth = constraints.maxWidth.toFloat()) }
         }
         // "Mais opções" fica num lugar só da página, no canto de cima, assistindo, no exercício e na
         // faixa do teclado: trocar de arranjo (recolher, abrir o teclado da lacuna) não fecha o menu
@@ -525,6 +553,10 @@ private class LessonPageContent(
     val gapAnswer: TextFieldState,
     /** A reação do Lumi ao resultado ainda não apareceu: toca a animação. */
     val playReaction: Boolean,
+    /** O trecho da estrela cadente das seguidas que toca agora ("seguidas-3", "-5" ou "-10"), ou nenhum. */
+    val starMarker: String?,
+    /** O alvo da estrela cadente: a estrela da pílula "N seguidas". */
+    val starAnchor: InARowStarAnchor,
     /** Sem rede com o trecho já carregado: a faixa do D4. */
     val offline: Boolean,
     /** A página encaixada tem a lição carregada: "Reportar problema" aparece no menu (S-12). */
@@ -706,6 +738,8 @@ private fun ExerciseLayout(
                         count = session.exercise?.shownInARow,
                         play = content.playReaction,
                         reducedMotion = reducedMotion,
+                        milestone = content.starMarker != null,
+                        onStarTarget = { content.starAnchor.target = it },
                         modifier = Modifier.padding(start = MoonglishSpacing.lg),
                     )
                 },

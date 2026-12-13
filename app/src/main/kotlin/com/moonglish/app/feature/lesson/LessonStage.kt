@@ -447,6 +447,11 @@ data class ExerciseProgress(
     val completedXp: Int? = null,
     /** Acertos de primeira em sequência nesta lição, as "seguidas" da barra ([CorrectInARow]). */
     val correctInARow: Int = 0,
+    /**
+     * O tempo da lição, do primeiro exercício à conclusão, medido no aparelho: o cartão "Tempo" da S-11.
+     * Nulo antes da S-11. Não sai do aparelho.
+     */
+    val lessonTimeMillis: Long? = null,
 ) {
     /** O XP que a S-11 mostra: o fixado quando ela apareceu. */
     val cardXp: Int get() = completedXp ?: xpEarned

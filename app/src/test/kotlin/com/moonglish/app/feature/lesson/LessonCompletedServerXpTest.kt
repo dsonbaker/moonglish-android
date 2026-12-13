@@ -148,7 +148,8 @@ class LessonCompletedServerXpTest {
         showS11AndCorrectIt(DailyGoalRecorder { metNow })
 
         composeRule
-            .onNodeWithTag(LessonCompletedTestTags.GOAL_MET_LESSON)
-            .assert(hasText(context.getString(R.string.done_goal_met_lesson, 2, 2, 20)))
+            // A antiga linha da lição virou os cartões (05d): acertos e XP lidos com o título.
+            .onNodeWithTag(LessonCompletedTestTags.TITLE)
+            .assert(hasText(context.getString(R.string.done_score, 2, 2)) and hasText(context.getString(R.string.done_xp, 20)))
     }
 }

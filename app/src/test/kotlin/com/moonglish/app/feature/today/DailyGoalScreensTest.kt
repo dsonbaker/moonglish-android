@@ -259,7 +259,11 @@ class DailyGoalScreensTest {
         composeRule
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
             .assertIsFocused()
-            .assert(hasText(text(R.string.done_title)) and hasText(text(R.string.done_score, 2, 2)) and hasText(text(R.string.done_xp, 20)))
+            // 2 de 2, sem nenhum erro: a lição perfeita da identidade nova (05d).
+            .assert(
+                hasText(text(R.string.done_title_perfect)) and hasText(text(R.string.done_score, 2, 2)) and
+                    hasText(text(R.string.done_xp, 20)),
+            )
         composeRule
             .onNodeWithTag(LessonCompletedTestTags.GOAL)
             .assert(hasText(text(R.string.done_goal_label)) and hasText(text(R.string.done_goal_value, 2, 3)))
@@ -284,8 +288,9 @@ class DailyGoalScreensTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
             .assert(hasText(text(R.string.done_goal_met_title)) and hasText(plural(R.plurals.done_goal_met_count, 1, 1, 1)))
         composeRule
-            .onNodeWithTag(LessonCompletedTestTags.GOAL_MET_LESSON)
-            .assert(hasText(text(R.string.done_goal_met_lesson, 2, 2, 20)))
+            // A antiga linha da lição virou os cartões (05d): acertos e XP lidos com o título.
+            .onNodeWithTag(LessonCompletedTestTags.TITLE)
+            .assert(hasText(text(R.string.done_score, 2, 2)) and hasText(text(R.string.done_xp, 20)))
         composeRule.onNodeWithTag(LessonCompletedTestTags.MORE).assert(hasText(text(R.string.done_more))).performClick()
         assertEquals(1, more)
         // Deslizar leva à página da meta, o ponto de parada: sem "Ou deslize para cima." e sem "Próxima lição".

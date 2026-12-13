@@ -51,7 +51,8 @@ import kotlin.math.abs
 /**
  * C3 da 05g, com o Lumi novo da identidade nova (05b): o Lumi reage à resposta. Acerto: "comemorando"
  * (`lumi-comemorando`, no lugar do antigo "feliz") com uma vibração leve; erro: "encorajando" com
- * outra vibração leve; na S-11, a comemoração toca uma vez sem bloquear toque nem deslize. Sem vibração
+ * outra vibração leve; na S-11, a comemoração toca uma vez sem bloquear toque nem deslize (na identidade nova, 05d, a órbita e
+ * o Lumi comemorando, ou a Superlua na lição sem erro). Sem vibração
  * quando o sistema a desliga. Com "Remover animações" ou falha da animação, o quadro parado da
  * expressão, e a lição segue. Enquanto a animação carrega, o espaço fica vazio (05h: o quadro parado
  * é o último quadro e faria o Lumi piscar). O Lumi é decorativo: o leitor de tela lê o texto.
@@ -351,28 +352,30 @@ class LumiReactionTest {
                 )
             }
         }
-        waitFor(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION))
+        // Identidade nova (05d): depois da órbita, o Lumi do resultado comemora (lumi-comemorando).
+        waitFor(MascotTestTags.animation(MascotExpression.CELEBRATING))
         composeRule
-            .onNodeWithTag(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION), useUnmergedTree = true)
+            .onNodeWithTag(MascotTestTags.animation(MascotExpression.CELEBRATING), useUnmergedTree = true)
             .assert(decorative)
 
         // Com a comemoração tocando, o botão responde.
         composeRule.onNodeWithTag(LessonCompletedTestTags.NEXT).performClick()
         assertEquals(1, next)
 
-        // Uma vez, sem laço, e no máximo 3 s (ficha da 05f); as reações duram menos de 1 s.
-        val celebration = requireNotNull(LottieCompositionFactory.fromRawResSync(context, R.raw.celebration_licao_concluida).value)
-        assertTrue(celebration.duration <= 3_000f)
+        // Uma vez, sem laço, e no máximo 3 s (a órbita tem 1,4 s); as reações duram menos de 1 s.
+        val orbit = requireNotNull(LottieCompositionFactory.fromRawResSync(context, R.raw.celebration_licao_concluida_orbita).value)
+        assertTrue(orbit.duration <= 3_000f)
         listOf(R.raw.lumi_comemorando, R.raw.lumi_encorajando).forEach { raw ->
             assertTrue(requireNotNull(LottieCompositionFactory.fromRawResSync(context, raw).value).duration < 1_000f)
         }
         composeRule.mainClock.advanceTimeBy(3_000)
         composeRule.waitForIdle()
-        assertTrue("parada no último quadro, na tela", exists(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION)))
+        // O toque no botão também pulou a montagem (05d): o Lumi fica no quadro parado, o último quadro.
+        assertTrue("parado no último quadro, na tela", exists(MascotTestTags.still(MascotExpression.CELEBRATING)))
     }
 
     @Test
-    fun withRemoveAnimationsTheS11ShowsTheCelebratingStillFrame() {
+    fun withRemoveAnimationsTheS11ShowsTheStillFrame() {
         composeRule.setContent {
             MoonglishTheme(darkTheme = true) {
                 LessonCompletedLayout(
@@ -387,8 +390,10 @@ class LumiReactionTest {
         }
         composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
-        assertTrue(exists(MascotTestTags.still(MascotExpression.LESSON_CELEBRATION)))
-        assertTrue(!exists(MascotTestTags.animation(MascotExpression.LESSON_CELEBRATION)))
+        // Lição sem erro: o quadro parado da Superlua, sem a órbita e sem a animação.
+        assertTrue(exists(MascotTestTags.still(MascotExpression.SUPERMOON)))
+        assertTrue(!exists(LessonCelebrationTestTags.SUPERMOON_ANIMATION))
+        assertTrue(!exists(LessonCelebrationTestTags.ORBIT))
     }
 
     @Test

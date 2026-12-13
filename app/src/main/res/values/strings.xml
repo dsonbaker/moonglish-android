@@ -242,6 +242,29 @@
 
     <!-- S-11 Lição concluída, cartão curto sobre a página (estados.md seção 12) -->
     <string name="done_title">Lição concluída</string>
+    <!-- Identidade nova, ticket 05: a lição sem nenhum erro (com a Superlua) e a primeira lição do app -->
+    <string name="done_title_perfect">Lição perfeita</string>
+    <string name="done_title_first">Primeira lição concluída</string>
+    <!-- Cartões da S-11 com ícone, que contam até o valor. O tempo vai do primeiro exercício à conclusão,
+         medido no aparelho, só o número em m:ss. -->
+    <string name="done_stat_xp">XP</string>
+    <string name="done_stat_xp_value" translatable="false">+%1$d</string>
+    <string name="done_stat_correct">Acertos</string>
+    <string name="done_stat_correct_value">%1$d de %2$d</string>
+    <string name="done_stat_time">Tempo</string>
+    <string name="done_stat_time_value" translatable="false">%1$d:%2$02d</string>
+    <!-- Leitura do cartão Tempo pelo leitor de tela: done_stat_time_a11y com os minutos e os segundos
+         (done_stat_minutes e done_stat_seconds juntos por done_stat_time_join; sem minutos, só os segundos) -->
+    <string name="done_stat_time_a11y">Tempo: %1$s</string>
+    <plurals name="done_stat_minutes">
+        <item quantity="one">%1$d minuto</item>
+        <item quantity="other">%1$d minutos</item>
+    </plurals>
+    <plurals name="done_stat_seconds">
+        <item quantity="one">%1$d segundo</item>
+        <item quantity="other">%1$d segundos</item>
+    </plurals>
+    <string name="done_stat_time_join">%1$s e %2$s</string>
     <string name="done_score">Acertos: %1$d de %2$d</string>
     <string name="done_reduction_label">Redução entendida</string>
     <string name="done_reduction_value" translatable="false">%1$s = %2$s</string>
@@ -266,7 +289,6 @@
         <item quantity="one">%1$d de %2$d lição hoje</item>
         <item quantity="other">%1$d de %2$d lições hoje</item>
     </plurals>
-    <string name="done_goal_met_lesson">Lição concluída · Acertos: %1$d de %2$d · +%3$d XP</string>
     <string name="done_more">Mais uma lição</string>
     <!-- Card "Ativar lembrete" na S-11 da 2ª conclusão e na oferta única da página "Meta do dia cumprida"
          (progresso-diario/estados.md, seção 7). %1$s = hora sugerida, no formato do celular. -->

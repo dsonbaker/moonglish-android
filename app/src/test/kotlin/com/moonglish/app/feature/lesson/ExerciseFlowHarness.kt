@@ -87,6 +87,7 @@ internal class ExerciseFlowHarness(
             dailyGoal = dailyGoal,
             correctExercises = correctExercises,
             gradedAttempts = gradedAttempts,
+            elapsedMillis = { scope.testScheduler.currentTime },
         )
 
     val state: LessonStageState get() = controller.state.value

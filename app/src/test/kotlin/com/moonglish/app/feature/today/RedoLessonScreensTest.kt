@@ -328,7 +328,16 @@ class RedoLessonScreensTest {
         composeRule
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
             .assertIsFocused()
-            .assert(hasText(text(R.string.done_title)) and hasText(text(R.string.done_xp, 0)))
+            // A refeita sem nenhum erro também é a lição perfeita da identidade nova (05d); o XP continua "+0 XP".
+            .assert(hasText(text(R.string.done_title_perfect)) and hasText(text(R.string.done_xp, 0)))
+        // O "+0 XP" é o cartão de XP com 0 (05d), lido com o título acima.
+        assertEquals(
+            "+0",
+            composeRule
+                .onNodeWithTag(LessonCelebrationTestTags.STAT_XP, useUnmergedTree = true)
+                .fetchSemanticsNode()
+                .config[StatShownValue],
+        )
         composeRule.onNodeWithTag(LessonCompletedTestTags.GOAL).assert(hasText(text(R.string.done_goal_value, 2, 3)))
         composeRule.onNode(hasText(text(R.string.lesson_done_badge))).assertExists()
         composeRule.onNodeWithTag(LessonCompletedTestTags.NEXT).assert(hasText(text(R.string.done_next)))

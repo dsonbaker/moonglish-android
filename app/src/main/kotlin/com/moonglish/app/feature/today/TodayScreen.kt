@@ -572,6 +572,7 @@ private fun TodayFeed(
                     streak = streak,
                     notice = notice.takeIf { page == noticePage },
                     reminder = lessonReminder,
+                    noLessonCompletedYet = feed.lessons.noneCompleted(),
                 )
             } else {
                 // Com as refeitas no feed, a página de fim aparece duas vezes (antes e depois delas, L32): o foco
@@ -653,6 +654,12 @@ private fun newLessonsEndAt(
     feed: TodayUiState.Feed,
     lessonId: String,
 ): Boolean = feed.lessons.lastOrNull()?.id == lessonId && feed.lessons.all { it.completed || it.id == lessonId }
+
+/**
+ * Nenhuma lição concluída: nem pelo servidor (`status` `completed`), nem no aparelho. É o que faz a S-11 da
+ * visita que começa agora ser a da primeira lição do app (identidade nova, 05d), sem dado novo da API.
+ */
+internal fun List<TodayLesson>.noneCompleted(): Boolean = none { it.completed }
 
 /**
  * Para onde vai "Mais uma lição" na lição [index] que cumpriu a meta, com lições novas ainda abertas: a

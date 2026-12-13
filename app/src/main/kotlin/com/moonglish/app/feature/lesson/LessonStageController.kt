@@ -159,7 +159,15 @@ class LessonStageController(
     private val dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
     private val correctExercises: CorrectExercises = CorrectExercises(),
     private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
+    /** Relógio monotônico do aparelho, em ms (não muda com a hora do sistema): mede o tempo da lição da S-11 (05d). */
+    private val elapsedMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
 ) {
+    /**
+     * Quando o primeiro exercício abriu ([elapsedMillis]): o tempo da lição do cartão "Tempo" da S-11 vai
+     * daqui até a conclusão. Fica só no aparelho: não vai para evento, log nem API.
+     */
+    private var exerciseStartedAtMillis: Long? = null
+
     /** `Idempotency-Key` da conclusão desta execução da lição, do início até a S-11. */
     private val completionKey: String = newCompletionKey()
 
@@ -885,6 +893,7 @@ class LessonStageController(
                         outcomeXp = null,
                         result = result,
                         completedXp = progress.xpEarned,
+                        lessonTimeMillis = exerciseStartedAtMillis?.let { started -> (elapsedMillis() - started).coerceAtLeast(0L) },
                     ),
                 dailyGoal = goal,
             )
@@ -1168,6 +1177,7 @@ class LessonStageController(
         if (current.playing) pause()
         // Primeira abertura: o primeiro exercício da lição. Se for a lacuna, o player volta à etapa 1 (D2).
         val firstOpening = current.exercise == null && exercises.isNotEmpty()
+        if (firstOpening) exerciseStartedAtMillis = elapsedMillis()
         if (firstOpening && exercises.first() is Exercise.ListenGap) moveToGapStage()
         _state.update {
             it.copy(
@@ -1407,3 +1417,6 @@ class LessonStageController(
         const val HTTP_FORBIDDEN = 403
     }
 }
+
+/** Para o relógio monotônico do JVM ([System.nanoTime]) em ms. */
+private const val NANOS_PER_MILLI = 1_000_000L

@@ -7,7 +7,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
@@ -15,11 +17,17 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
@@ -27,7 +35,11 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -37,17 +49,25 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieClipSpec
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentMetrics
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 /*
  * Reações da Lição com o Lumi novo (identidade nova, ticket 05b), como na prévia aprovada pelo dono
@@ -68,6 +88,9 @@ object LessonReactionTestTags {
 
     /** A mesma região sem o rótulo: já na árvore, vazia, para o rótulo ser anunciado quando aparece. */
     const val IN_A_ROW_REGION = "lesson_in_a_row_region"
+
+    /** A estrela cadente tocando o trecho [marker] ("seguidas-3", "seguidas-5" ou "seguidas-10"). */
+    fun star(marker: String): String = "lesson_in_a_row_star_$marker"
 }
 
 /** Durações e passos das reações, tirados da prévia aprovada (05a). */
@@ -93,6 +116,11 @@ internal object LessonReactionMotion {
     const val IN_A_ROW_POP_MILLIS = 320
     const val IN_A_ROW_POP_PEAK_MILLIS = 220
     const val IN_A_ROW_POP_DELAY_MILLIS = CORRECT_RISE_MILLIS
+
+    /** Estrela cadente (05d): bate na pílula aos 433 ms (quadro 26); o brilho passa em 500 ms a partir de 470 ms. */
+    const val STAR_IMPACT_MILLIS = 433
+    const val SHEEN_DELAY_MILLIS = 470
+    const val SHEEN_MILLIS = 500
 
     /** De onde a faixa sobe e quanto passa do lugar no quique, em frações da altura dela. */
     const val RISE_FROM = 1.2f
@@ -294,11 +322,13 @@ private fun DrawScope.drawAlert(
 
 /**
  * "3 seguidas" no topo do painel do exercício, à esquerda da seta (o estados.md da Lição tirou a barra de
- * progresso do topo; a barra de tempo e o rótulo da etapa contam onde o aluno está): uma pílula `reward` com o raio e o número ([count], a partir de 3), que
- * some quando [count] é nulo. A região fica sempre na árvore, vazia sem o rótulo, e anuncia o rótulo
- * novo como mensagem de status educada. Com [play] (o acerto acabou de chegar), cresce com um leve passo
- * além depois que a faixa assenta; com [reducedMotion], só esmaece em 200 ms; sem [play], parada.
- * Não recebe toque.
+ * progresso do topo; o dono escolheu a pílula, opção 1 da prévia 2): uma pílula `reward` com a estrela de
+ * 4 pontas e o número ([count], a partir de 3), que some quando [count] é nulo. A região fica sempre na
+ * árvore, vazia sem o rótulo, e anuncia o rótulo novo como mensagem de status educada. Com [play] (o
+ * acerto acabou de chegar), cresce com um leve passo além depois que a faixa assenta; no marco ([milestone]:
+ * 3, 5 ou 10, com a estrela cadente), no impacto da estrela, com um brilho que passa por ela. Com
+ * [reducedMotion], só esmaece em 200 ms; sem [play], parada. [onStarTarget] recebe o centro da estrela da
+ * pílula na tela, o alvo da estrela cadente. Não recebe toque.
  */
 @Composable
 internal fun InARowRegion(
@@ -306,6 +336,8 @@ internal fun InARowRegion(
     play: Boolean,
     reducedMotion: Boolean,
     modifier: Modifier = Modifier,
+    milestone: Boolean = false,
+    onStarTarget: (Offset) -> Unit = {},
 ) {
     Box(
         modifier =
@@ -314,7 +346,7 @@ internal fun InARowRegion(
                 .testTag(if (count != null) LessonReactionTestTags.IN_A_ROW else LessonReactionTestTags.IN_A_ROW_REGION),
     ) {
         if (count != null) {
-            key(count) { InARowBadge(count, play, reducedMotion) }
+            key(count) { InARowBadge(count, play, reducedMotion, milestone, onStarTarget) }
         }
     }
 }
@@ -324,19 +356,29 @@ private fun InARowBadge(
     count: Int,
     play: Boolean,
     reducedMotion: Boolean,
+    milestone: Boolean,
+    onStarTarget: (Offset) -> Unit,
 ) {
     val extended = MoonglishTheme.extendedColors
     val animate = remember { play }
+    val star = remember { play && milestone && !reducedMotion }
     val scale = remember { Animatable(if (animate && !reducedMotion) LessonReactionMotion.POP_FROM else 1f) }
     val alpha = remember { Animatable(if (animate) 0f else 1f) }
+    val sheen = remember { Animatable(0f) }
     LaunchedEffect(Unit) {
         if (!animate) return@LaunchedEffect
         if (reducedMotion) {
             alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
             return@LaunchedEffect
         }
-        // Depois que a faixa do acerto assenta, no topo do painel.
-        delay(LessonReactionMotion.IN_A_ROW_POP_DELAY_MILLIS.toLong())
+        if (star) {
+            launch {
+                delay(LessonReactionMotion.SHEEN_DELAY_MILLIS.toLong())
+                sheen.animateTo(1f, tween(LessonReactionMotion.SHEEN_MILLIS, easing = MoonglishEasing.Enter))
+            }
+        }
+        // Depois que a faixa do acerto assenta ou, no marco, quando a estrela cadente bate na pílula.
+        delay(if (star) LessonReactionMotion.STAR_IMPACT_MILLIS.toLong() else LessonReactionMotion.IN_A_ROW_POP_DELAY_MILLIS.toLong())
         launch { alpha.animateTo(1f, tween(LessonReactionMotion.IN_A_ROW_POP_PEAK_MILLIS, easing = MoonglishEasing.Enter)) }
         scale.animateTo(
             1f,
@@ -348,6 +390,7 @@ private fun InARowBadge(
         )
     }
     val spoken = pluralStringResource(R.plurals.lesson_in_a_row_a11y, count, count)
+    val shine = extended.onBrand
     Row(
         modifier =
             Modifier
@@ -355,17 +398,33 @@ private fun InARowBadge(
                     scaleX = scale.value
                     scaleY = scale.value
                     this.alpha = alpha.value
-                }.background(extended.reward, MoonglishRadius.full)
-                .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
+                }.clip(MoonglishRadius.full)
+                .background(extended.reward)
+                .drawWithContent {
+                    drawContent()
+                    val position = sheen.value
+                    if (position > 0f && position < 1f) {
+                        val width = IN_A_ROW_SHEEN_WIDTH.toPx()
+                        drawRect(
+                            color = shine,
+                            topLeft = Offset(-width + position * (size.width + width), 0f),
+                            size = Size(width, size.height),
+                            alpha = MoonglishComponentMetrics.PROGRESS_SHINE_ALPHA,
+                        )
+                    }
+                }.padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xs)
                 .clearAndSetSemantics { contentDescription = spoken },
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_in_a_row),
+            painter = painterResource(R.drawable.ic_stat_xp),
             contentDescription = null,
             tint = extended.onReward,
-            modifier = Modifier.size(IN_A_ROW_ICON),
+            modifier =
+                Modifier
+                    .size(IN_A_ROW_ICON)
+                    .onGloballyPositioned { onStarTarget(it.boundsInRoot().center) },
         )
         Text(
             text = pluralStringResource(R.plurals.lesson_in_a_row, count, count),
@@ -375,13 +434,106 @@ private fun InARowBadge(
     }
 }
 
+/** Onde a estrela cadente bate: o centro da estrela da pílula e o canto da página, na tela. */
+@Stable
+internal class InARowStarAnchor {
+    var origin by mutableStateOf(Offset.Zero)
+    var target by mutableStateOf<Offset?>(null)
+}
+
+/** Onde desenhar a estrela cadente (em px, relativo à página) e se ela vem espelhada. */
+internal data class StarPlacement(
+    val left: Float,
+    val top: Float,
+    val mirrored: Boolean,
+)
+
+/**
+ * Regras da estrela cadente das seguidas (`seguidas-estrela-cadente.motion.json`): o trecho de cada marco
+ * e onde a composição fica para a estrela cair no alvo.
+ */
+internal object InARowStarRules {
+    /** O ponto de impacto (300, 80) da composição de 360 por 240, em frações dela. */
+    const val IMPACT_X_FRACTION = 300f / 360f
+    const val IMPACT_Y_FRACTION = 80f / 240f
+
+    /** O trecho do marco: 3, 5 e 10 seguidas; nos outros números, nenhum (só a pílula). */
+    fun markerFor(count: Int?): String? =
+        when (count) {
+            3 -> "seguidas-3"
+            5 -> "seguidas-5"
+            10 -> "seguidas-10"
+            else -> null
+        }
+
+    /**
+     * A estrela vem do lado mais longe do alvo ([target], em px): com o alvo na metade direita da página
+     * ([pageWidth]), na posição normal; na metade esquerda, espelhada, com o impacto em 60 de 360. A
+     * composição tem [width] por [height] px.
+     */
+    fun placement(
+        target: Offset,
+        pageWidth: Float,
+        width: Float,
+        height: Float,
+    ): StarPlacement {
+        val mirrored = target.x < pageWidth / 2
+        val impactX = if (mirrored) (1f - IMPACT_X_FRACTION) * width else IMPACT_X_FRACTION * width
+        return StarPlacement(left = target.x - impactX, top = target.y - IMPACT_Y_FRACTION * height, mirrored = mirrored)
+    }
+}
+
+/**
+ * A estrela cadente do marco [marker] (3, 5 ou 10 seguidas): o trecho do arquivo, uma vez, desenhado em
+ * 1 unidade = 1 dp por cima da página, sem corte e sem receber toque, caindo no centro da estrela da
+ * pílula ([anchor]) aos 433 ms. Decorativa: o rótulo da pílula é que é anunciado. Se o arquivo não
+ * carregar, nada (só a pílula).
+ */
+@Composable
+internal fun BoxScope.InARowStar(
+    marker: String,
+    anchor: InARowStarAnchor,
+    pageWidth: Float,
+    spec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.seguidas_estrela_cadente),
+) {
+    val target = anchor.target ?: return
+    val composition = rememberLottieComposition(spec).value ?: return
+    val progress by animateLottieCompositionAsState(
+        composition,
+        clipSpec = LottieClipSpec.Marker(marker),
+        iterations = 1,
+        ignoreSystemAnimatorScale = true,
+    )
+    val bounds = composition.bounds
+    val placement =
+        InARowStarRules.placement(target - anchor.origin, pageWidth, bounds.width().toFloat(), bounds.height().toFloat())
+    val density = LocalDensity.current
+    LottieAnimation(
+        composition = composition,
+        progress = { progress },
+        clipToCompositionBounds = false,
+        modifier =
+            Modifier
+                .align(Alignment.TopStart)
+                .offset { IntOffset(placement.left.roundToInt(), placement.top.roundToInt()) }
+                .size(with(density) { bounds.width().toDp() }, with(density) { bounds.height().toDp() })
+                // Espelha só o desenho, em volta do centro da composição: o lugar na página não muda.
+                .drawWithContent { scale(scaleX = if (placement.mirrored) -1f else 1f, scaleY = 1f) { this@drawWithContent.drawContent() } }
+                .testTag(LessonReactionTestTags.star(marker))
+                .clearAndSetSemantics {},
+    )
+}
+
 /** Selo da faixa: 40 dp (`space.xl` + `space.sm`), contorno de 3 dp, símbolo na grade de 24 dp (`space.lg`). */
 private val OUTCOME_BADGE_SIZE: Dp = MoonglishSpacing.xl + MoonglishSpacing.sm
 private val OUTCOME_BADGE_RING: Dp = MoonglishSpacing.xs * 3 / 4
 private val OUTCOME_GLYPH: Dp = MoonglishSpacing.lg
 
-/** O raio do "3 seguidas": 18 dp, como na prévia (`space.md` + `space.xs` / 2). */
+/** A estrela do "3 seguidas": 18 dp, como na prévia (`space.md` + `space.xs` / 2). */
 private val IN_A_ROW_ICON: Dp = MoonglishSpacing.md + MoonglishSpacing.xs / 2
+
+/** O brilho que passa pela pílula no marco: 32 dp (`space.xl`). */
+private val IN_A_ROW_SHEEN_WIDTH: Dp = MoonglishSpacing.xl
 
 /** O Lumi ao lado da faixa: 56 dp (ficha `.motion.json` da 05a), o alvo de 48 dp mais `space.sm`. */
 internal val BAND_MASCOT_SIZE: Dp = MoonglishSize.touchMin + MoonglishSpacing.sm

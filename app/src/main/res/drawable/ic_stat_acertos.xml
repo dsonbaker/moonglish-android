@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:name="icone_acertos">
+        <path
+            android:name="acertos_alvo"
+            android:fillColor="#FF24161B"
+            android:fillType="evenOdd"
+            android:pathData="M12 1 A11 11 0 1 1 12 23 A11 11 0 1 1 12 1ZM12 3.4 A8.6 8.6 0 1 0 12 20.6 A8.6 8.6 0 1 0 12 3.4ZM12 5.4 A6.6 6.6 0 1 1 12 18.6 A6.6 6.6 0 1 1 12 5.4ZM8.36 12.94L10.36 14.94A1.05 1.05 0 0 0 11.86 14.92L15.66 10.92A1.05 1.05 0 0 0 14.14 9.48L11.08 12.7L9.84 11.46A1.05 1.05 0 0 0 8.36 12.94Z" />
+    </group>
+</vector>

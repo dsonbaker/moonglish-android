@@ -149,7 +149,8 @@ class LessonCompletedTest {
 
         composeRule.onNodeWithTag(LessonCompletedTestTags.CARD).assertIsDisplayed()
         composeRule.onNode(inCard(text(R.string.done_title)), useUnmergedTree = true).assertIsDisplayed()
-        composeRule.onNodeWithTag(LessonCompletedTestTags.SCORE, useUnmergedTree = true).assert(hasText(text(R.string.done_score, 1, 2)))
+        // Os acertos estão no cartão Acertos e são lidos com o título (05d).
+        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasText(text(R.string.done_score, 1, 2)))
         composeRule.onNode(inCard("gonna = going to"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(inCard("“I'm gonna grab some coffee.”"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(inCard(text(R.string.done_swipe_hint)), useUnmergedTree = true).assertIsDisplayed()
@@ -157,7 +158,7 @@ class LessonCompletedTest {
         assertEquals(1, next)
 
         // O XP da lição entra com o Progresso diário (estados.md da feature, seção 7): "+0 XP" sem lamento.
-        composeRule.onNodeWithTag(LessonCompletedTestTags.XP, useUnmergedTree = true).assert(hasText(text(R.string.done_xp, 0)))
+        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasText(text(R.string.done_xp, 0)))
         // Confirmação curta: sem sequência, lembrete ou pedido de avaliação; sem meta quando não há meta.
         val shown =
             composeRule

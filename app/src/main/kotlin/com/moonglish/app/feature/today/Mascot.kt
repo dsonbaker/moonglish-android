@@ -70,6 +70,13 @@ enum class MascotExpression(
     LESSON_CELEBRATION(R.raw.celebration_licao_concluida, R.drawable.ill_lumi_comemorando, "lesson_celebration"),
 
     /**
+     * S-11 da lição sem nenhum erro ("Lição perfeita"): a Superlua (`lumi-superlua`, 1,4 s), que cresce
+     * até 2,12 vezes o quadro e volta com a medalha. A S-11 desenha a animação sem corte, por cima dos
+     * cartões ([LessonCompletedLayout]); aqui fica o quadro parado.
+     */
+    SUPERMOON(R.raw.lumi_superlua, R.drawable.ill_lumi_superlua, "supermoon"),
+
+    /**
      * S-10, ao lado de "Por que soa assim": `lumi-pensando` (06e), 750 ms. Pensa junto com o aluno,
      * nunca culpa (D-16, D-25).
      */
@@ -205,13 +212,14 @@ internal fun MascotHapticEffect(
 
 /**
  * Deixa as animações do Lumi lidas e no cache do Lottie antes da primeira reação, para a animação
- * começar sem esperar o arquivo.
+ * começar sem esperar o arquivo; também a órbita da S-11 e a estrela cadente das seguidas (05d).
  */
 @Composable
 internal fun PreloadMascotAnimations() {
     val context = LocalContext.current
     LaunchedEffect(context) {
-        MascotExpression.entries.mapNotNull { it.animation }.forEach { LottieCompositionFactory.fromRawRes(context, it) }
+        val animations = MascotExpression.entries.mapNotNull { it.animation } + LESSON_ANIMATIONS
+        animations.forEach { LottieCompositionFactory.fromRawRes(context, it) }
     }
 }
 
@@ -290,3 +298,6 @@ private fun MascotStill(
                 .clearAndSetSemantics {},
     )
 }
+
+/** As animações da Lição que não são expressões do Lumi: a órbita da S-11 e a estrela cadente das seguidas. */
+private val LESSON_ANIMATIONS = listOf(R.raw.celebration_licao_concluida_orbita, R.raw.seguidas_estrela_cadente)
