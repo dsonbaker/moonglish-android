@@ -8,7 +8,13 @@
 #    e depois "Próximo exercício".
 # 3. A lacuna abre com o player de volta à etapa 1, sem legenda e parado (D2); "gonna" e
 #    "Conferir resposta" mostram "Você acertou." e "Ver resultado".
-# 4. "Ver resultado" abre a S-11 (lesson_done_card) com "Acertos: 2 de 2" (lesson_done_score).
+# 4. "Ver resultado" abre a S-11 (lesson_done_card), em tela cheia desde a identidade nova 05d, com
+#    o título (lesson_done_title) "Lição perfeita" ou "Primeira lição concluída", conforme o estado
+#    do mock. A linha "Acertos: x de y" (lesson_done_score) saiu na 05d; os acertos foram para o
+#    texto lido do título, mas esse texto fica num nó de tamanho zero que não entra na árvore de
+#    acessibilidade (nem no uiautomator dump nem no maestro hierarchy, medido no Galaxy A26 em
+#    2026-12-13), e os cartões XP, Acertos e Tempo limpam a semântica. Por isso o fluxo confere só o
+#    título; "Acertos: 2 de 2" fica para a conferência manual com o TalkBack (relatório da 05c).
 # 5. Deslizar para cima sobre o cartão leva à lição 4 (a S-11 não segura o arrasto); deslizar para
 #    baixo volta a Hoje na lição 3, agora com "Concluída" e sem a S-11.
 # Fora do fluxo, já cobertos por testes de unidade e de Compose: erro, repetição no fim e resposta
@@ -25,7 +31,7 @@
 # Seletores: resource-id das testTags (testTagsAsResourceId): consent_decline, lesson_stage_label,
 # lesson_stage_menu, lesson_play, lesson_exercise, lesson_exercise_heading,
 # lesson_exercise_option_1, lesson_exercise_gap_field, lesson_exercise_check,
-# lesson_exercise_feedback, lesson_exercise_continue, lesson_done_card, lesson_done_score,
+# lesson_exercise_feedback, lesson_exercise_continue, lesson_done_card, lesson_done_title,
 # today_feed, today_lesson_page_N e today_page_announcement. Textos só onde o texto é o que se
 # confere, iguais a strings.xml e ao exemplo do contrato. O texto do resultado e o dos botões são
 # filhos do nó com a testTag (childOf).
@@ -181,9 +187,10 @@ tags:
     visible:
       id: lesson_done_card
     timeout: 30000
-- assertVisible:
-    id: lesson_done_score
-    text: "Acertos: 2 de 2"
+- assertVisible:                               # o texto é filho do título (mergeDescendants)
+    text: "Lição perfeita|Primeira lição concluída"
+    childOf:
+      id: lesson_done_title
 - takeScreenshot: 05-licao--04-s11
 - swipe:
     start: "50%, 75%"
