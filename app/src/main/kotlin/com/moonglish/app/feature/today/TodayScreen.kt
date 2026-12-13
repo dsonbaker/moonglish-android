@@ -29,8 +29,6 @@ import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -80,6 +78,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.GoalStopPage
 import com.moonglish.app.data.progress.StreakNotice
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -1000,15 +999,11 @@ private fun FeedEndContent(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = MoonglishSpacing.sm),
         )
-        Button(
+        MoonglishPrimaryButton(
+            text = stringResource(R.string.today_end_action),
             onClick = onRedoLessons,
-            modifier =
-                Modifier
-                    .heightIn(min = MoonglishSize.touchMin)
-                    .testTag(TodayTestTags.END_ACTION),
-        ) {
-            Text(text = stringResource(R.string.today_end_action), style = MoonglishTypography.label)
-        }
+            modifier = Modifier.testTag(TodayTestTags.END_ACTION),
+        )
     }
 }
 
@@ -1054,19 +1049,12 @@ private fun TodayMessage(
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(bottom = MoonglishSpacing.sm),
         )
-        val actionModifier =
-            Modifier
-                .heightIn(min = MoonglishSize.touchMin)
-                .testTag(TodayTestTags.STATE_ACTION)
-        if (isAlert) {
-            Button(onClick = onAction, modifier = actionModifier) {
-                Text(text = stringResource(actionRes), style = MoonglishTypography.label)
-            }
-        } else {
-            FilledTonalButton(onClick = onAction, modifier = actionModifier) {
-                Text(text = stringResource(actionRes), style = MoonglishTypography.label)
-            }
-        }
+        // Erro, offline e vazio ("Atualizar") com o botão principal (componentes.md, seção 4), no tamanho do texto.
+        MoonglishPrimaryButton(
+            text = stringResource(actionRes),
+            onClick = onAction,
+            modifier = Modifier.testTag(TodayTestTags.STATE_ACTION),
+        )
     }
 }
 

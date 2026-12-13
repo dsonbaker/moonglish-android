@@ -22,11 +22,8 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.ModalBottomSheetProperties
@@ -61,7 +58,6 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
@@ -75,6 +71,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.reports.CONTENT_REPORT_TEXT_MAX_LENGTH
 import com.moonglish.app.data.reports.ContentReportCategory
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -97,7 +94,6 @@ object ReportTestTags {
     const val DETAILS = "report_details"
     const val ERROR = "report_error"
     const val SEND = "report_send"
-    const val SENDING_INDICATOR = "report_sending_indicator"
     const val SENT_SNACKBAR = "report_sent_snackbar"
 
     fun category(category: ContentReportCategory): String = "report_category_${category.apiValue}"
@@ -371,29 +367,18 @@ private fun SendButton(
             is ReportStatus.Failed -> R.string.common_retry
             else -> R.string.report_send
         }
-    Button(
+    MoonglishPrimaryButton(
+        text = stringResource(label),
         onClick = onSend,
         enabled = form.canSend,
+        loading = form.sending,
+        loadingText = stringResource(R.string.report_sending),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
                 .semantics { if (form.category == null) stateDescription = chooseCategory }
                 .testTag(ReportTestTags.SEND),
-    ) {
-        if (form.sending) {
-            CircularProgressIndicator(
-                color = LocalContentColor.current,
-                modifier =
-                    Modifier
-                        .padding(end = MoonglishSpacing.sm)
-                        .size(MoonglishSpacing.md)
-                        // A tag fica dentro: o que vem depois de clearAndSetSemantics sai da árvore.
-                        .clearAndSetSemantics { testTag = ReportTestTags.SENDING_INDICATOR },
-            )
-        }
-        Text(text = stringResource(label), style = MoonglishTypography.label)
-    }
+    )
 }
 
 /**

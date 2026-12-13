@@ -31,8 +31,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -79,17 +77,18 @@ import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.consent.ConsentSheet
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.Mascot
 import com.moonglish.app.feature.today.MascotExpression
-import com.moonglish.app.feature.today.rememberReducedMotion
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.links.rememberLinkOpener
@@ -622,38 +621,16 @@ private fun StartLessonButton(
     retry: Boolean,
     onClick: () -> Unit,
 ) {
-    val savingLabel = stringResource(R.string.placement_goal_saving)
-    Button(
+    MoonglishPrimaryButton(
+        text = stringResource(if (retry) R.string.common_retry else R.string.placement_start_lesson),
         onClick = onClick,
-        enabled = !saving,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
-                .testTag(OnboardingTestTags.RESULT_START),
-    ) {
-        if (saving) {
-            CircularProgressIndicator(
-                modifier =
-                    Modifier
-                        .size(MoonglishSpacing.lg)
-                        .semantics {
-                            contentDescription = savingLabel
-                            liveRegion = LiveRegionMode.Polite
-                        },
-                strokeWidth = MoonglishSpacing.xs / 2,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        } else {
-            Text(
-                text = stringResource(if (retry) R.string.common_retry else R.string.placement_start_lesson),
-                style = MoonglishTypography.label,
-            )
-        }
-    }
+        loading = saving,
+        loadingText = stringResource(R.string.placement_goal_saving),
+        modifier = Modifier.fillMaxWidth().testTag(OnboardingTestTags.RESULT_START),
+    )
 }
 
-/** O botão principal da S-02: largura total, 48 dp de altura ou mais. */
+/** O botão principal da S-02: o da identidade nova, na largura total, com 56 dp de altura ou mais. */
 @Composable
 private fun PrimaryButton(
     text: String,
@@ -661,13 +638,12 @@ private fun PrimaryButton(
     enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Button(
+    MoonglishPrimaryButton(
+        text = text,
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.fillMaxWidth().heightIn(min = MoonglishSize.touchMin),
-    ) {
-        Text(text = text, style = MoonglishTypography.label, textAlign = TextAlign.Center)
-    }
+        modifier = modifier.fillMaxWidth(),
+    )
 }
 
 /**

@@ -70,6 +70,7 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonStageState
 import com.moonglish.app.feature.lesson.LoopHandle

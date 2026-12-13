@@ -88,6 +88,7 @@ import com.moonglish.app.data.lessons.FocusReduction
 import com.moonglish.app.data.lessons.Occurrence
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.lessons.TranscriptCue
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -95,6 +96,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ErrorExplanation
 import com.moonglish.app.feature.lesson.ExplanationMediaState
 import com.moonglish.app.feature.lesson.LessonActions
@@ -354,14 +356,11 @@ internal fun ErrorExplanationContent(
                     .background(MaterialTheme.colorScheme.surfaceContainer)
                     .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
         ) {
-            Button(
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.explain_continue),
                 onClick = onContinue,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .testTag(ExplanationTestTags.CONTINUE),
-            ) { Text(text = stringResource(R.string.explain_continue), style = MoonglishTypography.label) }
+                modifier = Modifier.fillMaxWidth().testTag(ExplanationTestTags.CONTINUE),
+            )
         }
         // "Reporte enviado. Obrigado por avisar." logo acima do rodapé, dentro da S-10 (seção 13).
         ReportSentSnackbar(

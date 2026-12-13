@@ -87,6 +87,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.ActivityCompat
 import com.moonglish.app.R
 import com.moonglish.app.data.reminder.ReminderSource
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -363,10 +364,11 @@ private fun OpenSettingsButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Button(
+    MoonglishPrimaryButton(
+        text = stringResource(R.string.notifications_open_settings),
         onClick = onClick,
-        modifier = modifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.OPEN_SETTINGS),
-    ) { Text(text = stringResource(R.string.notifications_open_settings), style = MoonglishTypography.label) }
+        modifier = modifier.testTag(ReminderTestTags.OPEN_SETTINGS),
+    )
 }
 
 /**
@@ -456,14 +458,11 @@ internal fun ReminderSheetContent(
             val context = LocalContext.current
             val picker = rememberTimePickerState(sheet.time.hour, sheet.time.minute, DateFormat.is24HourFormat(context))
             TimeInput(state = picker, modifier = Modifier.testTag(ReminderTestTags.SHEET_TIME))
-            Button(
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.reminder_enable),
                 onClick = { onEnable(LocalTime.of(picker.hour, picker.minute)) },
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .testTag(ReminderTestTags.SHEET_ENABLE),
-            ) { Text(text = stringResource(R.string.reminder_enable), style = MoonglishTypography.label) }
+                modifier = Modifier.fillMaxWidth().testTag(ReminderTestTags.SHEET_ENABLE),
+            )
         }
         TextButton(
             colors = MoonglishComponentDefaults.textButtonColors(),

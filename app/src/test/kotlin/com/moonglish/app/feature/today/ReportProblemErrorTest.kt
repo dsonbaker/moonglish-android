@@ -26,6 +26,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.reports.ContentReportCategory
+import com.moonglish.app.designsystem.component.MoonglishComponentTestTags
 import com.moonglish.app.feature.lesson.ReportStatus
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
@@ -75,7 +76,11 @@ class ReportProblemErrorTest {
 
         // Botão com indicador e "Enviando", sem ação; campos e "Cancelar" desativados.
         composeRule.onNodeWithTag(ReportTestTags.SEND).assert(hasText(text(R.string.report_sending))).assertIsNotEnabled()
-        composeRule.onNodeWithTag(ReportTestTags.SENDING_INDICATOR, useUnmergedTree = true).assertExists()
+        composeRule
+            .onNode(
+                hasTestTag(MoonglishComponentTestTags.BUTTON_INDICATOR) and hasAnyAncestor(hasTestTag(ReportTestTags.SEND)),
+                useUnmergedTree = true,
+            ).assertExists()
         ContentReportCategory.entries.forEach { node(ReportTestTags.category(it)).assertIsNotEnabled() }
         composeRule.onNodeWithTag(ReportTestTags.DETAILS).assertIsNotEnabled()
         node(ReportTestTags.CANCEL).assertIsNotEnabled()

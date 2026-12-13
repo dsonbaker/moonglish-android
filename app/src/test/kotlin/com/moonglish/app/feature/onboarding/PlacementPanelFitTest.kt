@@ -107,7 +107,8 @@ class PlacementPanelFitTest {
         val screen = bounds(OnboardingTestTags.PLACEMENT)
         assertEquals(SCREEN_HEIGHT.value, screen.height.value, TOLERANCE)
 
-        // O pior caso de verdade: cada alternativa em 2 linhas (64 dp, com 8 dp acima e abaixo do texto).
+        // O pior caso de verdade: cada alternativa em 2 linhas (68 dp: a face de 64, com 8 dp acima e abaixo do texto,
+        // e a base de 4 dp da alternativa da identidade nova, componentes.md, seção 2).
         repeat(3) { index ->
             assertEquals(TWO_LINE_OPTION.value, bounds(OnboardingTestTags.placementOption(index)).height.value, TOLERANCE)
         }
@@ -200,7 +201,7 @@ class PlacementPanelFitTest {
         val SCREEN_HEIGHT = 832.dp
         val STATUS_BAR = 34.dp
         val THREE_BUTTON_NAVIGATION = 48.dp
-        val TWO_LINE_OPTION = 64.dp
+        val TWO_LINE_OPTION = 68.dp
         val MIN_TARGET = 48.dp
         const val TOP_FRACTION = 0.4f
         const val MIN_TOP_FRACTION = 0.3f

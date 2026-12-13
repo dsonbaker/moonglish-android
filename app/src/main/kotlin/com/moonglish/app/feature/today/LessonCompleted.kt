@@ -20,14 +20,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -64,12 +62,14 @@ import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.FocusReduction
 import com.moonglish.app.data.progress.DailyGoalOutcome
 import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.LessonResult
 import com.moonglish.app.feature.reminder.ReminderCardSlot
 import com.moonglish.app.feature.reminder.ReminderOfferCard
@@ -253,19 +253,14 @@ private fun LessonCompletedCard(
             Column(Modifier.fillMaxWidth()) {
                 SyncNote(delivery)
                 if (onNextLesson != null) {
-                    Button(
+                    MoonglishPrimaryButton(
+                        text = stringResource(if (goalMet) R.string.done_more else R.string.done_next),
                         onClick = onNextLesson,
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = MoonglishSize.touchMin)
                                 .testTag(if (goalMet) LessonCompletedTestTags.MORE else LessonCompletedTestTags.NEXT),
-                    ) {
-                        Text(
-                            text = stringResource(if (goalMet) R.string.done_more else R.string.done_next),
-                            style = MoonglishTypography.label,
-                        )
-                    }
+                    )
                 } else if (lastLessonNote) {
                     Text(
                         text = stringResource(R.string.done_last_lesson),

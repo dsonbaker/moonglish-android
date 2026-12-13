@@ -35,6 +35,7 @@ import com.airbnb.lottie.compose.rememberLottieComposition
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
 

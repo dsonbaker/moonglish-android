@@ -216,6 +216,10 @@
     <string name="exercise_correct">Você acertou.</string>
     <string name="exercise_wrong">Não era essa resposta.</string>
     <string name="exercise_answer_was">Resposta certa: %1$s</string>
+    <!-- Nome da alternativa depois de conferir (identidade-nova/componentes.md, seção 2, Acessibilidade):
+         o texto da alternativa e o resultado, além da faixa da tela. -->
+    <string name="option_correct_a11y">%1$s, resposta certa</string>
+    <string name="option_wrong_a11y">%1$s, resposta errada</string>
     <string name="exercise_next">Próximo exercício</string>
     <string name="exercise_finish">Ver resultado</string>
     <!-- Repetição no fim da lição (H8) -->

@@ -2,7 +2,6 @@ package com.moonglish.app.feature.today
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -10,25 +9,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.InputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.maxLength
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +33,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -50,12 +44,12 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
-import androidx.compose.ui.unit.Dp
 import com.moonglish.app.R
-import com.moonglish.app.data.lessons.ChoiceOption
 import com.moonglish.app.data.lessons.Exercise
+import com.moonglish.app.designsystem.component.MoonglishOption
+import com.moonglish.app.designsystem.component.MoonglishOptionResult
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishShapes
-import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
@@ -169,7 +163,7 @@ internal fun ExerciseFooter(
     actions: LessonActions,
 ) {
     val current = progress ?: ExerciseProgress(index = 0, total = exercises.size)
-    val modifier = Modifier.fillMaxWidth().heightIn(min = MoonglishSize.touchMin)
+    val modifier = Modifier.fillMaxWidth()
     when (current.phase) {
         ExercisePhase.ANSWERING, ExercisePhase.CHECKING -> {
             val exercise = exercises.getOrNull(current.index)
@@ -181,33 +175,29 @@ internal fun ExerciseFooter(
                     null -> false
                 }
             val checking = current.phase == ExercisePhase.CHECKING
-            Button(
+            // Com a correção chegando, o estado carregando do botão, com o mesmo texto (estados.md, seção 10).
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.exercise_check),
                 onClick = { actions.onCheckAnswer(typed) },
-                enabled = hasAnswer && !checking,
+                enabled = hasAnswer,
+                loading = checking,
                 modifier = modifier.testTag(LessonTestTags.EXERCISE_CHECK),
-            ) {
-                if (checking) {
-                    CircularProgressIndicator(
-                        modifier =
-                            Modifier
-                                .padding(end = MoonglishSpacing.sm)
-                                .size(MoonglishSpacing.md)
-                                .clearAndSetSemantics {},
-                    )
-                }
-                Text(text = stringResource(R.string.exercise_check), style = MoonglishTypography.label)
-            }
+            )
         }
         ExercisePhase.ANSWERED -> {
             val label = if (current.nextAction == ExerciseNextAction.NEXT) R.string.exercise_next else R.string.exercise_finish
-            Button(onClick = actions::onContinueAfterAnswer, modifier = modifier.testTag(LessonTestTags.EXERCISE_CONTINUE)) {
-                Text(text = stringResource(label), style = MoonglishTypography.label)
-            }
+            MoonglishPrimaryButton(
+                text = stringResource(label),
+                onClick = actions::onContinueAfterAnswer,
+                modifier = modifier.testTag(LessonTestTags.EXERCISE_CONTINUE),
+            )
         }
         ExercisePhase.REPEAT_INTRO ->
-            Button(onClick = actions::onStartRepeat, modifier = modifier.testTag(LessonTestTags.EXERCISE_REPEAT)) {
-                Text(text = stringResource(R.string.exercise_repeat_action), style = MoonglishTypography.label)
-            }
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.exercise_repeat_action),
+                onClick = actions::onStartRepeat,
+                modifier = modifier.testTag(LessonTestTags.EXERCISE_REPEAT),
+            )
         ExercisePhase.FEEDBACK, ExercisePhase.FINISHED -> Unit
     }
 }
@@ -233,7 +223,11 @@ private fun Prompt(
     )
 }
 
-/** Opções do exercício de escolha: linhas de rádio inteiras tocáveis, de pelo menos 48 dp (seção 6). */
+/**
+ * Opções do exercício de escolha: as alternativas da identidade nova ([MoonglishOption]), a linha inteira
+ * tocável, com 56 dp ou mais (seção 6; componentes.md, seção 2). Depois de conferir, a opção marcada ganha
+ * ícone e cor (seção 10): a certa e a escolhida errada; as outras ficam respondidas, sem marca.
+ */
 @Composable
 private fun ChoiceOptions(
     exercise: Exercise.MeaningChoice,
@@ -244,84 +238,30 @@ private fun ChoiceOptions(
     val outcome = progress.outcome
     Column(
         modifier = Modifier.selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
         exercise.options.forEachIndexed { index, option ->
             val selected = option.id == progress.selectedOptionId
-            val mark =
+            val result =
                 when {
                     outcome == null -> null
-                    option.id == exercise.correctOptionId && (outcome.correct || progress.attemptNumber == 2) -> OptionMark.CORRECT
-                    selected && !outcome.correct -> OptionMark.WRONG
-                    else -> null
+                    option.id == exercise.correctOptionId && (outcome.correct || progress.attemptNumber == 2) ->
+                        MoonglishOptionResult.CORRECT
+                    selected && !outcome.correct -> MoonglishOptionResult.WRONG
+                    else -> MoonglishOptionResult.UNMARKED
                 }
-            ChoiceOptionRow(
-                option = option,
-                index = index,
-                selected = selected,
-                mark = mark,
-                enabled = answering,
-                onSelect = { actions.onSelectOption(option.id) },
-            )
+            // Cada alternativa é dela: a do exercício seguinte não herda as cores da anterior.
+            key(option.id) {
+                MoonglishOption(
+                    text = option.text,
+                    selected = selected,
+                    onSelect = { actions.onSelectOption(option.id) },
+                    enabled = answering,
+                    result = result,
+                    modifier = Modifier.testTag(LessonTestTags.exerciseOption(index)),
+                )
+            }
         }
-    }
-}
-
-private enum class OptionMark {
-    CORRECT,
-    WRONG,
-}
-
-@Composable
-private fun ChoiceOptionRow(
-    option: ChoiceOption,
-    index: Int,
-    selected: Boolean,
-    mark: OptionMark?,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val extended = MoonglishTheme.extendedColors
-    // Texto de acerto em on-success-container sobre success-container; nunca success como texto (DD-0002).
-    val container: Color
-    val content: Color
-    when (mark) {
-        OptionMark.CORRECT -> {
-            container = extended.successContainer
-            content = extended.onSuccessContainer
-        }
-        OptionMark.WRONG -> {
-            container = colors.errorContainer
-            content = colors.onErrorContainer
-        }
-        null -> {
-            container = Color.Transparent
-            content = colors.onSurface
-        }
-    }
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
-                .clip(MoonglishShapes.medium)
-                .background(container)
-                .border(Dp.Hairline, if (selected) colors.primary else colors.outline, MoonglishShapes.medium)
-                .selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-                .padding(end = MoonglishSpacing.md)
-                .testTag(LessonTestTags.exerciseOption(index)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // A linha inteira é o rádio (selectable); o círculo é só desenho.
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.size(MoonglishSize.touchMin))
-        Text(
-            text = option.text,
-            style = MoonglishTypography.body,
-            color = content,
-            modifier = Modifier.weight(1f).padding(vertical = MoonglishSpacing.sm),
-        )
-        mark?.let { OutcomeIcon(it == OptionMark.CORRECT, tint = content) }
     }
 }
 

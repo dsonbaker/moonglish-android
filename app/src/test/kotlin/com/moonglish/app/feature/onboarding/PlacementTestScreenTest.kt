@@ -319,16 +319,17 @@ class PlacementTestScreenTest {
         node(OnboardingTestTags.placementOption(1)).performClick()
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
 
-        // Enviando: "Responder" com o carregando do próximo trecho, "Sou iniciante" desativado e o progresso no item 1.
+        // Enviando: "Responder" com o carregando do próximo trecho (o nome passa ao texto do estado, anunciado),
+        // "Sou iniciante" desativado e o progresso no item 1.
         node(OnboardingTestTags.PLACEMENT_ANSWER)
             .assertIsNotEnabled()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_next))))
+            .assertTextEquals(text(R.string.placement_loading_next))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsNotEnabled()
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         // O item 2 chegou, mas o trecho ainda não tem o primeiro quadro (Q19): a tela fica no item respondido.
-        node(OnboardingTestTags.PLACEMENT_ANSWER)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_next))))
+        node(OnboardingTestTags.PLACEMENT_ANSWER).assertTextEquals(text(R.string.placement_loading_next))
         node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(2)

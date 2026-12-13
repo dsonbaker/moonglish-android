@@ -2,7 +2,6 @@ package com.moonglish.app.feature.today
 
 import android.os.Build
 import android.os.SystemClock
-import android.provider.Settings
 import android.view.HapticFeedbackConstants
 import android.view.TextureView
 import android.view.View
@@ -64,7 +63,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -124,7 +122,6 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -160,6 +157,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -167,6 +165,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ClipStatus
 import com.moonglish.app.feature.lesson.ContentReportState
 import com.moonglish.app.feature.lesson.Countdown
@@ -2213,10 +2212,11 @@ private fun ErrorNotice(
             color = media.onMedia,
             textAlign = TextAlign.Center,
         )
-        Button(
+        MoonglishPrimaryButton(
+            text = stringResource(R.string.common_retry),
             onClick = actions::onRetryLesson,
-            modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.RETRY),
-        ) { Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label) }
+            modifier = Modifier.testTag(LessonTestTags.RETRY),
+        )
         OutlinedButton(
             onClick = onNext,
             modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(LessonTestTags.ERROR_NEXT),
@@ -2414,15 +2414,6 @@ private fun KeepScreenOn(enabled: Boolean) {
     DisposableEffect(view, enabled) {
         view.keepScreenOn = enabled
         onDispose { view.keepScreenOn = false }
-    }
-}
-
-/** "Remover animações" do Android: a escala de animação em zero. */
-@Composable
-internal fun rememberReducedMotion(): Boolean {
-    val context = LocalContext.current
-    return remember(context) {
-        Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }
 }
 

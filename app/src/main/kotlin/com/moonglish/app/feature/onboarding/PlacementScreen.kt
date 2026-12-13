@@ -7,8 +7,6 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.fadeIn
@@ -18,7 +16,6 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -41,12 +38,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -55,12 +50,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -135,6 +127,9 @@ import com.moonglish.app.data.lessons.Credit
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.placement.PlacementClip
 import com.moonglish.app.data.placement.PlacementItem
+import com.moonglish.app.designsystem.component.MoonglishOption
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.MoonglishProgressBar
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -142,11 +137,11 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.LessonCreditsSheet
 import com.moonglish.app.feature.today.LocalExerciseStillFrames
 import com.moonglish.app.feature.today.exercisePanelHeading
-import com.moonglish.app.feature.today.rememberReducedMotion
 import com.moonglish.app.feature.today.rememberScreenReaderEnabled
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import com.moonglish.app.media.ClipFrame
@@ -563,8 +558,9 @@ private fun BackDisc(onBack: () -> Unit) {
 }
 
 /**
- * A barra determinada numa pílula `media-scrim` com "Trecho N de até 8" embaixo. O leitor lê o texto uma vez, no
- * elemento que cobre a pílula, sem porcentagem; a barra anda em 350 ms (sem animação com "Remover animações").
+ * A barra grossa da identidade nova ([MoonglishProgressBar]) numa pílula `media-scrim` com "Trecho N de até 8"
+ * embaixo. O leitor lê o texto uma vez, no elemento que cobre a pílula, sem porcentagem; a barra cresce em 350 ms
+ * com o reflexo (com "Remover animações", o preenchimento novo aparece por esmaecimento, sem crescer).
  */
 @Composable
 private fun ProgressPill(
@@ -577,11 +573,6 @@ private fun ProgressPill(
 ) {
     val media = MoonglishTheme.extendedColors
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    val fraction by animateFloatAsState(
-        targetValue = (answered.toFloat() / maxItems).coerceIn(0f, 1f),
-        animationSpec = if (reducedMotion) snap() else tween(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing),
-        label = "progresso do teste",
-    )
     Box(
         modifier =
             modifier
@@ -598,12 +589,14 @@ private fun ProgressPill(
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            LinearProgressIndicator(
-                progress = { fraction },
-                modifier = Modifier.fillMaxWidth(),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.surfaceContainer,
-            )
+            // O leitor lê o progresso uma vez só, no elemento da pílula inteira: a barra fica de fora.
+            Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
+                MoonglishProgressBar(
+                    progress = answered.toFloat() / maxItems,
+                    stateDescription = text,
+                    reducedMotion = reducedMotion,
+                )
+            }
             Text(
                 text = text,
                 style = MoonglishTypography.label,
@@ -1105,7 +1098,7 @@ private fun AnsweringLayout(
                 },
             modifier = Modifier.weight(1f).clipToBounds(),
         ) {
-            PlacementPanel(item = item, state = state, actions = actions, questionFocus = questionFocus)
+            PlacementPanel(item = item, state = state, actions = actions, questionFocus = questionFocus, reducedMotion = reducedMotion)
         }
     }
 }
@@ -1342,12 +1335,11 @@ private fun CompactClipFailure(
 
 @Composable
 private fun RetryButton(onRetry: () -> Unit) {
-    Button(
+    MoonglishPrimaryButton(
+        text = stringResource(R.string.common_retry),
         onClick = onRetry,
-        modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_CLIP_RETRY),
-    ) {
-        Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label)
-    }
+        modifier = Modifier.testTag(OnboardingTestTags.PLACEMENT_CLIP_RETRY),
+    )
 }
 
 /**
@@ -1362,6 +1354,7 @@ private fun PlacementPanel(
     state: OnboardingUiState.Placement,
     actions: OnboardingActions,
     questionFocus: FocusRequester,
+    reducedMotion: Boolean,
 ) {
     MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(
@@ -1392,6 +1385,7 @@ private fun PlacementPanel(
                         item = item,
                         enabled = !state.confirming && !state.saving,
                         focus = questionFocus,
+                        reducedMotion = reducedMotion,
                         onSelect = actions::onPlacementSelect,
                     )
                 }
@@ -1405,13 +1399,17 @@ private fun PlacementPanel(
                 ) {
                     item.sendFailure?.let { failure -> SendFailureBanner(failure = failure, noticeCount = item.noticeCount) }
                     state.notice?.let { notice -> BeginnerFailureBanner(notice, state.noticeCount, state.saving, actions::onBeginnerRetry) }
-                    AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
-                    BeginnerLink(
-                        saving = state.saving,
-                        enabled = !item.sending,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        onClick = actions::onBeginner,
-                    )
+                    // "Responder" e "Sou iniciante" sem espaço entre eles: a base de 4 dp do botão já separa os dois
+                    // e o painel do pior caso continua cabendo sem rolar no A26 (V7; decisão do PM na 04b2).
+                    Column {
+                        AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
+                        BeginnerLink(
+                            saving = state.saving,
+                            enabled = !item.sending,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            onClick = actions::onBeginner,
+                        )
+                    }
                 }
             }
         }
@@ -1424,6 +1422,7 @@ private fun PlacementQuestion(
     item: PlacementTestUiState.Item,
     enabled: Boolean,
     focus: FocusRequester,
+    reducedMotion: Boolean,
     onSelect: (String) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
@@ -1453,62 +1452,23 @@ private fun PlacementQuestion(
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
         options.forEachIndexed { index, option ->
-            PlacementOptionRow(
-                option = option,
-                index = index,
-                selected = option.id == item.selectedOptionId,
-                enabled = enabled && item.answerable,
-                onSelect = { onSelect(option.id) },
-            )
+            // Sem resultado: no teste de nível nada reage a acerto ou erro (spec, parte C, item 7).
+            key(option.id) {
+                MoonglishOption(
+                    text = option.text,
+                    selected = option.id == item.selectedOptionId,
+                    onSelect = { onSelect(option.id) },
+                    enabled = enabled && item.answerable,
+                    reducedMotion = reducedMotion,
+                    modifier =
+                        Modifier
+                            .semantics {
+                                collectionItemInfo =
+                                    CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1)
+                            }.testTag(OnboardingTestTags.placementOption(index)),
+                )
+            }
         }
-    }
-}
-
-/**
- * Uma alternativa: a linha inteira é o botão de opção, com 48 dp ou mais e o texto inteiro, sem reticências.
- * Escolhida: `primary-container`, contorno `primary` de 2 dp e o círculo preenchido (a cor nunca é o único sinal).
- */
-@Composable
-private fun PlacementOptionRow(
-    option: ChoiceOption,
-    index: Int,
-    selected: Boolean,
-    enabled: Boolean,
-    onSelect: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(MoonglishRadius.md)
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
-                .clip(shape)
-                .background(if (selected) colors.primaryContainer else Color.Transparent)
-                .border(
-                    width = if (selected) MoonglishSpacing.xs / 2 else MoonglishSpacing.xs / 4,
-                    color = if (selected) colors.primary else colors.outline,
-                    shape = shape,
-                ).selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
-                .semantics { collectionItemInfo = CollectionItemInfo(rowIndex = index, rowSpan = 1, columnIndex = 0, columnSpan = 1) }
-                .padding(end = MoonglishSpacing.md)
-                .testTag(OnboardingTestTags.placementOption(index)),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        // A linha inteira é o rádio (selectable); o círculo é só desenho.
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-            colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.outline),
-            modifier = Modifier.size(MoonglishSize.touchMin),
-        )
-        Text(
-            text = option.text,
-            style = MoonglishTypography.body,
-            color = if (selected) colors.onPrimaryContainer else colors.onSurface,
-            modifier = Modifier.weight(1f).padding(vertical = MoonglishSpacing.sm),
-        )
     }
 }
 
@@ -1559,9 +1519,9 @@ private fun BeginnerFailureBanner(
 }
 
 /**
- * "Responder", ativo só com uma alternativa escolhida (desativado, o leitor diz por quê). Enviando, o indicador no
- * lugar do texto, desativado, e o leitor ouve "Carregando o próximo trecho"; nada sobre acerto. Depois de uma falha
- * ao enviar, "Tentar de novo" reenvia a mesma resposta; trocar a alternativa volta a "Responder".
+ * "Responder", ativo só com uma alternativa escolhida (desativado, o leitor diz por quê). Enviando, o estado
+ * carregando do botão principal: o indicador e "Carregando o próximo trecho", anunciado; nada sobre acerto. Depois de
+ * uma falha ao enviar, "Tentar de novo" reenvia a mesma resposta; trocar a alternativa volta a "Responder".
  */
 @Composable
 private fun AnswerButton(
@@ -1570,37 +1530,19 @@ private fun AnswerButton(
     onClick: () -> Unit,
 ) {
     val hint = stringResource(R.string.placement_answer_disabled_hint)
-    val sendingText = stringResource(R.string.placement_loading_next)
     val chosen = item.selectedOptionId != null
-    Button(
+    MoonglishPrimaryButton(
+        text = stringResource(if (item.sendFailure != null) R.string.common_retry else R.string.placement_answer),
         onClick = onClick,
         enabled = chosen && item.answerable && !busy,
+        loading = item.sending,
+        loadingText = stringResource(R.string.placement_loading_next),
         modifier =
             Modifier
                 .fillMaxWidth()
-                .heightIn(min = MoonglishSize.touchMin)
-                .semantics {
-                    when {
-                        item.sending -> {
-                            contentDescription = sendingText
-                            liveRegion = LiveRegionMode.Polite
-                        }
-                        !chosen -> stateDescription = hint
-                    }
-                }.testTag(OnboardingTestTags.PLACEMENT_ANSWER),
-    ) {
-        if (item.sending) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(MoonglishSpacing.lg).clearAndSetSemantics {},
-                strokeWidth = MoonglishSpacing.xs / 2,
-            )
-        } else {
-            Text(
-                text = stringResource(if (item.sendFailure != null) R.string.common_retry else R.string.placement_answer),
-                style = MoonglishTypography.label,
-            )
-        }
-    }
+                .semantics { if (!item.sending && !chosen) stateDescription = hint }
+                .testTag(OnboardingTestTags.PLACEMENT_ANSWER),
+    )
 }
 
 /**

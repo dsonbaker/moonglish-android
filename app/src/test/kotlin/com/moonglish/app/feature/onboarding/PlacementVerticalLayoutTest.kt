@@ -272,12 +272,7 @@ class PlacementVerticalLayoutTest {
         node(OnboardingTestTags.PLACEMENT_QUESTION).assertTextEquals(server.item(1).prompt)
         node(OnboardingTestTags.PLACEMENT_ANSWER)
             .assertIsNotEnabled()
-            .assert(
-                SemanticsMatcher.expectValue(
-                    SemanticsProperties.ContentDescription,
-                    listOf(context.getString(R.string.placement_loading_next)),
-                ),
-            )
+            .assertTextEquals(context.getString(R.string.placement_loading_next))
 
         // O primeiro quadro chega: o item respondido sai pela borda de cima e o item 2 entra de baixo, os dois juntos.
         composeRule.mainClock.autoAdvance = false

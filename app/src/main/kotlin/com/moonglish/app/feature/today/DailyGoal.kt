@@ -74,6 +74,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.progress.CountChange
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.DailyGoalRules
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -81,6 +82,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.reminder.GoalPageReminderCard
 import com.moonglish.app.feature.reminder.ReminderCardSlot
 
@@ -528,15 +530,11 @@ private fun GoalStopColumn(
                     modifier = Modifier.padding(bottom = MoonglishSpacing.sm).testTag(DailyGoalTestTags.STOP_STREAK),
                 )
             }
-            Button(
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.today_goal_more),
                 onClick = onMoreLesson,
-                modifier =
-                    Modifier
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .testTag(DailyGoalTestTags.STOP_MORE),
-            ) {
-                Text(text = stringResource(R.string.today_goal_more), style = MoonglishTypography.label)
-            }
+                modifier = Modifier.testTag(DailyGoalTestTags.STOP_MORE),
+            )
             streak?.onOpen?.let { open ->
                 TextButton(
                     colors = MoonglishComponentDefaults.textButtonColors(),
