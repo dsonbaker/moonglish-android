@@ -343,8 +343,8 @@ class ExercisePosterBackdropTest {
         const val POSTER_RGB = 0xF29858
         const val STILL_RGB = 0x3A7BD5
 
-        /** `media-background` dos tokens (o feed é sempre escuro). */
-        const val MEDIA_BACKGROUND_RGB = 0x0B0F24
+        /** `media-background` dos tokens, grafite da DD-0003 (o feed é sempre escuro). */
+        const val MEDIA_BACKGROUND_RGB = 0x160D11
 
         const val TOP_FRACTION = 0.45f
         val SIDE_INSET = 4.dp

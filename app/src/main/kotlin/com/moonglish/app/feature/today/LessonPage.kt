@@ -1797,7 +1797,8 @@ private class FocusQuietTooltipState(
 }
 
 /**
- * Anel do círculo Seguir (P39b, seção 6): `CircularProgressIndicator` determinado em `primary`, sem
+ * Anel do círculo Seguir (P39b, seção 6): `CircularProgressIndicator` determinado em `on-media` (estados.md
+ * 2.12: `primary` daria 1,87:1 sobre `media-scrim` num quadro branco; `on-media` dá 9,29:1), sem
  * trilho, com traço de 4 dp e pontas arredondadas, atrás da seta. A caixa tem 44 dp porque o M3
  * desenha o traço por dentro dela: o centro do traço fica num círculo de 40 dp, a 4 dp da borda do
  * disco, e sobram 2 dp de disco por fora, para o anel nunca encostar no vídeo (seção 16). Aparece com
@@ -1806,7 +1807,7 @@ private class FocusQuietTooltipState(
 @Composable
 private fun FollowRing(countdown: Countdown?) {
     val progress = rememberFollowProgress(countdown)
-    val color = MaterialTheme.colorScheme.primary
+    val color = MoonglishTheme.extendedColors.onMedia
     AnimatedVisibility(
         visible = countdown != null,
         enter = fadeIn(tween(MoonglishMotion.SHORT_MILLIS)),

@@ -32,6 +32,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
 
@@ -110,20 +111,25 @@ fun AccountPrivacySection(
             HorizontalDivider(color = MaterialTheme.colorScheme.outline)
             ListItem(
                 headlineContent = {
-                    Text(text = stringResource(R.string.account_privacy_link), style = MoonglishTypography.body)
+                    // Link da Política em on-surface sublinhado (estados.md 2.12, DD-0003 item 6).
+                    Text(
+                        text = stringResource(R.string.account_privacy_link),
+                        style = MoonglishTypography.body,
+                        textDecoration = MoonglishComponentDefaults.LinkDecoration,
+                    )
                 },
                 trailingContent = {
                     // O link abre no navegador do app; o ícone é só indicação visual.
                     Icon(
                         painter = painterResource(R.drawable.ic_open_in_new),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.colorScheme.onSurface,
                     )
                 },
                 colors =
                     ListItemDefaults.colors(
                         containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        headlineColor = MaterialTheme.colorScheme.primary,
+                        headlineColor = MaterialTheme.colorScheme.onSurface,
                     ),
                 modifier =
                     Modifier

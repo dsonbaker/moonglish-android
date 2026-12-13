@@ -20,6 +20,9 @@ object AndroidThemeWriter {
      * slot recebe um papel para nenhum componente cair no roxo padrão do M3. Os slots que a tabela
      * não cita (inverse*, surfaceBright, surfaceDim, on*Container de secondary e tertiary e as cores
      * fixed) usam o papel mais próximo e estão marcados com "complementar".
+     *
+     * `onError` usa `surface` desde a DD-0003 (hub): o branco de `on-primary` sobre o `error` laranja do
+     * escuro dá 2,01:1; `surface` passa nos dois temas (4,57:1 no claro, 9,26:1 no escuro).
      */
     val COLOR_SCHEME_SLOTS: List<Pair<String, String>> =
         listOf(
@@ -46,7 +49,7 @@ object AndroidThemeWriter {
             "inverseSurface" to "on-surface", // complementar
             "inverseOnSurface" to "surface", // complementar
             "error" to "error",
-            "onError" to "on-primary",
+            "onError" to "surface",
             "errorContainer" to "error-container",
             "onErrorContainer" to "on-error-container",
             "outline" to "outline",
@@ -73,9 +76,24 @@ object AndroidThemeWriter {
             "onTertiaryFixedVariant" to "on-primary-container", // complementar
         )
 
-    /** Papéis fora do Material 3, expostos pela classe de cores estendidas via `CompositionLocal`. */
+    /**
+     * Papéis fora do Material 3, expostos pela classe de cores estendidas via `CompositionLocal`.
+     *
+     * Desde a DD-0003 (hub) entram a marca (`brand`, `on-brand`), a base do botão principal
+     * (`primary-edge`) e as cores de apoio (`listen`, `reward`, `premium` e os `on-` delas). A regra de
+     * uso de cada um está na `$description` do token.
+     */
     val EXTENDED_ROLES: List<String> =
         listOf(
+            "brand",
+            "on-brand",
+            "primary-edge",
+            "listen",
+            "on-listen",
+            "reward",
+            "on-reward",
+            "premium",
+            "on-premium",
             "success",
             "success-container",
             "on-success-container",
@@ -138,7 +156,7 @@ object AndroidThemeWriter {
         sb.appendLine("val MoonglishDarkColorScheme: ColorScheme =")
         appendScheme(sb, "darkColorScheme", tokens.dark)
         sb.appendLine()
-        sb.appendLine("/** Papéis de cor do Moonglish que não existem no Material 3 (acerto, destaque da redução, mídia). */")
+        sb.appendLine("/** Papéis de cor do Moonglish que não existem no Material 3 (marca, base do botão, apoio, acerto, destaque da redução, mídia). */")
         sb.appendLine("@Immutable")
         sb.appendLine("data class MoonglishExtendedColors(")
         EXTENDED_ROLES.forEach { sb.appendLine("    val ${camel(it)}: Color,") }

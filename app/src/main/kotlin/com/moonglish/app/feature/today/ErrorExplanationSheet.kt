@@ -93,6 +93,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ErrorExplanation
 import com.moonglish.app.feature.lesson.ExplanationMediaState
@@ -334,6 +335,7 @@ internal fun ErrorExplanationContent(
                 )
             }
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = { actions.onOpenReport(ReportSource.EXPLANATION) },
                 modifier =
                     Modifier

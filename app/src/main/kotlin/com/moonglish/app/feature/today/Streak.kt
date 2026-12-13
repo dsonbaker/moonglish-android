@@ -81,6 +81,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -401,6 +402,7 @@ internal fun StreakSheetContent(
             contentAlignment = Alignment.CenterEnd,
         ) {
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = onClose,
                 modifier =
                     Modifier
@@ -457,6 +459,7 @@ internal fun StaleNumbers(
                 )
                 if (status == ProgressSyncState.FAILED) {
                     TextButton(
+                        colors = MoonglishComponentDefaults.textButtonColors(),
                         onClick = onRetry,
                         modifier =
                             Modifier

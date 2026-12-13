@@ -19,8 +19,8 @@ private val LocalMoonglishExtendedColors = staticCompositionLocalOf { MoonglishL
 
 /**
  * Esquema de cores do app. Sempre o gerado dos tokens: a cor dinâmica do Android 12+ fica
- * desligada (decisão T2), porque acerto, erro e destaque da redução têm sentido fixo e o índigo é
- * a marca.
+ * desligada (decisão T2, mantida na DD-0003), porque acerto, erro e destaque da redução têm sentido
+ * fixo e o vermelho é a marca.
  */
 fun moonglishColorScheme(darkTheme: Boolean): ColorScheme = if (darkTheme) MoonglishDarkColorScheme else MoonglishLightColorScheme
 
@@ -43,7 +43,12 @@ fun MoonglishTheme(
     }
 }
 
-/** Acesso aos papéis de cor fora do Material 3 (acerto, destaque da redução, mídia). */
+/**
+ * Acesso aos papéis de cor fora do Material 3: marca (`brand`, `onBrand`), base do botão principal
+ * (`primaryEdge`), apoio (`listen`, `reward`, `premium` e os `on-` deles), acerto, destaque da
+ * redução e mídia. Uso: `MoonglishTheme.extendedColors.brand`. A regra de cada papel está na
+ * DD-0003 do hub (por exemplo, `brand` não é cor de texto pequeno nem de erro).
+ */
 object MoonglishTheme {
     val extendedColors: MoonglishExtendedColors
         @Composable

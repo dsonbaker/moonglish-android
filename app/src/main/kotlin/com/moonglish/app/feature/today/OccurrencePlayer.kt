@@ -30,7 +30,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -522,7 +521,8 @@ private fun PageBottom(
                 val duration = clip.durationMs
                 if (!isCurrent || duration <= 0) 0f else (position().toFloat() / duration).coerceIn(0f, 1f)
             },
-            color = MaterialTheme.colorScheme.primary,
+            // Tempo já tocado em brand, como na barra do trecho (estados.md 2.12, DD-0003 item 2).
+            color = extended.brand,
             trackColor = extended.mediaScrim,
             drawStopIndicator = {},
             modifier = Modifier.fillMaxWidth().clearAndSetSemantics {},

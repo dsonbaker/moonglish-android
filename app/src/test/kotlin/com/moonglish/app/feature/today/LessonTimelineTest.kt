@@ -36,7 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
-import com.moonglish.app.designsystem.generated.MoonglishDarkColorScheme
+import com.moonglish.app.designsystem.generated.MoonglishDarkExtendedColors
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -521,7 +521,7 @@ class LessonTimelineTest {
 
         /**
          * Fração preenchida da barra: até o último pixel da linha do meio na cor do tempo já tocado
-         * (`primary`). Desde o P36 a bolinha de início fica sobre a ponta esquerda da barra, então a
+         * (`brand` desde a DD-0003, antes `primary`). Desde o P36 a bolinha de início fica sobre a ponta esquerda da barra, então a
          * cor não pode mais ser lida no primeiro pixel nem os pixels contados a partir dele.
          */
         fun measuredFraction(): Float {
@@ -531,7 +531,7 @@ class LessonTimelineTest {
                     .captureToImage()
                     .toPixelMap()
             val y = pixels.height / 2
-            val lastFilled = (0 until pixels.width).lastOrNull { x -> pixels[x, y] == MoonglishDarkColorScheme.primary } ?: return 0f
+            val lastFilled = (0 until pixels.width).lastOrNull { x -> pixels[x, y] == MoonglishDarkExtendedColors.brand } ?: return 0f
             return (lastFilled + 1).toFloat() / pixels.width
         }
 

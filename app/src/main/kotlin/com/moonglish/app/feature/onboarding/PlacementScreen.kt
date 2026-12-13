@@ -56,6 +56,7 @@ import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
@@ -139,6 +140,7 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.LessonCreditsSheet
@@ -1407,7 +1409,7 @@ private fun PlacementPanel(
                     BeginnerLink(
                         saving = state.saving,
                         enabled = !item.sending,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         onClick = actions::onBeginner,
                     )
                 }
@@ -1544,6 +1546,7 @@ private fun BeginnerFailureBanner(
             modifier = Modifier.testTag(OnboardingTestTags.PLACEMENT_NOTICE),
             action = {
                 TextButton(
+                    colors = MoonglishComponentDefaults.textButtonColors(contentColor = LocalContentColor.current),
                     onClick = onRetry,
                     enabled = !saving,
                     modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.PLACEMENT_RETRY),
@@ -1601,7 +1604,7 @@ private fun AnswerButton(
 }
 
 /**
- * "Sou iniciante, começar do A1" (M10), botão de texto em [color] (`on-media` no pé, `primary` no painel); gravando,
+ * "Sou iniciante, começar do A1" (M10), botão de texto em [color] (`on-media` no pé, `on-surface` no painel, DD-0003); gravando,
  * o carregando no lugar do texto. Desativado enquanto a resposta é enviada.
  */
 @Composable
@@ -1668,6 +1671,7 @@ private fun BeginnerConfirmDialog(
         text = { Text(text = stringResource(R.string.placement_beginner_confirm_body), style = MoonglishTypography.body) },
         confirmButton = {
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = onConfirm,
                 modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.CONFIRM_ACCEPT),
             ) {
@@ -1676,6 +1680,7 @@ private fun BeginnerConfirmDialog(
         },
         dismissButton = {
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = onCancel,
                 modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(OnboardingTestTags.CONFIRM_CANCEL),
             ) {

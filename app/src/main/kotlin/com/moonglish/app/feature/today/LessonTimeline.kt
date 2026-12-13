@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.systemGestureExclusion
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableFloatState
@@ -220,7 +219,8 @@ private fun TimelineTrack(
         }
     val hasLoop = loop != null
     val dragging = session.loopDragging != null
-    val played = MaterialTheme.colorScheme.primary
+    // Tempo já tocado em brand (estados.md 2.12): 4,67:1 contra o trilho; primary daria 3,71:1.
+    val played = MoonglishTheme.extendedColors.brand
     val highlight = MoonglishTheme.extendedColors.onMedia
     Box(
         modifier =

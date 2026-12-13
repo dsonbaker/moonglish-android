@@ -488,7 +488,8 @@ private fun ShellNavigation(
 /**
  * Aba da barra só com o ícone (estados.md, seção 9, P35). O nome da aba é o `contentDescription`
  * do ícone e aparece numa dica no toque longo, sem trocar de aba (P35b). Selecionada: ícone
- * preenchido em `primary`; não selecionada: ícone só com contorno em `on-surface-variant`; sem
+ * preenchido em `brand` (estados.md 2.12; `primary` daria 3,84:1 sobre `media-background`); não
+ * selecionada: ícone só com contorno em `on-surface-variant`; sem
  * pílula, com o indicador transparente (P35c). As cores vêm do tema da barra: os papéis do tema
  * escuro em todas as abas (P37a).
  */
@@ -538,7 +539,7 @@ private fun TabBarItem(
             navigationSuiteType = navigationSuiteType,
             colors =
                 ShortNavigationBarItemDefaults.colors(
-                    selectedIconColor = colorScheme.primary,
+                    selectedIconColor = MoonglishTheme.extendedColors.brand,
                     selectedIndicatorColor = Color.Transparent,
                     unselectedIconColor = colorScheme.onSurfaceVariant,
                 ),

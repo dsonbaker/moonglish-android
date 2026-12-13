@@ -91,6 +91,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.requestFocusAfterFrame
@@ -274,6 +275,7 @@ fun ReminderOfferCard(
             }
             val later: @Composable (Modifier) -> Unit = { buttonModifier ->
                 TextButton(
+                    colors = MoonglishComponentDefaults.textButtonColors(),
                     onClick = slot.onLater,
                     modifier = buttonModifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.CARD_LATER),
                 ) { Text(text = stringResource(R.string.done_reminder_later), style = MoonglishTypography.label) }
@@ -464,6 +466,7 @@ internal fun ReminderSheetContent(
             ) { Text(text = stringResource(R.string.reminder_enable), style = MoonglishTypography.label) }
         }
         TextButton(
+            colors = MoonglishComponentDefaults.textButtonColors(),
             onClick = onLater,
             modifier =
                 Modifier
@@ -625,6 +628,7 @@ private fun ReminderTimeDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = { onConfirm(LocalTime.of(picker.hour, picker.minute)) },
                 modifier = Modifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.TIME_SAVE),
             ) { Text(text = stringResource(R.string.notifications_time_save), style = MoonglishTypography.label) }
@@ -644,7 +648,11 @@ private fun ReminderTimeDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = MoonglishSize.touchMin)) {
+            TextButton(
+                onClick = onDismiss,
+                colors = MoonglishComponentDefaults.textButtonColors(),
+                modifier = Modifier.heightIn(min = MoonglishSize.touchMin),
+            ) {
                 Text(text = stringResource(R.string.notifications_time_cancel), style = MoonglishTypography.label)
             }
         },

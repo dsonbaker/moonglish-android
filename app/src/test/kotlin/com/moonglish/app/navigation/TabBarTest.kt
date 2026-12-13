@@ -90,8 +90,9 @@ import kotlin.math.roundToInt
 /**
  * Barra de abas só com ícones no Android (estados.md 2.5, seção 9, "Barra de abas (P35)"): sem nome
  * visível, nome no leitor de tela e na dica do toque longo, aba selecionada pelo ícone preenchido
- * em `primary` sem pílula, barra de 48 dp acima do inset de navegação (P35f) com alvos de pelo
- * menos 48 x 48 dp; e, desde a versão 2.7, a barra sempre na cor de Hoje (P37a). Desenho real
+ * em `brand` (`primary` até a DD-0003) sem pílula, barra de 48 dp acima do inset de navegação
+ * (P35f) com alvos de pelo menos 48 x 48 dp; e, desde a versão 2.7, a barra sempre na cor de Hoje
+ * (P37a). Desenho real
  * (gráficos nativos) para conferir as cores nos pixels.
  */
 @RunWith(AndroidJUnit4::class)
@@ -216,7 +217,7 @@ class TabBarTest {
         val onToday =
             BarColors(
                 container = MoonglishDarkExtendedColors.mediaBackground,
-                selected = MoonglishDarkColorScheme.primary,
+                selected = MoonglishDarkExtendedColors.brand,
                 unselected = MoonglishDarkColorScheme.onSurfaceVariant,
             )
         val todayPixels = capture()
@@ -375,7 +376,7 @@ class TabBarTest {
         val barColors =
             BarColors(
                 container = MoonglishDarkExtendedColors.mediaBackground,
-                selected = MoonglishDarkColorScheme.primary,
+                selected = MoonglishDarkExtendedColors.brand,
                 unselected = MoonglishDarkColorScheme.onSurfaceVariant,
             )
         val bar =
@@ -499,7 +500,7 @@ class TabBarTest {
         }
     }
 
-    /** Selecionada em `primary`; as outras em `on-surface-variant`, sem pixel em `primary`. */
+    /** Selecionada em `brand` (DD-0003); as outras em `on-surface-variant`, sem pixel em `brand`. */
     private fun assertIconColors(
         pixels: PixelMap,
         selected: TopLevelDestination,
@@ -508,10 +509,10 @@ class TabBarTest {
         TopLevelDestination.entries.forEach { destination ->
             val iconPixels = pixelsIn(pixels, iconRect(destination))
             if (destination == selected) {
-                assertTrue("${destination.name} em primary", iconPixels.any { it.isClose(colors.selected) })
+                assertTrue("${destination.name} em brand", iconPixels.any { it.isClose(colors.selected) })
             } else {
                 assertTrue("${destination.name} em on-surface-variant", iconPixels.any { it.isClose(colors.unselected) })
-                assertTrue("${destination.name} sem primary", iconPixels.none { it.isClose(colors.selected) })
+                assertTrue("${destination.name} sem brand", iconPixels.none { it.isClose(colors.selected) })
             }
         }
     }

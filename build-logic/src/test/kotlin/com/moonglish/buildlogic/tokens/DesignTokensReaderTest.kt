@@ -122,11 +122,100 @@ class DesignTokensReaderTest {
         assertTrue(error.message!!.contains("ausentes"))
     }
 
+    /** Tema com todos os papéis que o gerador conhece (os 31 da DD-0003), mais [extra] e sem [omit]. */
+    private fun fullTheme(
+        overrides: Map<String, String>,
+        extra: List<String> = emptyList(),
+        omit: Set<String> = emptySet(),
+    ): Map<String, Any?> {
+        val roles =
+            (AndroidThemeWriter.COLOR_SCHEME_SLOTS.map { it.second } + AndroidThemeWriter.EXTENDED_ROLES + extra)
+                .distinct() - omit
+        val entries =
+            roles.joinToString(",\n") { role ->
+                val alias = overrides[role] ?: "color.palette.ink"
+                "\"$role\": { \"${'$'}value\": \"{$alias}\" }"
+            }
+        return json("""{ "color": { "${'$'}type": "color", $entries } }""")
+    }
+
+    private val newRoles =
+        listOf("brand", "on-brand", "primary-edge", "listen", "on-listen", "reward", "on-reward", "premium", "on-premium")
+
+    @Test
+    fun extendedColorsExposeTheNineRolesOfDd0003() {
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                fullTheme(mapOf("brand" to "color.palette.indigo44", "primary-edge" to "color.palette.white")),
+                fullTheme(mapOf("brand" to "color.palette.indigo44", "primary-edge" to "color.palette.ink")),
+            )
+
+        val kotlin = AndroidThemeWriter.colorSchemesKotlin("com.example", tokens)
+
+        assertTrue(AndroidThemeWriter.EXTENDED_ROLES.containsAll(newRoles))
+        listOf("brand", "onBrand", "primaryEdge", "listen", "onListen", "reward", "onReward", "premium", "onPremium")
+            .forEach { assertTrue("falta $it na classe estendida", kotlin.contains("    val $it: Color,")) }
+        assertTrue(kotlin.contains("brand = Color(0xFF3B5BDB),"))
+        assertTrue(kotlin.contains("primaryEdge = Color(0xFFFFFFFF),"))
+        assertTrue(kotlin.contains("primaryEdge = Color(0xFF121420),"))
+        newRoles.forEach { role ->
+            assertTrue("$role não pode ir para o ColorScheme", AndroidThemeWriter.COLOR_SCHEME_SLOTS.none { it.second == role })
+        }
+    }
+
+    @Test
+    fun onErrorUsesSurfaceInBothThemes() {
+        assertEquals("surface", AndroidThemeWriter.COLOR_SCHEME_SLOTS.toMap().getValue("onError"))
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                fullTheme(mapOf("surface" to "color.palette.white", "on-primary" to "color.palette.ink")),
+                fullTheme(mapOf("surface" to "color.palette.ink", "on-primary" to "color.palette.white")),
+            )
+
+        val kotlin = AndroidThemeWriter.colorSchemesKotlin("com.example", tokens)
+
+        assertTrue(kotlin.contains("onError = Color(0xFFFFFFFF), // surface"))
+        assertTrue(kotlin.contains("onError = Color(0xFF121420), // surface"))
+    }
+
+    @Test
+    fun colorSchemeWriterRejectsRolesWithoutDestination() {
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                fullTheme(emptyMap(), extra = listOf("sparkle")),
+                fullTheme(emptyMap(), extra = listOf("sparkle")),
+            )
+
+        val error =
+            assertThrows(DesignTokenException::class.java) {
+                AndroidThemeWriter.colorSchemesKotlin("com.example", tokens)
+            }
+        assertTrue(error.message!!.contains("sem destino"))
+        assertTrue(error.message!!.contains("sparkle"))
+    }
+
+    @Test
+    fun colorSchemeWriterRejectsMissingNewRole() {
+        val withoutPremium = fullTheme(emptyMap(), omit = setOf("on-premium"))
+        val tokens = DesignTokensReader.parse(core, withoutPremium, withoutPremium)
+
+        val error =
+            assertThrows(DesignTokenException::class.java) {
+                AndroidThemeWriter.colorSchemesKotlin("com.example", tokens)
+            }
+        assertTrue(error.message!!.contains("on-premium"))
+    }
+
     @Test
     fun namesFollowKotlinConventions() {
         assertEquals("onSurfaceVariant", AndroidThemeWriter.camel("on-surface-variant"))
         assertEquals("touchMin", AndroidThemeWriter.camel("touch-min"))
         assertEquals("SHORT", AndroidThemeWriter.constant("short"))
         assertEquals("brand_indigo", AndroidThemeWriter.snake("brand.indigo"))
+        assertEquals("primaryEdge", AndroidThemeWriter.camel("primary-edge"))
+        assertEquals("onPremium", AndroidThemeWriter.camel("on-premium"))
     }
 }

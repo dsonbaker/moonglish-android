@@ -22,6 +22,7 @@ object MoonglishSpacing {
 object MoonglishRadius {
     val sm: Dp = 8.dp
     val md: Dp = 12.dp
+    val button: Dp = 16.dp
     val lg: Dp = 20.dp
     val full: Shape = CircleShape
 }
@@ -43,6 +44,7 @@ object MoonglishSize {
 
 /** Durações de movimento em milissegundos (token motion.duration.*). */
 object MoonglishMotion {
+    const val XSHORT_MILLIS: Int = 150
     const val SHORT_MILLIS: Int = 200
     const val MEDIUM_MILLIS: Int = 350
 }

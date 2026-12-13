@@ -47,6 +47,7 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import kotlinx.coroutines.launch
 
@@ -174,13 +175,19 @@ fun ConsentSheetContent(
             BodyText(R.string.analytics_consent_why)
             BodyText(R.string.analytics_consent_choice)
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = onOpenPrivacyPolicy,
                 modifier =
                     Modifier
                         .heightIn(min = MoonglishSize.touchMin)
                         .testTag(ConsentTestTags.POLICY),
             ) {
-                Text(text = stringResource(R.string.analytics_consent_policy), style = MoonglishTypography.label)
+                // Link da Política em on-surface sublinhado (estados.md 2.12, DD-0003 item 6).
+                Text(
+                    text = stringResource(R.string.analytics_consent_policy),
+                    style = MoonglishTypography.label,
+                    textDecoration = MoonglishComponentDefaults.LinkDecoration,
+                )
             }
         }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)

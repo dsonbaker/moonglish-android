@@ -58,6 +58,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.lesson.ExerciseNextAction
 import com.moonglish.app.feature.lesson.ExercisePhase
@@ -364,6 +365,7 @@ private fun Gap(
     )
     val answering = progress.phase == ExercisePhase.ANSWERING
     OutlinedTextField(
+        colors = MoonglishComponentDefaults.outlinedTextFieldColors(),
         state = gapAnswer,
         modifier = Modifier.fillMaxWidth().testTag(LessonTestTags.EXERCISE_GAP_FIELD),
         readOnly = !answering,

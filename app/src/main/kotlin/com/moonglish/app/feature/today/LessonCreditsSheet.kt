@@ -45,6 +45,7 @@ import com.moonglish.app.data.lessons.Credit
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import kotlinx.coroutines.launch
 
@@ -146,6 +147,7 @@ internal fun LessonCreditsContent(
             contentAlignment = Alignment.CenterEnd,
         ) {
             TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
                 onClick = onClose,
                 modifier =
                     Modifier
