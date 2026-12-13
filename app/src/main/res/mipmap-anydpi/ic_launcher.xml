@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Ícone provisório até o illustration-motion entregar o ícone do app. -->
+<!-- Ícone do app: logo A da identidade nova. Fundo na cor da marca (color.brand.red dos tokens). -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/moonglish_brand_indigo" />
+    <background android:drawable="@color/moonglish_brand_red" />
     <foreground android:drawable="@drawable/ic_launcher_foreground" />
-    <monochrome android:drawable="@drawable/ic_launcher_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_monochrome" />
 </adaptive-icon>

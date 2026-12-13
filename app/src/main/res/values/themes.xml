@@ -3,12 +3,13 @@
     <!--
         Splash do sistema (S-01, OB-01) pela Splash Screen API. Sem splash próprio depois: o app
         troca para Theme.Moonglish assim que o primeiro quadro do Compose fica pronto.
-        Cores vêm de tokens_colors.xml, gerado de design/tokens do hub.
+        Fundo na cor da marca (color.brand.red, de tokens_colors.xml) com a frente do ícone (logo A).
+        Parent sem IconBackground: o fundo do ícone seria um segundo círculo sobre o mesmo vermelho.
+        A lua tem raio 28 na grade de 108, dentro do círculo que o sistema recorta (2/3 do ícone).
     -->
-    <style name="Theme.Moonglish.Splash" parent="Theme.SplashScreen.IconBackground">
-        <item name="windowSplashScreenBackground">@color/moonglish_surface</item>
+    <style name="Theme.Moonglish.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/moonglish_brand_red</item>
         <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
-        <item name="windowSplashScreenIconBackgroundColor">@color/moonglish_brand_indigo</item>
         <item name="postSplashScreenTheme">@style/Theme.Moonglish</item>
     </style>
 

@@ -2,6 +2,7 @@ package com.moonglish.buildlogic.tokens
 
 import groovy.json.JsonSlurper
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,7 +19,10 @@ class DesignTokensReaderTest {
             {
               "color": {
                 "${'$'}type": "color",
-                "brand": { "indigo": { "${'$'}value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#3B5BDB" } } },
+                "brand": {
+                  "indigo": { "${'$'}value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#3B5BDB" } },
+                  "red": { "${'$'}value": { "colorSpace": "srgb", "components": [1, 0, 0.251], "hex": "#FF0040" } }
+                },
                 "palette": {
                   "white": { "${'$'}value": { "colorSpace": "srgb", "components": [1, 1, 1], "hex": "#FFFFFF" } },
                   "ink": { "${'$'}value": { "colorSpace": "srgb", "components": [0, 0, 0], "hex": "#121420" } },
@@ -210,11 +214,48 @@ class DesignTokensReaderTest {
     }
 
     @Test
+    fun colorResourcesEmitBrandRedForIconAndSplash() {
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                theme("color.palette.indigo44", "color.palette.white"),
+                theme("color.palette.white", "color.palette.ink"),
+            )
+        val brandRed = listOf("color.brand.red")
+
+        val light = AndroidThemeWriter.colorResourcesXml(tokens, dark = false, themedRoles = listOf("surface"), coreColors = brandRed)
+        val dark = AndroidThemeWriter.colorResourcesXml(tokens, dark = true, themedRoles = listOf("surface"), coreColors = brandRed)
+
+        assertTrue(light.contains("<color name=\"moonglish_brand_red\">#FFFF0040</color>"))
+        assertFalse(light.contains("brand_indigo"))
+        // Cor do núcleo não muda com o tema: só values/ a declara.
+        assertFalse(dark.contains("brand_red"))
+        assertTrue(dark.contains("<color name=\"moonglish_surface\">#FF121420</color>"))
+    }
+
+    @Test
+    fun colorResourcesRejectUnknownCoreColor() {
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                theme("color.palette.indigo44", "color.palette.white"),
+                theme("color.palette.white", "color.palette.ink"),
+            )
+
+        val error =
+            assertThrows(DesignTokenException::class.java) {
+                AndroidThemeWriter.colorResourcesXml(tokens, dark = false, themedRoles = emptyList(), coreColors = listOf("color.brand.blue"))
+            }
+        assertTrue(error.message!!.contains("color.brand.blue"))
+    }
+
+    @Test
     fun namesFollowKotlinConventions() {
         assertEquals("onSurfaceVariant", AndroidThemeWriter.camel("on-surface-variant"))
         assertEquals("touchMin", AndroidThemeWriter.camel("touch-min"))
         assertEquals("SHORT", AndroidThemeWriter.constant("short"))
         assertEquals("brand_indigo", AndroidThemeWriter.snake("brand.indigo"))
+        assertEquals("brand_red", AndroidThemeWriter.snake("brand.red"))
         assertEquals("primaryEdge", AndroidThemeWriter.camel("primary-edge"))
         assertEquals("onPremium", AndroidThemeWriter.camel("on-premium"))
     }

@@ -132,9 +132,10 @@ android {
 
 designTokens {
     packageName.set("com.moonglish.app.designsystem.generated")
-    // Cores que o XML precisa (splash do sistema, fundo da janela, ícone).
+    // Cores que o XML precisa: fundo da janela (surface), fundo do ícone e da abertura (brand.red)
+    // e a camada monocromática do ícone (neutral.100).
     xmlThemedColorRoles.set(listOf("surface"))
-    xmlCoreColors.set(listOf("color.brand.indigo", "color.palette.neutral.100"))
+    xmlCoreColors.set(listOf("color.brand.red", "color.palette.neutral.100"))
 }
 
 ktlint {

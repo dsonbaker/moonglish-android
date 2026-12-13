@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Camada monocromática do ícone (ícone temático do Android 13+): silhueta de uma cor do rosto do
+    logo A. O sistema usa só o alfa e pinta com a cor do tema. Um caminho com fillType evenOdd:
+    lua (corpo) com as pupilas e a boca vazadas e o brilho de cada olho cheio dentro do vão. A boca
+    vazada é o contorno da boca com o traço de 2 do SVG (buffer de 1, cantos redondos), para ter a
+    mesma espessura da frente. Mesmas coordenadas de ic_launcher_foreground.xml (grade 108).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path
+        android:name="silhueta"
+        android:fillColor="@color/moonglish_palette_neutral_100"
+        android:fillType="evenOdd"
+        android:pathData="M26,54 A28,27 0 1,0 82,54 A28,27 0 1,0 26,54 Z M44.48,44.88 H44.48 A3.4,3.4 0 0,1 47.88,48.28 V53.72 A3.4,3.4 0 0,1 44.48,57.12 H44.48 A3.4,3.4 0 0,1 41.08,53.72 V48.28 A3.4,3.4 0 0,1 44.48,44.88 Z M63.52,44.88 H63.52 A3.4,3.4 0 0,1 66.92,48.28 V53.72 A3.4,3.4 0 0,1 63.52,57.12 H63.52 A3.4,3.4 0 0,1 60.12,53.72 V48.28 A3.4,3.4 0 0,1 63.52,44.88 Z M49.64,63.52 L49.05,63.05 L48.78,62.94 L48.49,62.92 L48.20,62.99 L47.95,63.13 L47.75,63.34 L47.65,63.50 L47.57,63.78 L47.57,64.08 L47.66,64.35 L48.35,65.74 L48.84,66.60 L49.55,67.70 L50.06,68.37 L50.79,69.19 L51.32,69.65 L51.91,70.08 L52.50,70.38 L53.10,70.59 L53.73,70.69 L54.04,70.70 L54.58,70.65 L54.98,70.56 L55.50,70.38 L55.86,70.21 L56.37,69.89 L56.68,69.65 L57.21,69.19 L57.69,68.67 L57.96,68.35 L58.45,67.70 L58.93,66.97 L59.41,66.17 L59.88,65.29 L60.34,64.35 L60.41,64.17 L60.44,63.98 L60.43,63.78 L60.39,63.59 L60.30,63.42 L60.12,63.19 L59.88,63.02 L59.70,62.96 L59.41,62.92 L59.22,62.94 L59.04,63.01 L58.87,63.10 L58.15,63.68 L57.33,64.26 L56.72,64.60 L56.12,64.87 L55.53,65.08 L54.95,65.21 L54.38,65.29 L53.62,65.29 L53.05,65.21 L52.47,65.08 L51.88,64.87 L51.48,64.70 L50.88,64.38 L50.26,63.99 Z M44.21,48.31 A1.63,1.63 0 1,0 47.47,48.31 A1.63,1.63 0 1,0 44.21,48.31 Z M63.25,48.31 A1.63,1.63 0 1,0 66.51,48.31 A1.63,1.63 0 1,0 63.25,48.31 Z" />
+</vector>
