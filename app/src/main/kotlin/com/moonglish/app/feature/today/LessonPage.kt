@@ -228,6 +228,15 @@ object LessonTestTags {
     /** A região do resultado antes da resposta: já na árvore, vazia, para o resultado ser anunciado. */
     const val EXERCISE_FEEDBACK_REGION = "lesson_exercise_feedback_region"
 
+    /** O lugar do resultado por cima da área do vídeo (05g), com a região do resultado dentro. */
+    const val EXERCISE_RESULT_AREA = "lesson_exercise_result_area"
+
+    /** A parte que rola do painel do exercício (enunciado e resposta). */
+    const val EXERCISE_SCROLL = "lesson_exercise_scroll"
+
+    /** O rodapé fixo do painel, com o botão principal ("Conferir resposta" e os que ocupam o lugar dele). */
+    const val EXERCISE_FOOTER = "lesson_exercise_footer"
+
     const val OFFLINE_BANNER = "lesson_offline_banner"
     const val COLLAPSE_EXERCISE = "lesson_collapse_exercise"
     const val POSTER = "lesson_poster"
@@ -705,60 +714,85 @@ private fun ExerciseLayout(
 ) {
     val reducedMotion = rememberReducedMotion()
     val imeOpen = WindowInsets.isImeVisible
-    Column(Modifier.fillMaxSize().imePadding()) {
-        if (imeOpen) {
-            KeyboardStrip(content, session)
-        } else {
-            ExerciseTop(content, session, topHeight)
-        }
-        AnimatedVisibility(
-            visibleState = panelState,
-            enter =
-                if (reducedMotion) {
-                    fadeIn(tween(MoonglishMotion.SHORT_MILLIS))
-                } else {
-                    slideInVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
-                },
-            exit =
-                if (reducedMotion) {
-                    fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
-                } else {
-                    slideOutVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
-                },
-            modifier = Modifier.weight(1f).clipToBounds(),
-        ) {
-            ExercisePanel(
-                onCollapse = content.actions::onCollapseExercise,
-                gesture = content.exerciseGesture,
-                focusContentOnOpen = session.exerciseReopened,
-                opened = { panelState.isIdle && panelState.currentState },
-                keyboardOpen = imeOpen,
-                header = {
-                    InARowRegion(
-                        count = session.exercise?.shownInARow,
-                        play = content.playReaction,
-                        reducedMotion = reducedMotion,
-                        milestone = content.starMarker != null,
-                        onStarTarget = { content.starAnchor.target = it },
-                        modifier = Modifier.padding(start = MoonglishSpacing.lg),
-                    )
-                },
-                footer = { ExerciseFooter(content.exercises, session.exercise, content.gapAnswer, content.actions) },
-            ) { headingFocus ->
-                if (content.offline) {
-                    OfflineBanner(
-                        container = MaterialTheme.colorScheme.surfaceContainer,
-                        content = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.fillMaxWidth(),
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().imePadding()) {
+            if (imeOpen) {
+                KeyboardStrip(content, session)
+            } else {
+                ExerciseTop(content, session, topHeight)
+            }
+            AnimatedVisibility(
+                visibleState = panelState,
+                enter =
+                    if (reducedMotion) {
+                        fadeIn(tween(MoonglishMotion.SHORT_MILLIS))
+                    } else {
+                        slideInVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
+                    },
+                exit =
+                    if (reducedMotion) {
+                        fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
+                    } else {
+                        slideOutVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { fullHeight -> fullHeight }
+                    },
+                modifier = Modifier.weight(1f).clipToBounds(),
+            ) {
+                ExercisePanel(
+                    onCollapse = content.actions::onCollapseExercise,
+                    gesture = content.exerciseGesture,
+                    focusContentOnOpen = session.exerciseReopened,
+                    opened = { panelState.isIdle && panelState.currentState },
+                    keyboardOpen = imeOpen,
+                    header = {
+                        InARowRegion(
+                            count = session.exercise?.shownInARow,
+                            play = content.playReaction,
+                            reducedMotion = reducedMotion,
+                            milestone = content.starMarker != null,
+                            onStarTarget = { content.starAnchor.target = it },
+                            modifier = Modifier.padding(start = MoonglishSpacing.lg),
+                        )
+                    },
+                    footer = { ExerciseFooter(content.exercises, session.exercise, content.gapAnswer, content.actions) },
+                ) { headingFocus ->
+                    if (content.offline) {
+                        OfflineBanner(
+                            container = MaterialTheme.colorScheme.surfaceContainer,
+                            content = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                    ExerciseContent(
+                        exercises = content.exercises,
+                        progress = session.exercise,
+                        gapAnswer = content.gapAnswer,
+                        actions = content.actions,
+                        headingFocus = headingFocus,
+                        playReaction = content.playReaction,
                     )
                 }
-                ExerciseContent(
+            }
+        }
+        // O resultado da resposta por cima da área do vídeo parado (05g): entre as colunas de controles e abaixo
+        // da barra de status, como a legenda, preso à borda de baixo do vídeo; lido com o painel. No tema do
+        // sistema, como o painel. Não recebe toque.
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(topHeight)
+                    .windowInsetsPadding(WindowInsets.statusBars)
+                    .padding(horizontal = MoonglishSize.touchMin + MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
+                    .testTag(LessonTestTags.EXERCISE_RESULT_AREA),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+                ExerciseResult(
                     exercises = content.exercises,
                     progress = session.exercise,
-                    gapAnswer = content.gapAnswer,
-                    actions = content.actions,
-                    headingFocus = headingFocus,
                     playReaction = content.playReaction,
+                    modifier = Modifier.semantics { traversalIndex = TRAVERSAL_EXERCISE_PANEL },
                 )
             }
         }
@@ -2332,13 +2366,24 @@ private fun ExercisePanel(
                             .weight(1f)
                             .exercisePanelGesture(gestureConnection)
                             .verticalScroll(scroll)
-                            .padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.md),
+                            .padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.md)
+                            .testTag(LessonTestTags.EXERCISE_SCROLL),
                     verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
                 ) {
                     content(headingFocus)
                 }
-                // O botão do exercício fica fixo no rodapé, fora da rolagem: nunca coberto (seção 14).
-                Box(Modifier.fillMaxWidth().padding(start = MoonglishSpacing.lg, end = MoonglishSpacing.lg, bottom = MoonglishSpacing.md)) {
+                // O botão do exercício fica fixo no rodapé, fora da rolagem: nunca coberto (seção 14). Em cima,
+                // o mesmo espaço das laterais (`space.lg`, 05g): sem ele, o botão parecia cortado pela rolagem.
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            start = MoonglishSpacing.lg,
+                            top = MoonglishSpacing.lg,
+                            end = MoonglishSpacing.lg,
+                            bottom = MoonglishSpacing.md,
+                        ).testTag(LessonTestTags.EXERCISE_FOOTER),
+                ) {
                     footer()
                 }
             }

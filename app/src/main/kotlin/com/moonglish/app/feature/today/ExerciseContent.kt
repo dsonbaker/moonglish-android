@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -92,36 +91,51 @@ internal fun ExerciseContent(
     }
     val exercise = exercises.getOrNull(current.index)
     Prompt(exercise, headingFocus)
-    // A resposta e a região do resultado juntas, sem espaço entre elas: a região vazia não ocupa nada,
-    // e com o resultado traz o mesmo espaço de antes.
-    Column(Modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-            when (exercise) {
-                is Exercise.MeaningChoice -> ChoiceOptions(exercise, current, actions)
-                is Exercise.ListenGap -> Gap(exercise, current, gapAnswer, actions)
-                null -> Unit
-            }
+    // O resultado da resposta não fica aqui: aparece por cima da área do vídeo ([ExerciseResult], 05g).
+    Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+        when (exercise) {
+            is Exercise.MeaningChoice -> ChoiceOptions(exercise, current, actions)
+            is Exercise.ListenGap -> Gap(exercise, current, gapAnswer, actions)
+            null -> Unit
         }
-        val outcome = current.outcome
-        PoliteStatusRegion(
-            shownTag = LessonTestTags.EXERCISE_FEEDBACK,
-            emptyTag = LessonTestTags.EXERCISE_FEEDBACK_REGION,
-            content =
-                outcome?.let { answered ->
-                    {
-                        Spacer(Modifier.height(MoonglishSpacing.sm))
-                        FeedbackBanner(
-                            correct = answered.correct,
-                            xp = current.outcomeXp?.takeIf { answered.correct && it > 0 },
-                            expectedAnswer = answered.expectedAnswer.takeIf { current.showsExpectedAnswer },
-                            expectedInEnglish = exercise is Exercise.ListenGap,
-                            reaction = current.mascotReaction(),
-                            playReaction = playReaction,
-                        )
-                    }
-                },
-        )
     }
+}
+
+/**
+ * O resultado da resposta (identidade nova, 05g, pedido do dono): por cima da área do vídeo parado, não no
+ * painel. Depois de conferir, a faixa "Você acertou." com o XP ("+10 XP") e o Lumi comemorando, ou "Não era
+ * essa resposta." (com a resposta certa na segunda tentativa errada) e o Lumi encorajando, anunciada pelo
+ * leitor de tela como mensagem de status educada ([PoliteStatusRegion], sempre na árvore). [modifier] diz
+ * onde: a área do vídeo entre as colunas de controles. A explicação do erro continua no painel (S-10).
+ */
+@Composable
+internal fun ExerciseResult(
+    exercises: List<Exercise>,
+    progress: ExerciseProgress?,
+    playReaction: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val current = progress ?: return
+    val exercise = exercises.getOrNull(current.index)
+    val outcome = current.outcome.takeIf { current.phase != ExercisePhase.REPEAT_INTRO }
+    PoliteStatusRegion(
+        shownTag = LessonTestTags.EXERCISE_FEEDBACK,
+        emptyTag = LessonTestTags.EXERCISE_FEEDBACK_REGION,
+        modifier = modifier,
+        content =
+            outcome?.let { answered ->
+                {
+                    FeedbackBanner(
+                        correct = answered.correct,
+                        xp = current.outcomeXp?.takeIf { answered.correct && it > 0 },
+                        expectedAnswer = answered.expectedAnswer.takeIf { current.showsExpectedAnswer },
+                        expectedInEnglish = exercise is Exercise.ListenGap,
+                        reaction = current.mascotReaction(),
+                        playReaction = playReaction,
+                    )
+                }
+            },
+    )
 }
 
 /**
@@ -304,6 +318,10 @@ private fun Gap(
                 .clearAndSetSemantics { text = spokenSentence },
     )
     val answering = progress.phase == ExercisePhase.ANSWERING
+    // Conferida a resposta, o teclado sai: o vídeo volta inteiro e o resultado aparece sobre ele (05g).
+    val keyboard = LocalSoftwareKeyboardController.current
+    val answered = progress.outcome != null
+    LaunchedEffect(answered) { if (answered) keyboard?.hide() }
     OutlinedTextField(
         colors = MoonglishComponentDefaults.outlinedTextFieldColors(),
         state = gapAnswer,
@@ -399,7 +417,7 @@ private fun FeedbackBanner(
             }
         }
         reaction?.let {
-            Mascot(expression = it.expression, play = playReaction, size = BAND_MASCOT_SIZE, reducedMotion = reducedMotion)
+            Mascot(expression = it.expression, play = playReaction, size = resultMascotSize(), reducedMotion = reducedMotion)
         }
     }
 }

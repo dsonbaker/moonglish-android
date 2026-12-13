@@ -535,8 +535,13 @@ private val IN_A_ROW_ICON: Dp = MoonglishSpacing.md + MoonglishSpacing.xs / 2
 /** O brilho que passa pela pílula no marco: 32 dp (`space.xl`). */
 private val IN_A_ROW_SHEEN_WIDTH: Dp = MoonglishSpacing.xl
 
-/** O Lumi ao lado da faixa: 56 dp (ficha `.motion.json` da 05a), o alvo de 48 dp mais `space.sm`. */
-internal val BAND_MASCOT_SIZE: Dp = MoonglishSize.touchMin + MoonglishSpacing.sm
+/**
+ * O Lumi ao lado da faixa do resultado, sobre o vídeo (05g): 72 dp (o alvo de 48 dp mais `space.lg`), maior
+ * que os 56 dp do painel; com fonte grande, 48 dp, para a faixa caber entre os controles sem corte.
+ */
+@Composable
+internal fun resultMascotSize(): Dp =
+    if (LocalDensity.current.fontScale >= LARGE_FONT_SCALE) MoonglishSize.touchMin else MoonglishSize.touchMin + MoonglishSpacing.lg
 
 /** Grade dos símbolos da prévia (24 unidades) e o traço de 3 unidades. */
 private const val GLYPH_VIEWPORT = 24f
