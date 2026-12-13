@@ -228,15 +228,16 @@ class LessonCompletedCelebrationTest {
         assertEquals(text(R.string.done_stat_correct_value, 1, 2), shown(LessonCelebrationTestTags.STAT_CORRECT))
         assertEquals("1:24", shown(LessonCelebrationTestTags.STAT_TIME))
 
-        // O leitor de tela lê o título junto com os valores finais dos cartões, sem palavra de velocidade.
+        // O leitor de tela lê, na descrição do título, ele e os valores finais dos cartões, sem palavra de velocidade.
         val title =
             composeRule
                 .onNodeWithTag(LessonCompletedTestTags.TITLE)
                 .fetchSemanticsNode()
-                .config[SemanticsProperties.Text]
-                .map { it.text }
+                .config[SemanticsProperties.ContentDescription]
+                .single()
         assertEquals(
-            listOf(text(R.string.done_title), text(R.string.done_xp, 20), text(R.string.done_score, 1, 2), "Tempo: 1 minuto e 24 segundos"),
+            listOf(text(R.string.done_title), text(R.string.done_xp, 20), text(R.string.done_score, 1, 2), "Tempo: 1 minuto e 24 segundos")
+                .joinToString(", "),
             title,
         )
         // Os cartões em si não são lidos de novo.

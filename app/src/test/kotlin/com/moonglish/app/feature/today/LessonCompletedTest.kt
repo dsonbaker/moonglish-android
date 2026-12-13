@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -150,7 +151,10 @@ class LessonCompletedTest {
         composeRule.onNodeWithTag(LessonCompletedTestTags.CARD).assertIsDisplayed()
         composeRule.onNode(inCard(text(R.string.done_title)), useUnmergedTree = true).assertIsDisplayed()
         // Os acertos estão no cartão Acertos e são lidos com o título (05d).
-        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasText(text(R.string.done_score, 1, 2)))
+        composeRule
+            .onNodeWithTag(
+                LessonCompletedTestTags.TITLE,
+            ).assert(hasContentDescription(text(R.string.done_score, 1, 2), substring = true))
         composeRule.onNode(inCard("gonna = going to"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(inCard("“I'm gonna grab some coffee.”"), useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNode(inCard(text(R.string.done_swipe_hint)), useUnmergedTree = true).assertIsDisplayed()
@@ -158,7 +162,7 @@ class LessonCompletedTest {
         assertEquals(1, next)
 
         // O XP da lição entra com o Progresso diário (estados.md da feature, seção 7): "+0 XP" sem lamento.
-        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasText(text(R.string.done_xp, 0)))
+        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasContentDescription(text(R.string.done_xp, 0), substring = true))
         // Confirmação curta: sem sequência, lembrete ou pedido de avaliação; sem meta quando não há meta.
         val shown =
             composeRule
@@ -184,7 +188,7 @@ class LessonCompletedTest {
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
             .assertIsFocused()
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
-            .assert(hasText(text(R.string.done_title)) and hasText(text(R.string.done_score, 1, 2)))
+            .assert(hasText(text(R.string.done_title)) and hasContentDescription(text(R.string.done_score, 1, 2), substring = true))
         val reduction =
             composeRule
                 .onNodeWithTag(LessonCompletedTestTags.REDUCTION)

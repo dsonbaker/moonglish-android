@@ -51,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -344,8 +345,8 @@ private fun LessonCompletedContent(
 
 /**
  * Lição comum, perfeita ou a primeira (prévia 2): o título ([title]: "Lição concluída", "Lição perfeita" ou
- * "Primeira lição concluída") centralizado e, abaixo, o Lumi grande ([lumi]). O leitor de tela lê o título
- * junto com os valores finais dos cartões ([stats]: XP, acertos e tempo).
+ * "Primeira lição concluída") centralizado e, abaixo, o Lumi grande ([lumi]). O leitor de tela lê a
+ * descrição do título: ele e os valores finais dos cartões ([stats]: XP, acertos e tempo), num nó real.
  */
 @Composable
 private fun LessonHeader(
@@ -354,6 +355,9 @@ private fun LessonHeader(
     stats: List<String>,
     lumi: @Composable () -> Unit,
 ) {
+    val titleText = stringResource(title)
+    // O título junta o que está nele, e o Android lê os filhos: a descrição vai no próprio texto do título.
+    val read = titleReadWithStats(listOf(titleText) + stats)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -369,12 +373,12 @@ private fun LessonHeader(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = stringResource(title),
+                text = titleText,
                 style = MoonglishTypography.sectionTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { contentDescription = read },
             )
-            StatsReadWithTitle(stats)
         }
         lumi()
     }
@@ -466,7 +470,8 @@ private fun StreakBlock(
 /**
  * Na lição que cumpre a meta, a sequência sobe de [before] para [after] quando o Lumi pousa ([riseDelayMillis]): o
  * número antigo sai para cima e o novo entra, em 350 ms. Com "Remover animações", troca por esmaecimento
- * de 200 ms, sem subir. O leitor de tela lê só o valor final ("Sequência: 5 dias").
+ * de 200 ms, sem subir. O leitor de tela lê só o valor final ("Sequência: 5 dias") e, depois dele, os valores
+ * finais dos cartões da lição ([stats]).
  */
 @Composable
 private fun RisingStreak(
@@ -474,6 +479,7 @@ private fun RisingStreak(
     after: Int,
     reducedMotion: Boolean,
     riseDelayMillis: Long,
+    stats: List<String> = emptyList(),
 ) {
     var shown by remember { mutableIntStateOf(before) }
     LaunchedEffect(after, riseDelayMillis) {
@@ -481,11 +487,16 @@ private fun RisingStreak(
         shown = after
     }
     val spoken = pluralStringResource(R.plurals.done_goal_met_streak_a11y, pluralQuantity(after), after)
+    val read = titleReadWithStats(listOf(spoken) + stats)
     Row(
         modifier =
             Modifier
                 .testTag(LessonCompletedTestTags.GOAL_MET_STREAK)
-                .clearAndSetSemantics { text = AnnotatedString(spoken) },
+                .clearAndSetSemantics {
+                    text = AnnotatedString(spoken)
+                    // Com os valores dos cartões da lição ([stats]), lidos depois da sequência.
+                    if (stats.isNotEmpty()) contentDescription = read
+                },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
     ) {
@@ -528,6 +539,11 @@ private fun GoalMetHeader(
     riseDelayMillis: Long = LUMI_LANDING_MILLIS,
 ) {
     val shown = goal.completedToday.coerceAtMost(goal.goal)
+    val titleText = stringResource(R.string.done_goal_met_title)
+    val countText = pluralStringResource(R.plurals.done_goal_met_count, goal.goal, shown, goal.goal)
+    // O título junta o que está nele, e o Android lê os filhos: os valores dos cartões entram na descrição do
+    // último filho (a sequência ou, sem ela, a meta), depois da meta e da sequência.
+    val countRead = titleReadWithStats(listOf(countText) + stats)
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -543,28 +559,31 @@ private fun GoalMetHeader(
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
-                text = stringResource(R.string.done_goal_met_title),
+                text = titleText,
                 style = MoonglishTypography.sectionTitle,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = pluralStringResource(R.plurals.done_goal_met_count, goal.goal, shown, goal.goal),
+                text = countText,
                 style = MoonglishTypography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.testTag(LessonCompletedTestTags.GOAL_MET_COUNT),
+                modifier =
+                    Modifier
+                        .testTag(LessonCompletedTestTags.GOAL_MET_COUNT)
+                        .then(if (goal.streak == null) Modifier.semantics { contentDescription = countRead } else Modifier),
             )
-            // Lida junto com o título: "Meta do dia cumprida. 3 de 3 lições hoje. Sequência: 5 dias." e os
-            // valores dos cartões da lição ([stats]).
+            // Lida pela descrição do título: "Meta do dia cumprida, 3 de 3 lições hoje, Sequência: 5 dias" e
+            // os valores dos cartões da lição ([stats]).
             goal.streak?.let { after ->
                 RisingStreak(
                     before = goal.streakBefore ?: after,
                     after = after,
                     reducedMotion = reducedMotion,
                     riseDelayMillis = riseDelayMillis,
+                    stats = stats,
                 )
             }
-            StatsReadWithTitle(stats)
         }
         lumi()
     }

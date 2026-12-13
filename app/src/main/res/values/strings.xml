@@ -265,6 +265,8 @@
         <item quantity="other">%1$d segundos</item>
     </plurals>
     <string name="done_stat_time_join">%1$s e %2$s</string>
+    <!-- Junta as partes que o leitor de tela lê no título da S-11: o título, a meta e os valores dos cartões -->
+    <string name="done_a11y_join" translatable="false">%1$s, %2$s</string>
     <string name="done_score">Acertos: %1$d de %2$d</string>
     <string name="done_reduction_label">Redução entendida</string>
     <string name="done_reduction_value" translatable="false">%1$s = %2$s</string>

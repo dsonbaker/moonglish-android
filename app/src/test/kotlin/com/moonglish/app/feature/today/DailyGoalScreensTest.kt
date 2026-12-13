@@ -261,8 +261,8 @@ class DailyGoalScreensTest {
             .assertIsFocused()
             // 2 de 2, sem nenhum erro: a lição perfeita da identidade nova (05d).
             .assert(
-                hasText(text(R.string.done_title_perfect)) and hasText(text(R.string.done_score, 2, 2)) and
-                    hasText(text(R.string.done_xp, 20)),
+                hasText(text(R.string.done_title_perfect)) and hasContentDescription(text(R.string.done_score, 2, 2), substring = true) and
+                    hasContentDescription(text(R.string.done_xp, 20), substring = true),
             )
         composeRule
             .onNodeWithTag(LessonCompletedTestTags.GOAL)
@@ -290,7 +290,10 @@ class DailyGoalScreensTest {
         composeRule
             // A antiga linha da lição virou os cartões (05d): acertos e XP lidos com o título.
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
-            .assert(hasText(text(R.string.done_score, 2, 2)) and hasText(text(R.string.done_xp, 20)))
+            .assert(
+                hasContentDescription(text(R.string.done_score, 2, 2), substring = true) and
+                    hasContentDescription(text(R.string.done_xp, 20), substring = true),
+            )
         composeRule.onNodeWithTag(LessonCompletedTestTags.MORE).assert(hasText(text(R.string.done_more))).performClick()
         assertEquals(1, more)
         // Deslizar leva à página da meta, o ponto de parada: sem "Ou deslize para cima." e sem "Próxima lição".

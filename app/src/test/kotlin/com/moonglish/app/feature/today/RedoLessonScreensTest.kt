@@ -329,7 +329,7 @@ class RedoLessonScreensTest {
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
             .assertIsFocused()
             // A refeita sem nenhum erro também é a lição perfeita da identidade nova (05d); o XP continua "+0 XP".
-            .assert(hasText(text(R.string.done_title_perfect)) and hasText(text(R.string.done_xp, 0)))
+            .assert(hasText(text(R.string.done_title_perfect)) and hasContentDescription(text(R.string.done_xp, 0), substring = true))
         // O "+0 XP" é o cartão de XP com 0 (05d), lido com o título acima.
         assertEquals(
             "+0",
@@ -347,7 +347,7 @@ class RedoLessonScreensTest {
     fun theLastRedoneLessonDoesNotSayItWasTheLastNewLesson() {
         showRedoneS11(xp = 5, onNextLesson = null, lastLessonNote = false)
 
-        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasText(text(R.string.done_xp, 5)))
+        composeRule.onNodeWithTag(LessonCompletedTestTags.TITLE).assert(hasContentDescription(text(R.string.done_xp, 5), substring = true))
         assertTrue(!exists(LessonCompletedTestTags.LAST_LESSON))
         assertTrue(!exists(LessonCompletedTestTags.NEXT))
         assertTrue(composeRule.onAllNodes(hasText(text(R.string.done_swipe_hint))).fetchSemanticsNodes().isEmpty())

@@ -3,7 +3,7 @@ package com.moonglish.app.feature.lesson
 import android.content.Context
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -139,7 +139,7 @@ class LessonCompletedServerXpTest {
 
         composeRule
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
-            .assert(hasText(context.getString(R.string.done_xp, 20)))
+            .assert(hasContentDescription(context.getString(R.string.done_xp, 20), substring = true))
     }
 
     @Test
@@ -150,6 +150,9 @@ class LessonCompletedServerXpTest {
         composeRule
             // A antiga linha da lição virou os cartões (05d): acertos e XP lidos com o título.
             .onNodeWithTag(LessonCompletedTestTags.TITLE)
-            .assert(hasText(context.getString(R.string.done_score, 2, 2)) and hasText(context.getString(R.string.done_xp, 20)))
+            .assert(
+                hasContentDescription(context.getString(R.string.done_score, 2, 2), substring = true) and
+                    hasContentDescription(context.getString(R.string.done_xp, 20), substring = true),
+            )
     }
 }

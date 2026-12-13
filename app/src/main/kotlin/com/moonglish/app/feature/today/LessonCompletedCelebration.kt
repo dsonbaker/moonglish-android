@@ -43,17 +43,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -452,7 +450,7 @@ private class StatCard(
  * Os cartões XP, Acertos e Tempo (prévia 2), cada um com o ícone pintado com a cor do tema (`reward`,
  * `success` e `listen`): entram um depois do outro e contam de 0 até o valor. O Tempo mostra só m:ss,
  * sem palavra sobre velocidade. O leitor de tela lê os valores finais junto com o título
- * ([completionStatsSpoken], [StatsReadWithTitle]), não o número da contagem. Com fonte grande, um
+ * ([completionStatsSpoken], [titleReadWithStats]), não o número da contagem. Com fonte grande, um
  * embaixo do outro. Sem [timeMillis] (tempo desconhecido), só XP e Acertos.
  */
 @Composable
@@ -555,7 +553,7 @@ private fun StatCardView(
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                 .padding(MoonglishSpacing.sm)
                 .testTag(card.tag)
-                // Lido junto com o título ([StatsReadWithTitle]), com o valor final: o cartão em si não é lido.
+                // Lido junto com o título ([titleReadWithStats]), com o valor final: o cartão em si não é lido.
                 .clearAndSetSemantics { this[StatShownValue] = shown },
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
     ) {
@@ -572,7 +570,7 @@ private fun StatCardView(
 
 /**
  * O número que o cartão mostra agora, enquanto conta (só para os testes: o leitor de tela lê o valor
- * final com o título, [StatsReadWithTitle]).
+ * final com o título, [titleReadWithStats]).
  */
 val StatShownValue = SemanticsPropertyKey<String>("StatShownValue")
 
@@ -604,10 +602,12 @@ internal fun completionStatsSpoken(
     )
 
 /**
- * Dentro do título (que junta o que está nele), os valores finais dos cartões ([spoken]), sem desenho: o
- * leitor de tela lê "Lição concluída, +20 XP, Acertos: 7 de 8, Tempo: 1 minuto e 24 segundos" num item só.
+ * O que o leitor de tela lê no título da S-11, num item só e num nó real (a descrição do próprio título):
+ * as partes em [parts] (o título, na meta cumprida a meta e a sequência, e os valores finais dos cartões),
+ * juntas por `done_a11y_join`. Ex.: "Lição concluída, +20 XP, Acertos: 7 de 8, Tempo: 1 minuto e 24 segundos".
  */
 @Composable
-internal fun StatsReadWithTitle(spoken: List<String>) {
-    Box(Modifier.semantics { this[SemanticsProperties.Text] = spoken.map(::AnnotatedString) })
+internal fun titleReadWithStats(parts: List<String>): String {
+    val resources = LocalContext.current.resources
+    return remember(parts, resources) { parts.reduce { read, part -> resources.getString(R.string.done_a11y_join, read, part) } }
 }
