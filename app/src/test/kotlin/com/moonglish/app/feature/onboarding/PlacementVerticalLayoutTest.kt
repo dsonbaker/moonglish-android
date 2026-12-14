@@ -307,11 +307,12 @@ class PlacementVerticalLayoutTest {
         pass(PlacementTestController.SWAP_TIMEOUT_MILLIS)
         assertProgress(3)
         assertGone(OnboardingTestTags.PLACEMENT_QUESTION)
+        // 07b: entre um trecho e outro, "Carregando o próximo trecho" com o Lumi neutro.
         node(OnboardingTestTags.PLACEMENT_LOADING)
             .assert(
                 SemanticsMatcher.expectValue(
                     SemanticsProperties.ContentDescription,
-                    listOf(context.getString(R.string.placement_loading_first)),
+                    listOf(context.getString(R.string.placement_loading_next)),
                 ),
             )
         node(OnboardingTestTags.PLACEMENT_PLAY).assertIsNotEnabled()

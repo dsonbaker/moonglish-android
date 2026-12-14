@@ -341,7 +341,7 @@ private fun BlockedNotice(
             horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_state_error),
+                painter = painterResource(R.drawable.ic_sym_aviso),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )

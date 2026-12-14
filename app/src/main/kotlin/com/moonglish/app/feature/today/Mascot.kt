@@ -51,11 +51,8 @@ enum class MascotExpression(
     /** Nome do estado no glossário, para as tags de teste. */
     val state: String,
 ) {
-    /**
-     * Resultado do nível (S-04): o Lumi feliz, só o quadro parado. A animação do Lumi novo para esta tela vem
-     * no ticket 07 da identidade nova; o `lumi-feliz` antigo saiu do app.
-     */
-    HAPPY(null, R.drawable.ill_lumi_feliz, "happy"),
+    /** Resultado do nível (S-04): `lumi-feliz` do Lumi novo (07a), 700 ms, uma vez. */
+    HAPPY(R.raw.lumi_feliz, R.drawable.ill_lumi_feliz, "happy"),
 
     /** Acerto no exercício (S-09): `lumi-comemorando`, 700 ms, ao lado da faixa de acerto (guia 2.0). */
     CELEBRATING(R.raw.lumi_comemorando, R.drawable.ill_lumi_comemorando, "celebrating"),

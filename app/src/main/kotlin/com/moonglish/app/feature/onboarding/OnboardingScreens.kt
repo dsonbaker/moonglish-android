@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +56,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -83,6 +88,7 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.consent.ConsentSheet
@@ -101,6 +107,9 @@ object OnboardingTestTags {
     const val WELCOME_PROBLEM = "welcome_problem"
     const val WELCOME_START = "welcome_start"
     const val WELCOME_NOTICE = "welcome_notice"
+
+    /** S-04: o selo com a sigla do nível, que entra com quique. */
+    const val RESULT_BADGE = "level_result_badge"
     const val PLACEMENT = "placement_screen"
     const val PLACEMENT_BACK = "placement_back"
     const val PLACEMENT_BEGINNER = "placement_beginner"
@@ -300,25 +309,31 @@ fun OnboardingFlow(
     }
 }
 
-/** Tamanho do Lumi na S-02: 160 dp, e 96 dp com fonte grande (estados.md, seção 6). */
-private fun welcomeMascotSize(largeFont: Boolean): Dp = if (largeFont) MoonglishSize.touchMin * 2 else MoonglishSpacing.xl * 5
+/** Tamanho do Lumi na S-02: 150 dp, e 96 dp com fonte grande (ficha `lumi-acenando`, 07a). */
+private fun welcomeMascotSize(largeFont: Boolean): Dp =
+    if (largeFont) MoonglishSize.touchMin * 2 else MoonglishSize.touchMin * 3 + MoonglishSpacing.xs + MoonglishSpacing.xs / 2
 
 /** Tamanho do Lumi na S-04: 120 dp, e 80 dp com fonte grande (estados.md, seção 6). */
 private fun resultMascotSize(largeFont: Boolean): Dp =
     if (largeFont) MoonglishSpacing.xl * 2 + MoonglishSpacing.md else MoonglishSpacing.xl * 3 + MoonglishSpacing.lg
 
 /**
- * S-02 Boas-vindas (estados.md, seção 7): o Lumi ouvindo, parado e fora do leitor de tela; a frase do problema
- * como cabeçalho e primeiro foco; o apoio e a frase do teste; "Começar" fixo no rodapé. Sem "Já tenho conta".
- * O conteúdo rola com fonte grande e o botão nunca sai da tela.
+ * S-02 Boas-vindas (estados.md, seção 7; identidade nova, 07b): a frase do problema como cabeçalho e primeiro
+ * foco; abaixo, o Lumi, que acena ao entrar e depois pisca ([WelcomeLumi], fora do leitor de tela), com a fala
+ * dele num balão ao lado (`welcome_body`, lida pelo leitor de tela); a frase do teste; "Começar" fixo no
+ * rodapé. Sem "Já tenho conta". O conteúdo rola com fonte grande e o botão nunca sai da tela. O aceno toca uma
+ * vez por abertura da tela; recriada, o Lumi já está parado e o balão na tela.
  */
 @Composable
 fun WelcomeScreen(
     state: OnboardingUiState.Welcome,
     onStart: () -> Unit,
     modifier: Modifier = Modifier,
+    reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    var waved by rememberSaveable { mutableStateOf(false) }
+    val playLumi = remember { !waved }
     OnboardingPage(
         modifier = modifier.testTag(OnboardingTestTags.WELCOME),
         footer = {
@@ -350,12 +365,6 @@ fun WelcomeScreen(
             )
         },
     ) {
-        Mascot(
-            expression = MascotExpression.LISTENING,
-            play = false,
-            size = welcomeMascotSize(largeFont),
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
         Text(
             text = stringResource(R.string.welcome_problem),
             style = MoonglishTypography.screenTitle,
@@ -366,12 +375,29 @@ fun WelcomeScreen(
                     .semantics { heading() }
                     .testTag(OnboardingTestTags.WELCOME_PROBLEM),
         )
-        Text(
-            text = stringResource(R.string.welcome_body),
-            style = MoonglishTypography.body,
-            color = MaterialTheme.colorScheme.onSurface,
+        // O balão entra quando o aceno termina; com "Remover animações" ou o Lumi parado, já está na tela.
+        var balloonIn by remember { mutableStateOf(!playLumi || reducedMotion) }
+        Row(
             modifier = Modifier.fillMaxWidth(),
-        )
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            verticalAlignment = Alignment.Top,
+        ) {
+            WelcomeLumi(
+                size = welcomeMascotSize(largeFont),
+                play = playLumi,
+                reducedMotion = reducedMotion,
+                onWaved = {
+                    waved = true
+                    balloonIn = true
+                },
+            )
+            SpeechBalloon(
+                text = stringResource(R.string.welcome_body),
+                shown = balloonIn,
+                animate = playLumi && !reducedMotion,
+                modifier = Modifier.weight(1f),
+            )
+        }
         Text(
             text = stringResource(R.string.welcome_test_hint),
             style = MoonglishTypography.supporting,
@@ -382,8 +408,9 @@ fun WelcomeScreen(
 }
 
 /**
- * S-04 Resultado do nível (estados.md, seção 10): o Lumi feliz parado (a animação do Lumi novo vem no ticket 07
- * da identidade nova; com "Remover animações", entra por esmaecimento), o bloco
+ * S-04 Resultado do nível (estados.md, seção 10; identidade nova, 07b): o Lumi feliz (`lumi-feliz` do Lumi novo)
+ * toca uma vez e o selo do nível entra com quique ([LevelBadgeEntrance]); com "Remover animações", os dois só
+ * esmaecem; o bloco
  * do nível como cabeçalho, a frase, a escala dos 4 níveis, a meta 1, 2 ou 3 (3 marcada ao abrir) e "Fazer a
  * primeira lição" fixo no rodapé. O mesmo Lumi e o mesmo desenho para A1 e B2. Sem XP, meta do dia ou sequência:
  * o teste não conta para nada disso. Sem voltar: o voltar do sistema fecha o app (L2).
@@ -425,7 +452,14 @@ fun LevelResultScreen(
             reducedMotion = reducedMotion,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
-        LevelBlock(level = state.level, modifier = Modifier.align(Alignment.CenterHorizontally))
+        // O selo do nível entra com quique junto com o Lumi feliz, uma vez (07b).
+        val entrance = remember { LevelBadgeEntrance(play = playMascot, reducedMotion = reducedMotion) }
+        LaunchedEffect(entrance) { entrance.run() }
+        LevelBlock(
+            level = state.level,
+            badgeModifier = with(entrance) { Modifier.badgeEntrance() },
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         Text(
             text = stringResource(state.level.phraseRes()),
             style = MoonglishTypography.body,
@@ -460,11 +494,72 @@ fun LevelResultScreen(
     }
 }
 
+/**
+ * A fala do Lumi num balão (S-02, 07b): fundo `surface-container`, cantos de 20 dp e a ponta à esquerda, virada
+ * para o Lumi; texto `body` em `on-surface`, lido pelo leitor de tela como texto da tela. Entra em 250 ms (cresce
+ * a partir da ponta e esmaece, curva de entrada) quando [shown] passa a valer, se [animate]; senão, já está lá.
+ * Não recebe toque.
+ */
+@Composable
+private fun SpeechBalloon(
+    text: String,
+    shown: Boolean,
+    animate: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val container = MaterialTheme.colorScheme.surfaceContainer
+    val enter = remember { Animatable(if (animate) 0f else 1f) }
+    LaunchedEffect(shown) {
+        if (shown) enter.animateTo(1f, tween(OnboardingLumiMotion.BALLOON_MILLIS, easing = MoonglishEasing.Enter))
+    }
+    Box(
+        modifier =
+            modifier
+                .padding(top = BALLOON_TOP)
+                .graphicsLayer {
+                    alpha = enter.value
+                    val s = BALLOON_FROM_SCALE + (1f - BALLOON_FROM_SCALE) * enter.value
+                    scaleX = s
+                    scaleY = s
+                    transformOrigin = TransformOrigin(0f, 0f)
+                }.testTag(OnboardingLumiTestTags.WELCOME_BALLOON),
+    ) {
+        // A ponta: um quadrado virado 45 graus, metade para fora da borda esquerda.
+        Box(
+            Modifier
+                .padding(top = BALLOON_TAIL_TOP)
+                .size(BALLOON_TAIL)
+                .rotate(BALLOON_TAIL_DEGREES)
+                .background(container, RoundedCornerShape(MoonglishSpacing.xs / 2)),
+        )
+        Text(
+            text = text,
+            style = MoonglishTypography.body,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier =
+                Modifier
+                    .padding(start = BALLOON_TAIL / 2)
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(MoonglishRadius.lg))
+                    .background(container)
+                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm + MoonglishSpacing.xs),
+        )
+    }
+}
+
+/** O balão: começa 8 dp abaixo do topo do Lumi; ponta de 16 dp a 32 dp do topo; cresce de 90% ao entrar. */
+private val BALLOON_TOP = MoonglishSpacing.sm
+private val BALLOON_TAIL = MoonglishSpacing.md
+private val BALLOON_TAIL_TOP = MoonglishSpacing.lg
+private const val BALLOON_TAIL_DEGREES = 45f
+private const val BALLOON_FROM_SCALE = 0.9f
+
 /** "Seu nível", o selo com a sigla e o nome do nível: um elemento só para o leitor, cabeçalho e primeiro foco. */
 @Composable
 private fun LevelBlock(
     level: PlacementLevel,
     modifier: Modifier = Modifier,
+    badgeModifier: Modifier = Modifier,
 ) {
     val name = stringResource(level.nameRes())
     val description = stringResource(R.string.placement_result_a11y, level.name, name)
@@ -484,7 +579,11 @@ private fun LevelBlock(
             style = MoonglishTypography.label,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(MoonglishRadius.lg)) {
+        Surface(
+            color = MaterialTheme.colorScheme.primaryContainer,
+            shape = RoundedCornerShape(MoonglishRadius.lg),
+            modifier = badgeModifier.testTag(OnboardingTestTags.RESULT_BADGE),
+        ) {
             Text(
                 text = level.name,
                 style = MoonglishTypography.screenTitle,
@@ -717,7 +816,7 @@ internal fun NoticeBanner(
                     ),
             ) {
                 Icon(
-                    painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+                    painter = painterResource(if (offline) R.drawable.ic_sym_sem_internet else R.drawable.ic_sym_aviso),
                     contentDescription = null,
                     tint = bodyColor,
                 )

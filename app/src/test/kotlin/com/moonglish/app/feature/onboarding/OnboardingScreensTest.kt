@@ -171,9 +171,12 @@ class OnboardingScreensTest {
             .assert(isHeading())
         composeRule.onNodeWithText(text(R.string.welcome_body)).assertIsDisplayed()
         composeRule.onNodeWithText(text(R.string.welcome_test_hint)).assertIsDisplayed()
-        // O Lumi ouvindo, parado e fora do leitor de tela.
+        // O Lumi novo das boas-vindas (07b: acena e depois pisca, no lugar do Lumi ouvindo parado), fora do leitor de tela.
+        val lumi =
+            listOf(OnboardingLumiTestTags.WELCOME_WAVE, OnboardingLumiTestTags.WELCOME_BLINK, OnboardingLumiTestTags.WELCOME_STILL)
+                .first { tag -> composeRule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         composeRule
-            .onNodeWithTag(MascotTestTags.still(MascotExpression.LISTENING), useUnmergedTree = true)
+            .onNodeWithTag(lumi, useUnmergedTree = true)
             .assertIsDisplayed()
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
         val start =

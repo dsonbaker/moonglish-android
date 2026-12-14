@@ -980,7 +980,8 @@ private fun ListeningLayout(
                         onRetry = actions::onPlacementRetry,
                         modifier = Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
                     )
-                PlacementClipStatus.Loading -> ClipLoading(R.string.placement_loading_first, Modifier.align(Alignment.Center))
+                PlacementClipStatus.Loading ->
+                    ClipLoading(R.string.placement_loading_first, Modifier.align(Alignment.Center), afterAnswer = item.afterAnswer)
                 PlacementClipStatus.Ready -> Unit
             }
             ClipControls(
@@ -1069,7 +1070,9 @@ private fun AnsweringLayout(
                         modifier = clipArea.testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
                     )
                 PlacementClipStatus.Loading ->
-                    Box(clipArea, contentAlignment = Alignment.Center) { ClipLoading(R.string.placement_loading_first) }
+                    Box(clipArea, contentAlignment = Alignment.Center) {
+                        ClipLoading(R.string.placement_loading_first, afterAnswer = item.afterAnswer)
+                    }
                 PlacementClipStatus.Ready -> Unit
             }
             ClipControls(
@@ -1242,13 +1245,20 @@ private fun PlacementSource(
     )
 }
 
-/** Indicador circular do sistema em `on-media` e o texto, anunciado como região viva educada. */
+/**
+ * O carregando do trecho, anunciado como região viva educada: no primeiro trecho, o indicador circular do sistema
+ * em `on-media` e "Carregando o trecho"; entre um trecho e outro ([afterAnswer], depois de Responder), o Lumi
+ * neutro que respira ([PlacementLumi], 07b) e "Carregando o próximo trecho". O Lumi é o mesmo depois de qualquer
+ * resposta: nada reage a acerto ou erro (D-05).
+ */
 @Composable
 private fun ClipLoading(
     label: Int,
     modifier: Modifier = Modifier,
+    afterAnswer: Boolean = false,
 ) {
-    val text = stringResource(label)
+    val text = stringResource(if (afterAnswer) R.string.placement_loading_next else label)
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
@@ -1260,7 +1270,11 @@ private fun ClipLoading(
                     liveRegion = LiveRegionMode.Polite
                 },
     ) {
-        CircularProgressIndicator(color = MoonglishTheme.extendedColors.onMedia)
+        if (afterAnswer) {
+            PlacementLumi(size = if (largeFont) MoonglishSize.touchMin * 2 else PLACEMENT_LUMI, reducedMotion = rememberReducedMotion())
+        } else {
+            CircularProgressIndicator(color = MoonglishTheme.extendedColors.onMedia)
+        }
         Text(text = text, style = MoonglishTypography.label, color = MoonglishTheme.extendedColors.onMedia, textAlign = TextAlign.Center)
     }
 }
@@ -1290,7 +1304,7 @@ private fun ClipFailure(
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             ) {
                 Icon(
-                    painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+                    painter = painterResource(if (offline) R.drawable.ic_sym_sem_internet else R.drawable.ic_sym_aviso),
                     contentDescription = null,
                     tint = onMedia,
                 )
@@ -1321,7 +1335,7 @@ private fun CompactClipFailure(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         ) {
-            Icon(painter = painterResource(R.drawable.ic_state_error), contentDescription = null, tint = onMedia)
+            Icon(painter = painterResource(R.drawable.ic_sym_aviso), contentDescription = null, tint = onMedia)
             Text(
                 text = stringResource(R.string.placement_error_clip_title),
                 style = MoonglishTypography.label,
@@ -1784,3 +1798,6 @@ private fun PlacementClipFailurePreview() {
         )
     }
 }
+
+/** O Lumi neutro do carregando entre trechos: 140 dp (prévia 07a); 96 dp com fonte grande. */
+private val PLACEMENT_LUMI = MoonglishSize.touchMin * 3 - MoonglishSpacing.xs

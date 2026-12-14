@@ -131,7 +131,8 @@ class LumiReactionTest {
         assertEquals("erro: o quadro parado do encorajando", R.drawable.ill_lumi_encorajando, wrong.still)
         assertEquals(R.raw.celebration_licao_concluida, MascotExpression.LESSON_CELEBRATION.animation)
         assertEquals(R.drawable.ill_lumi_comemorando, MascotExpression.LESSON_CELEBRATION.still)
-        assertNull("o Lumi feliz antigo saiu: só o quadro parado novo", MascotExpression.HAPPY.animation)
+        // 07b: o lumi-feliz voltou, refeito no Lumi novo, só para o resultado do nível (S-04); o acerto é o comemorando.
+        assertEquals(R.raw.lumi_feliz, MascotExpression.HAPPY.animation)
 
         // As reações tocam em menos de 1 s, como nas fichas (comemorando 700 ms, encorajando 750 ms).
         listOf(R.raw.lumi_comemorando to 700f, R.raw.lumi_encorajando to 750f).forEach { (raw, ms) ->

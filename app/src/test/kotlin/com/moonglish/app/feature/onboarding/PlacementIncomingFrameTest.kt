@@ -272,7 +272,9 @@ class PlacementIncomingFrameTest {
                 .onNode(hasTestTag(OnboardingTestTags.PLACEMENT_INCOMING_FRAME), useUnmergedTree = true)
                 .captureToImage()
                 .toPixelMap()
-        val center = pixels[pixels.width / 2, pixels.height / 2]
+        // 07b: o Lumi neutro do carregando entre trechos fica no centro, por cima do quadro; a amostra é perto do
+        // topo, fora dele.
+        val center = pixels[pixels.width / 2, pixels.height / SAMPLE_FROM_TOP]
         assertEquals(
             "a imagem é o quadro lido",
             listOf(16, 8, 0).map { (INCOMING_RGB shr it) and CHANNEL },
@@ -370,3 +372,6 @@ class PlacementIncomingFrameTest {
         const val MAX_FRAMES = 200
     }
 }
+
+/** Onde a amostra do quadro é lida: a um oitavo da altura, acima do Lumi do carregando (07b). */
+private const val SAMPLE_FROM_TOP = 8
