@@ -3,18 +3,22 @@ package com.moonglish.app.feature.lesson
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import com.moonglish.app.data.attempts.CorrectExercises
 import com.moonglish.app.data.progress.DataStoreInARowStore
+import com.moonglish.app.data.progress.InARowStore
 import com.moonglish.app.data.progress.StoredInARow
 import com.moonglish.app.feature.today.InARowStarRules
 import com.moonglish.app.testing.CHOICE_EXERCISE
 import com.moonglish.app.testing.lessonDetail
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,18 +59,19 @@ class DailyInARowTest {
     }
 
     @Test
-    fun theTurnOfTheDayResetsTheCount() {
-        val day = DailyInARow(today, 7)
-        assertEquals(7, day.countOn(today))
-        assertEquals("outro dia, zero", 0, day.countOn(tomorrow))
-        assertEquals("o primeiro acerto do dia seguinte começa do 1", DailyInARow(tomorrow, 1), day.after(tomorrow, 1, true))
+    fun theTurnOfTheDayResetsTheCount() =
+        runTest {
+            val day = DailyInARow(today, 7)
+            assertEquals(7, day.countOn(today))
+            assertEquals("outro dia, zero", 0, day.countOn(tomorrow))
+            assertEquals("o primeiro acerto do dia seguinte começa do 1", DailyInARow(tomorrow, 1), day.after(tomorrow, 1, true))
 
-        val counter = InARowCounter.inMemory()
-        repeat(4) { counter.record(today, 1, true) }
-        assertEquals(4, counter.count(today))
-        assertEquals(0, counter.count(tomorrow))
-        assertEquals(1, counter.record(tomorrow, 1, true))
-    }
+            val counter = InARowCounter.inMemory()
+            repeat(4) { counter.record(today, 1, true) }
+            assertEquals(4, counter.count(today))
+            assertEquals(0, counter.count(tomorrow))
+            assertEquals(1, counter.record(tomorrow, 1, true))
+        }
 
     @Test
     fun theCountCarriesFromOneLessonToTheNextOnTheSameDay() =
@@ -149,4 +154,71 @@ class DailyInARowTest {
 
     /** O dia das lições do [ExerciseFlowHarness] (`TEST_NOW` em UTC). */
     private fun lessonDay(): LocalDate = LocalDate.of(2026, 11, 29)
+
+    /**
+     * Um aparelho com [count] seguidas guardadas hoje, cuja leitura só termina quando o teste abre o [gate]: assim
+     * a resposta e o começo da lição chegam, com certeza, antes da leitura.
+     */
+    private class SlowStore(
+        count: Int,
+        today: LocalDate,
+    ) : InARowStore {
+        val gate = CompletableDeferred<Unit>()
+        private val stored = StoredInARow(date = today.toString(), count = count)
+        val written = mutableListOf<StoredInARow>()
+
+        override suspend fun read(): StoredInARow {
+            gate.await()
+            return stored
+        }
+
+        override suspend fun write(value: StoredInARow) {
+            written += value
+        }
+    }
+
+    @Test
+    fun aRecordBeforeLoadAddsToTheStoredCount() =
+        runTest {
+            val store = SlowStore(count = 3, today = today)
+            val counter = DailyInARowCounter(store, backgroundScope)
+            // A resposta chega antes de a leitura do guardado terminar.
+            val answered = async { counter.record(today, 1, true) }
+            runCurrent()
+            assertFalse("espera a leitura", answered.isCompleted)
+            store.gate.complete(Unit)
+            assertEquals("soma sobre as 3 guardadas, não volta a 1", 4, answered.await())
+            assertEquals(4, counter.count(today))
+            runCurrent()
+            assertEquals(StoredInARow(date = today.toString(), count = 4), store.written.last())
+        }
+
+    @Test
+    fun aCountBeforeLoadGetsTheStoredCount() =
+        runTest {
+            val store = SlowStore(count = 3, today = today)
+            val counter = DailyInARowCounter(store, backgroundScope)
+            val counted = async { counter.count(today) }
+            runCurrent()
+            assertFalse("espera a leitura", counted.isCompleted)
+            store.gate.complete(Unit)
+            assertEquals("a lição que começa antes da leitura recebe o guardado, não 0", 3, counted.await())
+        }
+
+    @Test
+    fun aLessonStartingBeforeLoadShowsTheStoredCountAndTheFirstAnswerAddsToIt() =
+        runTest {
+            val store = SlowStore(count = 2, today = lessonDay())
+            val counter = DailyInARowCounter(store, backgroundScope)
+            val lesson = ExerciseFlowHarness(this, inARow = counter)
+            lesson.startPlaying()
+            lesson.controller.follow()
+            runCurrent()
+            assertEquals("antes da leitura, nada", 0, lesson.progress.correctInARow)
+            store.gate.complete(Unit)
+            runCurrent()
+            assertEquals("a leitura terminou: as 2 do dia", 2, lesson.progress.correctInARow)
+            lesson.chooseCorrect()
+            assertEquals("3 seguidas, somando sobre o guardado", 3, lesson.progress.shownInARow)
+        }
 }

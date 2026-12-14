@@ -12,8 +12,9 @@ import java.time.format.DateTimeParseException
 
 /**
  * As seguidas do dia ([DailyInARow]) na memória do processo, lidas do [store] quando o app abre e gravadas
- * nele a cada resposta, em [scope]. A Lição lê e grava sem esperar o disco: se uma resposta chega antes da
- * leitura terminar, vale a resposta. Sem [store], só na memória. Nada vai para a API, evento ou log.
+ * nele a cada resposta, em [scope]. [count] e [record] esperam a leitura terminar ([loaded]): a lição que começa
+ * antes dela recebe o valor guardado, e a resposta que chega antes soma sobre ele (05h). Depois da leitura, nada
+ * espera. Sem [store], só na memória. Nada vai para a API, evento ou log.
  */
 class DailyInARowCounter(
     private val store: InARowStore?,
@@ -21,7 +22,6 @@ class DailyInARowCounter(
 ) : InARowCounter {
     private val lock = Any()
     private var current = DailyInARow()
-    private var touched = false
     private val writing = Mutex()
 
     /** A gravação mais recente (para os testes esperarem por ela). */
@@ -34,22 +34,25 @@ class DailyInARowCounter(
         if (store != null && scope != null) {
             scope.launch {
                 val stored = store.read()?.toDaily() ?: return@launch
-                synchronized(lock) { if (!touched) current = stored }
+                synchronized(lock) { current = stored }
             }
         } else {
             null
         }
 
-    override fun count(day: LocalDate): Int = synchronized(lock) { current.countOn(day) }
+    override suspend fun count(day: LocalDate): Int {
+        loaded?.join()
+        return synchronized(lock) { current.countOn(day) }
+    }
 
-    override fun record(
+    override suspend fun record(
         day: LocalDate,
         attemptNumber: Int,
         correct: Boolean,
     ): Int {
+        loaded?.join()
         val next =
             synchronized(lock) {
-                touched = true
                 current = current.after(day, attemptNumber, correct)
                 current
             }

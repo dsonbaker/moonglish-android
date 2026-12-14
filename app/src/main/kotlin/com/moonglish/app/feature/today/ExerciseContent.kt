@@ -29,9 +29,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.text
@@ -57,6 +59,7 @@ import com.moonglish.app.feature.lesson.ExerciseNextAction
 import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
 import com.moonglish.app.feature.lesson.LessonActions
+import com.moonglish.app.feature.lesson.shownInARow
 
 /**
  * O exercício da tela, dentro do painel da metade de baixo (estados.md seção 10): o enunciado da API
@@ -132,6 +135,7 @@ internal fun ExerciseResult(
                         expectedInEnglish = exercise is Exercise.ListenGap,
                         reaction = current.mascotReaction(),
                         playReaction = playReaction,
+                        inARow = current.shownInARow.takeIf { answered.correct },
                     )
                 }
             },
@@ -367,10 +371,22 @@ private fun FeedbackBanner(
     reaction: MascotReaction?,
     playReaction: Boolean,
     reducedMotion: Boolean = rememberReducedMotion(),
+    inARow: Int? = null,
 ) {
     val colors = MaterialTheme.colorScheme
     val extended = MoonglishTheme.extendedColors
     val container = if (correct) extended.successContainer else colors.errorContainer
+    val resultText = stringResource(if (correct) R.string.exercise_correct else R.string.exercise_wrong)
+    // Com a pílula "N seguidas" aparecendo junto (05h), um anúncio só: "Você acertou. 3 acertos seguidos",
+    // na descrição do próprio texto da faixa (um nó real), lida pela região viva dela; a pílula não anuncia.
+    val inARowRead =
+        inARow?.let {
+            stringResource(
+                R.string.exercise_correct_in_a_row_a11y,
+                resultText,
+                pluralStringResource(R.plurals.lesson_in_a_row_a11y, it, it),
+            )
+        }
     val content = if (correct) extended.onSuccessContainer else colors.onErrorContainer
     val motion = rememberFeedbackBandMotion(correct = correct, play = playReaction, reducedMotion = reducedMotion)
     Row(
@@ -387,9 +403,10 @@ private fun FeedbackBanner(
         OutcomeBadge(correct = correct, color = if (correct) extended.success else colors.error, check = { motion.check.value })
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
             Text(
-                text = stringResource(if (correct) R.string.exercise_correct else R.string.exercise_wrong),
+                text = resultText,
                 style = MoonglishTypography.label,
                 color = content,
+                modifier = if (inARowRead != null) Modifier.semantics { contentDescription = inARowRead } else Modifier,
             )
             if (xp != null) {
                 // "+10 XP" (ou "+5 XP" no acerto na volta), lido junto com o resultado. No erro, nada (H2).

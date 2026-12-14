@@ -43,10 +43,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -86,7 +84,7 @@ object LessonReactionTestTags {
     /** A região de "3 seguidas" no topo do painel, com o rótulo. */
     const val IN_A_ROW = "lesson_in_a_row"
 
-    /** A mesma região sem o rótulo: já na árvore, vazia, para o rótulo ser anunciado quando aparece. */
+    /** A mesma região sem o rótulo: já na árvore, vazia. */
     const val IN_A_ROW_REGION = "lesson_in_a_row_region"
 
     /** A estrela cadente tocando o trecho [marker] ("seguidas-3", "seguidas-5" ou "seguidas-10"). */
@@ -324,7 +322,7 @@ private fun DrawScope.drawAlert(
  * "3 seguidas" no topo do painel do exercício, à esquerda da seta (o estados.md da Lição tirou a barra de
  * progresso do topo; o dono escolheu a pílula, opção 1 da prévia 2): uma pílula `reward` com a estrela de
  * 4 pontas e o número ([count], a partir de 3), que some quando [count] é nulo. A região fica sempre na
- * árvore, vazia sem o rótulo, e anuncia o rótulo novo como mensagem de status educada. Com [play] (o
+ * árvore, vazia sem o rótulo; não anuncia sozinha: o número entra no anúncio da faixa de acerto (05h). Com [play] (o
  * acerto acabou de chegar), cresce com um leve passo além depois que a faixa assenta; no marco ([milestone]:
  * 3, 5 ou 10, com a estrela cadente), no impacto da estrela, com um brilho que passa por ela. Com
  * [reducedMotion], só esmaece em 200 ms; sem [play], parada. [onStarTarget] recebe o centro da estrela da
@@ -342,7 +340,8 @@ internal fun InARowRegion(
     Box(
         modifier =
             modifier
-                .semantics(mergeDescendants = count != null) { liveRegion = LiveRegionMode.Polite }
+                // Sem região viva (05h): o número entra no anúncio da faixa de acerto, que muda no mesmo quadro.
+                .semantics(mergeDescendants = count != null) {}
                 .testTag(if (count != null) LessonReactionTestTags.IN_A_ROW else LessonReactionTestTags.IN_A_ROW_REGION),
     ) {
         if (count != null) {
@@ -486,7 +485,7 @@ internal object InARowStarRules {
 /**
  * A estrela cadente do marco [marker] (3, 5 ou 10 seguidas): o trecho do arquivo, uma vez, desenhado em
  * 1 unidade = 1 dp por cima da página, sem corte e sem receber toque, caindo no centro da estrela da
- * pílula ([anchor]) aos 433 ms. Decorativa: o rótulo da pílula é que é anunciado. Se o arquivo não
+ * pílula ([anchor]) aos 433 ms. Decorativa: o número das seguidas é anunciado com a faixa de acerto. Se o arquivo não
  * carregar, nada (só a pílula).
  */
 @Composable

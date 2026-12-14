@@ -8,7 +8,9 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -162,10 +164,15 @@ class CorrectInARowTest {
         val label = context.resources.getQuantityString(R.plurals.lesson_in_a_row, 3, 3)
         val spoken = context.resources.getQuantityString(R.plurals.lesson_in_a_row_a11y, 3, 3)
         assertEquals("3 seguidas", label)
+        // 05h: a pílula não anuncia sozinha; o número entra no anúncio único da faixa de acerto, a região viva.
         composeRule
             .onNodeWithTag(LessonReactionTestTags.IN_A_ROW)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.LiveRegion))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(spoken)))
+        composeRule
+            .onNodeWithTag(LessonTestTags.EXERCISE_FEEDBACK)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .assert(hasContentDescription(context.getString(R.string.exercise_correct) + " " + spoken))
         assertTrue(composeRule.onAllNodes(hasTestTag(LessonReactionTestTags.IN_A_ROW)).fetchSemanticsNodes().size == 1)
 
         // Com o rótulo na tela, o botão do exercício responde.
@@ -211,4 +218,68 @@ class CorrectInARowTest {
 
     private fun exists(tag: String): Boolean =
         composeRule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+
+    @Test
+    fun theResultBandAndTheInARowPillAreAnnouncedTogetherOnce() {
+        val detail = lessonDetail()
+        val lesson = TodayLesson(id = detail.id, workTitle = "Curta de exemplo 3", cefrLevel = "A2", completed = false)
+        composeRule.setContent {
+            MoonglishTheme {
+                LessonPage(
+                    lesson = lesson,
+                    onNext = {},
+                    onPrevious = null,
+                    detail = LessonDetailState.Loaded(detail),
+                    isActive = true,
+                    session = inExercise(detail.id, answered(correctInARow = 3).copy(outcomeXp = 10)),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        val spoken = context.resources.getQuantityString(R.plurals.lesson_in_a_row_a11y, 3, 3)
+        val together = context.getString(R.string.exercise_correct) + " " + spoken
+        // Uma região viva só no quadro em que a faixa e a pílula aparecem: a da faixa, com as duas informações.
+        val liveRegions =
+            composeRule
+                .onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion))
+                .fetchSemanticsNodes()
+                .map { it.config.getOrElse(SemanticsProperties.TestTag) { "" } }
+        assertFalse("a pílula não é região viva", LessonReactionTestTags.IN_A_ROW in liveRegions)
+        composeRule
+            .onNodeWithTag(LessonTestTags.EXERCISE_FEEDBACK)
+            .assert(hasContentDescription(together))
+            .assert(hasText(context.getString(R.string.done_xp, 10)))
+
+        // Num nó real da árvore do Android (o texto da faixa), não num nó sem tamanho.
+        val textNode =
+            composeRule
+                .onAllNodes(
+                    hasContentDescription(together) and hasText(context.getString(R.string.exercise_correct)),
+                    useUnmergedTree = true,
+                ).fetchSemanticsNodes()
+                .single()
+        assertTrue("com tamanho na tela", textNode.boundsInRoot.width > 0f && textNode.boundsInRoot.height > 0f)
+    }
+
+    @Test
+    fun withoutTheInARowTheBandReadsOnlyTheResult() {
+        val detail = lessonDetail()
+        val lesson = TodayLesson(id = detail.id, workTitle = "Curta de exemplo 3", cefrLevel = "A2", completed = false)
+        composeRule.setContent {
+            MoonglishTheme {
+                LessonPage(
+                    lesson = lesson,
+                    onNext = {},
+                    onPrevious = null,
+                    detail = LessonDetailState.Loaded(detail),
+                    isActive = true,
+                    session = inExercise(detail.id, answered(correctInARow = 2)),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(LessonTestTags.EXERCISE_FEEDBACK)
+            .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
+    }
 }

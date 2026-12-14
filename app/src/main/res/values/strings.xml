@@ -223,6 +223,8 @@
         <item quantity="one">%1$d seguida</item>
         <item quantity="other">%1$d seguidas</item>
     </plurals>
+    <!-- O anúncio da faixa de acerto com as seguidas, num só (05h): exercise_correct e lesson_in_a_row_a11y -->
+    <string name="exercise_correct_in_a_row_a11y" translatable="false">%1$s %2$s</string>
     <plurals name="lesson_in_a_row_a11y">
         <item quantity="one">%1$d acerto seguido</item>
         <item quantity="other">%1$d acertos seguidos</item>

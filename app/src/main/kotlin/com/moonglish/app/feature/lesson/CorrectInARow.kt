@@ -55,11 +55,11 @@ data class DailyInARow(
  * Quem guarda as seguidas do dia para a Lição. Fica só no aparelho: nada vai para a API, evento ou log.
  */
 interface InARowCounter {
-    /** As seguidas em [day], quando a lição começa. */
-    fun count(day: LocalDate): Int
+    /** As seguidas em [day], quando a lição começa; espera a leitura do que estava guardado. */
+    suspend fun count(day: LocalDate): Int
 
-    /** Uma resposta conferida em [day]: guarda e devolve a contagem nova. */
-    fun record(
+    /** Uma resposta conferida em [day]: soma sobre o guardado (espera a leitura dele), guarda e devolve a contagem nova. */
+    suspend fun record(
         day: LocalDate,
         attemptNumber: Int,
         correct: Boolean,

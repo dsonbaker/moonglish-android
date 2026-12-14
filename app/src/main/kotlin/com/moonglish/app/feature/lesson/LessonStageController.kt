@@ -679,6 +679,8 @@ class LessonStageController(
         val first = attempt.attemptNumber == 1
         xpByAttempt[attempt.idempotencyKey] = xp
         shownAttemptKey = attempt.idempotencyKey
+        // As seguidas do dia gravam uma vez, aqui fora: o lambda do update pode rodar mais de uma vez.
+        val inARowNow = inARow.record(today(), attempt.attemptNumber, outcome.correct)
         _state.update { current ->
             val progress = current.exercise ?: return@update current
             current.copy(
@@ -689,7 +691,7 @@ class LessonStageController(
                         outcomeXp = xp,
                         xpEarned = progress.xpEarned + xp,
                         firstAttempts = if (first) progress.firstAttempts + (exercise.id to outcome.correct) else progress.firstAttempts,
-                        correctInARow = inARow.record(today(), attempt.attemptNumber, outcome.correct),
+                        correctInARow = inARowNow,
                         pendingRetries =
                             if (first && !outcome.correct) progress.pendingRetries + progress.index else progress.pendingRetries,
                     ),
@@ -1198,13 +1200,23 @@ class LessonStageController(
                             total = exercises.size,
                             highestStage = maxOf(highestStageSeen, it.stage),
                             openCount = 1,
-                            // As seguidas que o dia já tem: a pílula continua de onde a lição anterior parou.
-                            correctInARow = inARow.count(today()),
                         )
                     } else {
                         null
                     },
             )
+        }
+        // A pílula continua de onde a lição anterior parou: as seguidas que o dia já tem, lidas fora do update
+        // (o lambda dele pode rodar mais de uma vez). Com o guardado já lido, entra na hora; antes, quando a
+        // leitura terminar, se a lição ainda não teve resposta.
+        if (firstOpening) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val count = inARow.count(today())
+                _state.update { state ->
+                    val progress = state.exercise?.takeIf { it.outcome == null && it.firstAttempts.isEmpty() } ?: return@update state
+                    state.copy(exercise = progress.copy(correctInARow = count))
+                }
+            }
         }
         // O círculo parado fica registrado com a etapa em que o aluno respondeu (plano de teste LI-H4-05).
         if (trigger == StageTrigger.SKIP) stageChanged(current.stage, current.stage, trigger)
