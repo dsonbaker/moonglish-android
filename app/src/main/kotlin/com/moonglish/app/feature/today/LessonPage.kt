@@ -312,8 +312,8 @@ object LessonTestTags {
  * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
  * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
  * estiver aberto. [reminder] é o card "Ativar lembrete" da S-11, que só aparece na conclusão que o abriu.
- * [streakWeek] é a semana da sequência, para o +1 dia em tela cheia depois da S-11 (06b); saindo da S-11 sem o
- * botão, o +1 dia é pedido a [onLeaveWithDayUp].
+ * [streakWeek] é a semana da sequência, para o +1 dia em tela cheia depois da S-11 (06b); [dayUp] é o +1 dia
+ * como estado de Hoje (06e, do TodayViewModel), e a S-11 avisa a ele que o +1 dia desta visita é devido.
  * [noLessonCompletedYet]: nenhuma lição concluída no feed (servidor e aparelho). O valor do começo da visita
  * à lição fica guardado: se era verdade, a S-11 desta visita é a da primeira lição do app, "Primeira lição
  * concluída" (05d), mesmo com a lista já marcando esta lição como concluída.
@@ -350,7 +350,7 @@ fun LessonPage(
     reminder: ReminderCardSlot? = null,
     noLessonCompletedYet: Boolean = false,
     streakWeek: List<StreakWeekDay> = emptyList(),
-    onLeaveWithDayUp: (StreakDayUpRequest) -> Unit = {},
+    dayUp: StreakDayUpSlot? = null,
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -496,7 +496,9 @@ fun LessonPage(
                     swipeHint = session?.exercise?.showsSwipeHint == true,
                     celebrate = celebrate,
                     streakWeek = streakWeek,
-                    onLeaveWithDayUp = onLeaveWithDayUp,
+                    visitId = visitId,
+                    // Sem o de Hoje (prévias e testes da página), um da própria S-11.
+                    dayUp = dayUp ?: rememberStreakDayUpSlot(),
                 )
                 // Sair da S-11 com o card na tela, sem responder, é recusa (L28). A página inativa perde a
                 // sessão, então deslizar, "Próxima lição", "Mais uma lição" e outra aba tiram o card daqui.

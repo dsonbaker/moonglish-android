@@ -30,14 +30,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -175,37 +172,37 @@ internal fun LessonCompletedLayout(
     streakWeek: List<StreakWeekDay> = emptyList(),
     today: () -> LocalDate = LocalDate::now,
     dayUpSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.celebration_sequencia_mais_um_dia),
-    onLeaveWithDayUp: (StreakDayUpRequest) -> Unit = {},
+    visitId: String = "",
+    dayUp: StreakDayUpSlot = rememberStreakDayUpSlot(),
 ) {
     // O +1 dia (06b): na lição que fecha a meta e faz a sequência subir, ele aparece em tela cheia quando a
-    // S-11 fecha, por qualquer caminho, uma vez por visita. Pelo botão, aqui mesmo, e "Continuar" segue para onde
-    // o botão levaria; deslizando para fora (também na última lição, sem botão), a S-11 some com a página e pede
-    // o +1 dia a quem fica acima das páginas ([onLeaveWithDayUp], o [StreakDayUpHost] de Hoje).
-    val dayUp = goal != null && StreakDayUpMotion.shows(goal.metNow, goal.streakBefore, goal.streak)
-    var showDayUp by rememberSaveable { mutableStateOf(false) }
-    var dayUpShown by rememberSaveable { mutableStateOf(false) }
-    val latestLeave by rememberUpdatedState(onLeaveWithDayUp)
-    val leaving by rememberUpdatedState(
-        goal?.takeIf { dayUp && !dayUpShown && !showDayUp }?.let {
+    // S-11 fecha, por qualquer caminho, uma vez por visita. É estado de Hoje (06e, [dayUp], do TodayViewModel): a
+    // S-11 só avisa que ele é devido e mostra o que vem pelo botão. Pelo botão, aqui mesmo, e "Continuar" segue
+    // para onde o botão levaria; deslizando para fora (também na última lição, sem botão) ou trocando de aba, Hoje
+    // vê a S-11 sair pelo estado da Lição e o mostra por cima do que veio ([StreakDayUpOverlay]).
+    val request =
+        goal?.takeIf { StreakDayUpMotion.shows(it.metNow, it.streakBefore, it.streak) }?.let {
             StreakDayUpRequest(days = it.streak ?: 0, before = it.streakBefore ?: 0, week = streakWeek, today = today())
-        },
-    )
-    DisposableEffect(Unit) { onDispose { leaving?.let(latestLeave) } }
+        }
+    val latestDayUp by rememberUpdatedState(dayUp)
+    LaunchedEffect(visitId, request) { request?.let { latestDayUp.onEarned(visitId, it) } }
+    val mine = dayUp.current?.takeIf { it.visitId == visitId }
     val next: (() -> Unit)? =
         onNextLesson?.let { go ->
             {
-                if (dayUp && !dayUpShown) showDayUp = true else go()
+                // Devido, o +1 dia aparece por cima e o botão espera "Continuar"; um segundo toque antes de ele
+                // aparecer não segue.
+                if (mine?.phase == StreakDayUpPhase.OWED) dayUp.onButton(visitId) else go()
             }
         }
-    if (showDayUp && goal != null) {
+    if (mine?.phase == StreakDayUpPhase.OVER_S11) {
         StreakDayUpCelebration(
-            days = goal.streak ?: 0,
-            before = goal.streakBefore ?: 0,
-            week = streakWeek,
-            today = today(),
+            days = mine.request.days,
+            before = mine.request.before,
+            week = mine.request.week,
+            today = mine.request.today,
             onContinue = {
-                showDayUp = false
-                dayUpShown = true
+                dayUp.onClose()
                 onNextLesson?.invoke()
             },
             reducedMotion = reducedMotion,

@@ -46,6 +46,7 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -395,20 +396,27 @@ private fun StripGoal(
 ) {
     val shown = progress.shownCompleted
     val reward = MoonglishTheme.extendedColors.reward
-    val closing = (rise == StripRise.MET || rise == StripRise.IGNITE) && clock.running
+    val closes = rise == StripRise.MET || rise == StripRise.IGNITE
+    // Lidos por derivedStateOf (06e): a faixa só recompõe quando a animação muda de fase, não a cada quadro do
+    // relógio; o momento de cada peça é lido nos lambdas de desenho.
+    val closing by remember(clock, closes) { derivedStateOf { closes && clock.running } }
+    val shrinking by remember(clock, closes) {
+        derivedStateOf { closes && clock.running && clock.elapsed < StripMotion.SHRINK_START + StripMotion.SHRINK_MILLIS }
+    }
     Box(
         modifier = Modifier.animateContentSize(tween(STRIP_WIDTH_MILLIS, easing = MoonglishEasing.Enter)),
         contentAlignment = Alignment.CenterStart,
     ) {
-        if (!progress.goalReached || (closing && clock.elapsed < StripMotion.SHRINK_START + StripMotion.SHRINK_MILLIS)) {
+        if (!progress.goalReached || shrinking) {
             // Na lição que fecha a meta, as bolinhas cheias encolhem presas na esquerda e esmaecem.
-            val shrink = if (closing) 1f - clock.eased(StripMotion.SHRINK_START, StripMotion.SHRINK_MILLIS, MoonglishEasing.Exit) else 1f
             GoalDots(
                 done = if (progress.goalReached) progress.goal else shown,
                 goal = progress.goal,
                 todo = onMedia,
                 modifier =
                     Modifier.graphicsLayer {
+                        val shrink =
+                            if (closing) 1f - clock.eased(StripMotion.SHRINK_START, StripMotion.SHRINK_MILLIS, MoonglishEasing.Exit) else 1f
                         scaleX = shrink
                         scaleY = shrink
                         alpha = shrink

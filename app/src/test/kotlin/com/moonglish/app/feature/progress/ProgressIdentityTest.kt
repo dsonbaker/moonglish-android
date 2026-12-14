@@ -1,7 +1,8 @@
 package com.moonglish.app.feature.progress
 
 import android.content.Context
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -9,6 +10,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
@@ -16,7 +18,6 @@ import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakSummary
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.today.LocalShownNumbers
 import com.moonglish.app.feature.today.MascotExpression
 import com.moonglish.app.feature.today.MascotTestTags
 import com.moonglish.app.feature.today.StreakIdentityTestTags
@@ -56,10 +57,18 @@ class ProgressIdentityTest {
         shown: ShownNumbers = ShownNumbers.inMemory(),
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalShownNumbers provides shown) {
-                MoonglishTheme {
-                    ProgressScreen(state = state, onRetry = {}, onOpenStreak = {}, onSeeTodayLessons = {})
-                }
+            // Como o ProgressViewModel (06e): o último número lido por Flow, e o de agora guardado depois da leitura.
+            val last by remember { shown.lastShown(ShownNumbers.PROGRESS_STREAK) }
+                .collectAsStateWithLifecycle(shown.lastShownNow(ShownNumbers.PROGRESS_STREAK))
+            MoonglishTheme {
+                ProgressScreen(
+                    state = state,
+                    onRetry = {},
+                    onOpenStreak = {},
+                    onSeeTodayLessons = {},
+                    streakShown = last,
+                    onStreakShown = { shown.markShown(ShownNumbers.PROGRESS_STREAK, it) },
+                )
             }
         }
     }

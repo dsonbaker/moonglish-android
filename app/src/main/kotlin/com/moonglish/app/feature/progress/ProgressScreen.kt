@@ -54,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
+import com.moonglish.app.data.progress.LastShown
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.ShownNumbers
@@ -136,7 +137,9 @@ fun formatProgressNumber(value: Int): String = NumberFormat.getIntegerInstance(P
 /**
  * S-07 Progresso (estados.md seção 9): `LargeTopAppBar` que encolhe na rolagem, no tema do sistema, e o
  * conteúdo do [state]. O bloco da sequência abre a S-16 ([onOpenStreak]); "Tentar de novo" ([onRetry]) busca o
- * progresso de novo; "Ver lições de hoje" ([onSeeTodayLessons]) leva a Hoje. Sem nível CEFR.
+ * progresso de novo; "Ver lições de hoje" ([onSeeTodayLessons]) leva a Hoje. Sem nível CEFR. [streakShown] é o
+ * último número de sequência que o bloco mostrou, lido do aparelho pelo ViewModel (06e); [onStreakShown] guarda
+ * o de agora depois da leitura.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -146,6 +149,8 @@ fun ProgressScreen(
     onOpenStreak: () -> Unit,
     onSeeTodayLessons: () -> Unit,
     modifier: Modifier = Modifier,
+    streakShown: LastShown = LastShown.NONE,
+    onStreakShown: (Int) -> Unit = {},
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val colors = MaterialTheme.colorScheme
@@ -181,6 +186,8 @@ fun ProgressScreen(
                     onOpenStreak = onOpenStreak,
                     onSeeTodayLessons = onSeeTodayLessons,
                     contentPadding = padding,
+                    streakShown = streakShown,
+                    onStreakShown = onStreakShown,
                 )
         }
     }
@@ -216,6 +223,8 @@ private fun ProgressNumbers(
     onOpenStreak: () -> Unit,
     onSeeTodayLessons: () -> Unit,
     contentPadding: PaddingValues,
+    streakShown: LastShown,
+    onStreakShown: (Int) -> Unit,
 ) {
     ProgressColumn(contentPadding = contentPadding, modifier = Modifier.testTag(ProgressTestTags.CONTENT)) {
         state.notice?.let { notice ->
@@ -229,7 +238,14 @@ private fun ProgressNumbers(
         state.intro?.let { intro ->
             IntroCard(withTodayAction = intro == ProgressIntro.EXPLAIN_WITH_TODAY, onSeeTodayLessons = onSeeTodayLessons)
         }
-        ProgressBlocks(streak = state.streak, totals = state.totals, onOpenStreak = onOpenStreak, placeholder = false)
+        ProgressBlocks(
+            streak = state.streak,
+            totals = state.totals,
+            onOpenStreak = onOpenStreak,
+            placeholder = false,
+            streakShown = streakShown,
+            onStreakShown = onStreakShown,
+        )
     }
 }
 
@@ -244,6 +260,8 @@ private fun ProgressBlocks(
     totals: ProgressTotals,
     onOpenStreak: () -> Unit,
     placeholder: Boolean,
+    streakShown: LastShown = LastShown.NONE,
+    onStreakShown: (Int) -> Unit = {},
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     val xp = stringResource(R.string.progress_xp_section)
@@ -259,7 +277,7 @@ private fun ProgressBlocks(
     val reductionsLabel =
         pluralStringResource(R.plurals.progress_reductions, pluralQuantity(totals.reductionsUnderstood))
 
-    StreakBlock(streak = streak, onOpenStreak = onOpenStreak, placeholder = placeholder)
+    StreakBlock(streak = streak, onOpenStreak = onOpenStreak, placeholder = placeholder, shown = streakShown, onShown = onStreakShown)
     Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
         SectionTitle(text = xp, tag = ProgressTestTags.XP_SECTION, placeholder = placeholder)
         BlockPair(
@@ -472,6 +490,8 @@ private fun StreakBlock(
     streak: StreakSummary,
     onOpenStreak: () -> Unit,
     placeholder: Boolean,
+    shown: LastShown,
+    onShown: (Int) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val freezes = streak.freezes.coerceIn(0, StreakRules.MAX_FREEZES)
@@ -485,6 +505,8 @@ private fun StreakBlock(
             days = streak.current,
             end = StreakRise.PROGRESS_END,
             reducedMotion = rememberReducedMotion(),
+            shown = shown,
+            onShown = onShown,
             track = !placeholder,
         )
     val pill: @Composable (Modifier) -> Unit = { modifier ->

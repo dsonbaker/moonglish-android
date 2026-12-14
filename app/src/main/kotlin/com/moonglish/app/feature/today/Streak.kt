@@ -45,6 +45,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -80,6 +81,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.data.progress.LastShown
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakDayState
@@ -331,6 +333,8 @@ internal fun StreakSheet(
     status: ProgressSyncState,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
+    shown: LastShown = LastShown.NONE,
+    onShown: (Int) -> Unit = {},
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = rememberCoroutineScope()
@@ -352,6 +356,8 @@ internal fun StreakSheet(
                 status = status,
                 onRetry = onRetry,
                 onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
+                shown = shown,
+                onShown = onShown,
             )
         }
     }
@@ -360,7 +366,10 @@ internal fun StreakSheet(
 /** Ordem do leitor de tela no sheet: o conteúdo antes da alça, como nos outros sheets. */
 private const val STREAK_CONTENT_TRAVERSAL_INDEX = -1f
 
-/** O conteúdo da S-16 sem o sheet, para prévias e testes. */
+/**
+ * O conteúdo da S-16 sem o sheet, para prévias e testes. [shown] é o último número que o sheet mostrou, lido
+ * do aparelho pelo ViewModel; [onShown] guarda o de agora depois da leitura.
+ */
 @Composable
 internal fun StreakSheetContent(
     summary: StreakSummary,
@@ -370,10 +379,21 @@ internal fun StreakSheetContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = rememberReducedMotion(),
+    shown: LastShown = LastShown.NONE,
+    onShown: (Int) -> Unit = {},
 ) {
     val title = stringResource(R.string.streak_title)
-    // A sequência subiu desde a última vez que o sheet a mostrou: anima uma vez (06b).
-    val rise = rememberStreakRise(ShownNumbers.STREAK_SHEET, summary.current, StreakRise.SHEET_END, reducedMotion)
+    // A sequência subiu desde a última vez que o sheet a mostrou: anima uma vez (06b), decidido depois da leitura
+    // do aparelho (06e).
+    val rise =
+        rememberStreakRise(
+            key = ShownNumbers.STREAK_SHEET,
+            days = summary.current,
+            end = StreakRise.SHEET_END,
+            reducedMotion = reducedMotion,
+            shown = shown,
+            onShown = onShown,
+        )
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
     Column(
@@ -593,8 +613,10 @@ internal fun StreakDaysRow(
     val colors = MaterialTheme.colorScheme
     val clock = rise.clock
     val animating = rise.from != null && !rise.reducedMotion
-    var shownDays by remember { mutableIntStateOf(if (animating) rise.from ?: days else days) }
-    LaunchedEffect(days) { shownDays = days }
+    // Decidido depois da leitura do aparelho (06e): até lá a linha fica invisível, e o número começa de novo
+    // quando a decisão chega, sem animar do valor de espera.
+    var shownDays by remember(rise.pending) { mutableIntStateOf(if (animating) rise.from ?: days else days) }
+    LaunchedEffect(days, rise.pending) { shownDays = days }
     val rowModifier =
         modifier
             .graphicsLayer { alpha = rise.fade() }
@@ -612,21 +634,23 @@ internal fun StreakDaysRow(
     }
     val texts: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
-            AnimatedContent(
-                targetState = shownDays,
-                transitionSpec = {
-                    goalCountTransition(initialState, targetState, reducedMotion = !animating, delayMillis = StreakRise.NUMBER_START)
-                },
-                label = "streak_days",
-            ) { count ->
-                val text = daysText(count)
-                Text(
-                    text = text,
-                    style = MoonglishTypography.screenTitle,
-                    fontWeight = FontWeight.Bold,
-                    color = colors.onSurface,
-                    modifier = numberModifier(text),
-                )
+            key(rise.pending) {
+                AnimatedContent(
+                    targetState = shownDays,
+                    transitionSpec = {
+                        goalCountTransition(initialState, targetState, reducedMotion = !animating, delayMillis = StreakRise.NUMBER_START)
+                    },
+                    label = "streak_days",
+                ) { count ->
+                    val text = daysText(count)
+                    Text(
+                        text = text,
+                        style = MoonglishTypography.screenTitle,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onSurface,
+                        modifier = numberModifier(text),
+                    )
+                }
             }
             Text(text = best, style = MoonglishTypography.body, color = colors.onSurfaceVariant, modifier = bestModifier)
             extra()
@@ -652,7 +676,8 @@ internal fun StreakDaysRow(
 
 /**
  * A subida da sequência numa tela (S-16 ou S-07): [from] é o número que ela mostrou da última vez, quando o de
- * agora é maior ([rememberRiseFrom]); senão, nulo e sem animação. [clock] conta a animação e um toque a pula;
+ * agora é maior ([rememberRiseFrom]); senão, nulo e sem animação. [pending]: a leitura do aparelho ainda não
+ * terminou e nada foi decidido; a linha fica invisível até lá (06e). [clock] conta a animação e um toque a pula;
  * com [reducedMotion], [fade] esmaece o estado final em 200 ms.
  */
 @Stable
@@ -661,8 +686,9 @@ internal class StreakRise(
     val reducedMotion: Boolean,
     val clock: MotionClock,
     private val fadeIn: Animatable<Float, *>,
+    val pending: Boolean = false,
 ) {
-    fun fade(): Float = fadeIn.value
+    fun fade(): Float = if (pending) 0f else fadeIn.value
 
     companion object {
         const val LIGHT_MILLIS = 350L
@@ -680,21 +706,27 @@ internal class StreakRise(
     }
 }
 
-/** A subida da sequência na tela [key], que dura [end] ms. */
+/**
+ * A subida da sequência na tela [key], que dura [end] ms, a partir do último número que ela mostrou ([shown],
+ * lido pelo ViewModel); [onShown] guarda o número de agora depois da leitura.
+ */
 @Composable
 internal fun rememberStreakRise(
     key: String,
     days: Int,
     end: Long,
     reducedMotion: Boolean,
+    shown: LastShown,
+    onShown: (Int) -> Unit,
     track: Boolean = true,
 ): StreakRise {
     // Sem [track] (o esqueleto), nada é lido nem marcado como mostrado.
-    val from = if (track) rememberRiseFrom(key, days) else null
-    val clock = rememberMotionClock(key = key, end = end, play = from != null && !reducedMotion)
-    val fade = remember(key) { Animatable(if (from != null && reducedMotion) 0f else 1f) }
+    val decided = if (track) rememberRiseFrom(key, days, shown, onShown) else RiseFrom(from = null, pending = false)
+    val from = decided.from
+    val clock = rememberMotionClock(key = key to decided.pending, end = end, play = from != null && !reducedMotion)
+    val fade = remember(key, decided) { Animatable(if (from != null && reducedMotion) 0f else 1f) }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
-    return remember(key, from, clock) { StreakRise(from, reducedMotion, clock, fade) }
+    return remember(key, decided, clock, fade) { StreakRise(from, reducedMotion, clock, fade, decided.pending) }
 }
 
 /** Entre a linha do número e a da meta, e do cartão até a frase: 12 dp. */

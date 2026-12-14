@@ -28,10 +28,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,7 +86,7 @@ object StreakDayUpTestTags {
     ): String = "streak_day_up_day_${index}_${if (met) "met" else "open"}"
 }
 
-/** Um +1 dia pedido ao sair da S-11 sem o botão (deslizando): a sequência, a de antes, a semana e o dia de hoje. */
+/** O que um +1 dia mostra: a sequência, a de antes, a semana e o dia de hoje. */
 @Immutable
 data class StreakDayUpRequest(
     val days: Int,
@@ -97,42 +96,31 @@ data class StreakDayUpRequest(
 )
 
 /**
- * Quem mostra o +1 dia pedido ao sair da S-11 deslizando (decisão do PM na 06b: por qualquer caminho, se a
- * sequência subiu e ele ainda não apareceu nesta visita). Fica acima das páginas (Hoje): a S-11 some com a
- * página, e o +1 dia aparece por cima da página seguinte. "Continuar" e o toque só fecham: a página já é a
- * que o deslize levou.
+ * O +1 dia que aparece depois de a S-11 sair sem o botão (decisão do PM na 06b: por qualquer caminho, se a
+ * sequência subiu e ele ainda não apareceu nesta visita): deslizando, na última lição ou trocando de aba. Fica
+ * acima das abas, com o estado do TodayViewModel ([dayUp], fase [StreakDayUpPhase.AFTER_S11]), então girar o
+ * celular, trocar de aba ou mudar o tema não o perdem nem o repetem (06e). No tema escuro de Hoje, como o que
+ * vem pelo botão. "Continuar" e o toque só fecham ([onClose]): a página já é a que o deslize levou.
  */
-@Stable
-class StreakDayUpHost {
-    var request by mutableStateOf<StreakDayUpRequest?>(null)
-        private set
-
-    fun show(request: StreakDayUpRequest) {
-        this.request = request
-    }
-
-    fun close() {
-        request = null
-    }
-}
-
-/** O +1 dia de [host], quando há um pedido. */
 @Composable
 internal fun StreakDayUpOverlay(
-    host: StreakDayUpHost,
+    dayUp: StreakDayUp?,
+    onClose: () -> Unit,
     reducedMotion: Boolean = rememberReducedMotion(),
     spec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.celebration_sequencia_mais_um_dia),
 ) {
-    val request = host.request ?: return
-    StreakDayUpCelebration(
-        days = request.days,
-        before = request.before,
-        week = request.week,
-        today = request.today,
-        onContinue = host::close,
-        reducedMotion = reducedMotion,
-        spec = spec,
-    )
+    val request = dayUp?.takeIf { it.phase == StreakDayUpPhase.AFTER_S11 }?.request ?: return
+    MoonglishTheme(darkTheme = true) {
+        StreakDayUpCelebration(
+            days = request.days,
+            before = request.before,
+            week = request.week,
+            today = request.today,
+            onContinue = onClose,
+            reducedMotion = reducedMotion,
+            spec = spec,
+        )
+    }
 }
 
 /** Os tempos do +1 dia (entrega.md, seção 6; ficha `celebration-sequencia-mais-um-dia.motion.json`), em ms. */
@@ -211,7 +199,9 @@ internal fun StreakDayUpContent(
     val fade = remember { Animatable(if (reducedMotion) 0f else 1f) }
     LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
     val extended = MoonglishTheme.extendedColors
-    val playing = clock.running && !still
+    // Lido por derivedStateOf (06e): a tela só recompõe quando a animação para, não a cada quadro do relógio. O
+    // relógio em si é lido só nos lambdas de desenho (Lottie, semana, botão).
+    val playing by remember(clock, still) { derivedStateOf { clock.running && !still } }
     var shownDays by remember { mutableIntStateOf(if (reducedMotion) days else before) }
     LaunchedEffect(days) { shownDays = days }
     val focus = remember { FocusRequester() }

@@ -97,6 +97,8 @@ import com.moonglish.app.feature.reminder.formatReminderTime
 import com.moonglish.app.feature.reminder.openNotificationSettings
 import com.moonglish.app.feature.reminder.rememberNotificationPermissionRequester
 import com.moonglish.app.feature.reminder.rememberNotificationRationale
+import com.moonglish.app.feature.today.StreakDayUpOverlay
+import com.moonglish.app.feature.today.StreakDayUpSlot
 import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
@@ -175,6 +177,18 @@ fun MoonglishApp(
     val goalMetConfirm by todayViewModel.goalMetConfirm.collectAsStateWithLifecycle()
     val streakNotice by todayViewModel.notice.collectAsStateWithLifecycle()
     val progressSync by todayViewModel.syncState.collectAsStateWithLifecycle()
+    val streakSheetShown by todayViewModel.streakSheetShown.collectAsStateWithLifecycle()
+    val dayUp by todayViewModel.dayUp.collectAsStateWithLifecycle()
+    // O +1 dia como estado do TodayViewModel (06e): a S-11 avisa que ele é devido e o pede pelo botão.
+    val dayUpSlot =
+        remember(dayUp, todayViewModel) {
+            StreakDayUpSlot(
+                current = dayUp,
+                onEarned = todayViewModel::onDayUpEarned,
+                onButton = todayViewModel::onDayUpButton,
+                onClose = todayViewModel::onDayUpClosed,
+            )
+        }
     // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta, pelo aviso da abertura e pelo bloco
     // da sequência na S-07.
     var streakSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -188,6 +202,10 @@ fun MoonglishApp(
         }
     val consentState by consentViewModel.uiState.collectAsStateWithLifecycle()
     val lessonState by lessonViewModel.state.collectAsStateWithLifecycle()
+    // A S-11 na tela, pelo estado da Lição (que sobrevive a girar e a mudar o tema), não pela composição: quando ela
+    // sai (deslize, outra aba, fim do feed), o +1 dia devido aparece (06e).
+    val s11Visit = lessonState.active?.takeIf { it.result != null }?.visitId
+    LaunchedEffect(s11Visit) { todayViewModel.onS11Changed(s11Visit) }
     // Lida só dentro da legenda e da barra de tempo (leitura adiada), não aqui.
     val lessonPosition = lessonViewModel.position.collectAsStateWithLifecycle()
     val pagePlayers by lessonViewModel.pagePlayers.collectAsStateWithLifecycle()
@@ -314,6 +332,7 @@ fun MoonglishApp(
                     onRedoLessons = todayViewModel::onRedoLessons,
                     streak = streak.current,
                     streakWeek = streak.week,
+                    dayUp = dayUpSlot,
                     onOpenStreak = openStreak,
                     // A S-40 vem antes: o aviso aparece depois da resposta a ela (seção 6).
                     notice = streakNotice.takeIf { consentState.playbackAllowed && !consentState.sheetVisible },
@@ -331,6 +350,7 @@ fun MoonglishApp(
             }
             entry(TopLevelDestination.PROGRESS.route) {
                 val progressState by progressViewModel.uiState.collectAsStateWithLifecycle()
+                val progressStreakShown by progressViewModel.streakShown.collectAsStateWithLifecycle()
                 // Cada vez que a aba aparece, os números guardados ficam na tela e o progresso é buscado de novo.
                 LaunchedEffect(progressViewModel) { progressViewModel.onShown() }
                 ProgressScreen(
@@ -338,6 +358,8 @@ fun MoonglishApp(
                     onRetry = progressViewModel::retry,
                     onOpenStreak = openStreak,
                     onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                    streakShown = progressStreakShown,
+                    onStreakShown = progressViewModel::onStreakShown,
                 )
             }
             entry(TopLevelDestination.ACCOUNT.route) {
@@ -430,8 +452,13 @@ fun MoonglishApp(
             status = progressSync,
             onRetry = todayViewModel::onStreakRetry,
             onDismiss = { streakSheetOpen = false },
+            shown = streakSheetShown,
+            onShown = todayViewModel::onStreakSheetShown,
         )
     }
+
+    // O +1 dia depois de a S-11 sair sem o botão, por cima de qualquer aba (06e); o do botão fica na própria S-11.
+    StreakDayUpOverlay(dayUp = dayUp, onClose = todayViewModel::onDayUpClosed)
 
     // S-21 Ativar lembrete, no tema do sistema, aberta pelo card da S-11, pela oferta única ou pela S-20.
     reminderState.sheet?.let { sheet ->

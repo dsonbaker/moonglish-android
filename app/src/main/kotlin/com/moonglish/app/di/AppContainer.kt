@@ -187,7 +187,8 @@ class AppContainer(
 
     /**
      * O último número de sequência que a S-16 e a S-07 mostraram (06b): elas só animam quando ele subiu.
-     * Só no aparelho.
+     * Só no aparelho. O [com.moonglish.app.feature.today.TodayViewModel] e o
+     * [com.moonglish.app.feature.progress.ProgressViewModel] leem por Flow e as telas esperam a leitura (06e).
      */
     val shownNumbers: ShownNumbers by lazy { StoredShownNumbers(appContext.shownNumbersDataStore, appScope) }
 

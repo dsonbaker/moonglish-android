@@ -7,8 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.data.progress.DailyProgressSource
+import com.moonglish.app.data.progress.LastShown
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakSummary
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -88,9 +90,13 @@ fun progressUiStateOf(
  * S-07 Progresso (spec do Progresso diário, H7): lê do mesmo repositório que Hoje usa ([DailyProgressSource]),
  * sem chamada nova à API. Abrir a aba ([onShown]) e "Tentar de novo" ([retry]) buscam o progresso de novo; sem
  * internet, o repositório busca sozinho quando a rede volta.
+ *
+ * [streakShown] é o último número de sequência que o bloco mostrou, guardado no aparelho ([shownNumbers], 06b) e
+ * lido por Flow: [LastShown.READING] até a leitura terminar, e o bloco espera por ela para decidir se anima (06e).
  */
 class ProgressViewModel(
     private val progress: DailyProgressSource,
+    private val shownNumbers: ShownNumbers = ShownNumbers.inMemory(),
 ) : ViewModel() {
     val uiState: StateFlow<ProgressUiState> =
         combine(progress.streak, progress.totals, progress.syncState, ::progressUiStateOf)
@@ -99,6 +105,17 @@ class ProgressViewModel(
                 started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS),
                 initialValue = progressUiStateOf(progress.streak.value, progress.totals.value, progress.syncState.value),
             )
+
+    /** O último número de sequência que o bloco da S-07 mostrou. */
+    val streakShown: StateFlow<LastShown> =
+        shownNumbers
+            .lastShown(ShownNumbers.PROGRESS_STREAK)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, shownNumbers.lastShownNow(ShownNumbers.PROGRESS_STREAK))
+
+    /** O bloco mostrou a sequência [days], depois da leitura do aparelho: é o número guardado agora. */
+    fun onStreakShown(days: Int) {
+        shownNumbers.markShown(ShownNumbers.PROGRESS_STREAK, days)
+    }
 
     /** A aba apareceu: os números guardados ficam na tela e o progresso é buscado de novo. */
     fun onShown() {
@@ -117,7 +134,7 @@ class ProgressViewModel(
             viewModelFactory {
                 initializer {
                     val app = this[ViewModelProvider.AndroidViewModelFactory.APPLICATION_KEY] as MoonglishApplication
-                    ProgressViewModel(progress = app.dailyProgress)
+                    ProgressViewModel(progress = app.dailyProgress, shownNumbers = app.container.shownNumbers)
                 }
             }
     }

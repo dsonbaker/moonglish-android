@@ -9,14 +9,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -32,7 +33,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import com.moonglish.app.R
-import com.moonglish.app.data.progress.ShownNumbers
+import com.moonglish.app.data.progress.LastShown
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -41,11 +42,9 @@ import com.moonglish.app.designsystem.theme.MoonglishEasing
 /*
  * Peças da identidade nova de Hoje, Sequência e Progresso (ticket 06b; entrega.md da prévia aprovada em
  * `docs/design/identidade-nova/hoje-sequencia-progresso/` do hub): os símbolos próprios, o disco da chama, o
- * relógio das animações e o "último número mostrado". Só as curvas do guia (entrada e saída), nada linear.
+ * relógio das animações e a decisão de animar pelo "último número mostrado". Só as curvas do guia (entrada e
+ * saída), nada linear.
  */
-
-/** O último número que cada tela mostrou; o app dá o guardado no aparelho ([ShownNumbers]). */
-val LocalShownNumbers = staticCompositionLocalOf { ShownNumbers.inMemory() }
 
 /** Tags das peças da identidade nova. */
 object StreakIdentityTestTags {
@@ -66,19 +65,37 @@ object StreakIdentityTestTags {
 }
 
 /**
- * O número de onde a tela anima ([key]), ou nulo: só quando [value] subiu desde a última vez que ela o mostrou
- * (decisão do PM, 06b). Decidido uma vez, na primeira composição; o número novo fica marcado como mostrado.
- * Sem número guardado (primeira vez), sem animação.
+ * O número de onde a tela anima, ou nulo: só quando [value] subiu desde a última vez que ela o mostrou ([shown],
+ * decisão do PM, 06b). Decidido uma vez, quando a leitura do aparelho termina ([LastShown.loaded], 06e): a tela
+ * que abre antes dela espera ([RiseFrom.pending]) e não marca nada. Depois, o número novo fica marcado como
+ * mostrado ([onShown]). Sem número guardado (primeira vez), sem animação.
  */
 @Composable
 internal fun rememberRiseFrom(
     key: String,
     value: Int,
-): Int? {
-    val shown = LocalShownNumbers.current
-    val from = remember(key) { shown.last(key)?.takeIf { value > it } }
-    LaunchedEffect(key, value) { shown.markShown(key, value) }
-    return from
+    shown: LastShown,
+    onShown: (Int) -> Unit,
+): RiseFrom {
+    val loaded = shown.loaded
+    val decided =
+        remember(key, loaded) {
+            if (loaded) RiseFrom(from = shown.value?.takeIf { value > it }, pending = false) else RiseFrom.PENDING
+        }
+    val latestOnShown by rememberUpdatedState(onShown)
+    LaunchedEffect(key, value, loaded) { if (loaded) latestOnShown(value) }
+    return decided
+}
+
+/** A decisão de [rememberRiseFrom]: [from] é o número de onde animar; [pending], a leitura ainda não terminou. */
+@Immutable
+internal data class RiseFrom(
+    val from: Int?,
+    val pending: Boolean,
+) {
+    companion object {
+        val PENDING = RiseFrom(from = null, pending = true)
+    }
 }
 
 /**

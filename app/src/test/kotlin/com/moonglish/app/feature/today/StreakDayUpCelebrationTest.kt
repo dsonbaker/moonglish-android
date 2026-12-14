@@ -3,6 +3,7 @@ package com.moonglish.app.feature.today
 import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -17,6 +18,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.airbnb.lottie.LottieCompositionFactory
@@ -216,18 +218,21 @@ class StreakDayUpCelebrationTest {
     private val rising = DailyGoalOutcome(completedToday = 3, goal = 3, metNow = true, streak = 4, streakBefore = 3)
 
     /**
-     * Hoje em miniatura: a página com a S-11 ([onS11]) ou, depois do deslize, a página seguinte; o +1 dia pedido
-     * na saída aparece por cima, pelo [StreakDayUpHost], como no feed.
+     * Hoje em miniatura: a página com a S-11 ([onS11]) ou, depois do deslize, a página seguinte. Como no app (06e),
+     * o +1 dia é estado de Hoje ([state], o do TodayViewModel): Hoje vê a S-11 sair pelo estado da Lição e o +1 dia
+     * devido aparece por cima, pelo [StreakDayUpOverlay].
      */
     private fun showFeed(
-        host: StreakDayUpHost,
+        state: StreakDayUpState,
         onS11: () -> Boolean,
         goal: DailyGoalOutcome = rising,
         onNext: (() -> Unit)?,
     ) {
         composeRule.setContent {
             MoonglishTheme {
-                if (onS11()) {
+                val s11 = onS11()
+                LaunchedEffect(s11) { state.onS11(if (s11) VISIT else null) }
+                if (s11) {
                     LessonCompletedLayout(
                         result = LessonResult(correctCount = 2, total = 2),
                         delivery = null,
@@ -239,12 +244,14 @@ class StreakDayUpCelebrationTest {
                         reducedMotion = true,
                         streakWeek = week,
                         today = { today },
-                        onLeaveWithDayUp = host::show,
+                        visitId = VISIT,
+                        dayUp = rememberStreakDayUpSlot(state),
                     )
                 } else {
                     Box(Modifier.fillMaxSize().testTag(NEXT_PAGE))
                 }
-                StreakDayUpOverlay(host, reducedMotion = true)
+                val dayUp by state.current.collectAsStateWithLifecycle()
+                StreakDayUpOverlay(dayUp, onClose = state::close, reducedMotion = true)
             }
         }
         composeRule.waitForIdle()
@@ -252,10 +259,10 @@ class StreakDayUpCelebrationTest {
 
     @Test
     fun swipingOutOfTheS11ShowsTheDayUpOverTheNextPage() {
-        val host = StreakDayUpHost()
+        val state = StreakDayUpState()
         var onS11 by mutableStateOf(true)
         var next = 0
-        showFeed(host, onS11 = { onS11 }, onNext = { next++ })
+        showFeed(state, onS11 = { onS11 }, onNext = { next++ })
 
         // O deslize: a S-11 sai com a página e a seguinte encaixa.
         onS11 = false
@@ -273,9 +280,9 @@ class StreakDayUpCelebrationTest {
 
     @Test
     fun onTheLastLessonWithoutTheButtonSwipingOutShowsTheDayUp() {
-        val host = StreakDayUpHost()
+        val state = StreakDayUpState()
         var onS11 by mutableStateOf(true)
-        showFeed(host, onS11 = { onS11 }, onNext = null)
+        showFeed(state, onS11 = { onS11 }, onNext = null)
         assertFalse("sem botão na última lição", exists(LessonCompletedTestTags.MORE))
 
         onS11 = false
@@ -288,35 +295,36 @@ class StreakDayUpCelebrationTest {
 
     @Test
     fun afterTheButtonPathLeavingDoesNotShowItAgain() {
-        val host = StreakDayUpHost()
+        val state = StreakDayUpState()
         var onS11 by mutableStateOf(true)
-        showFeed(host, onS11 = { onS11 }, onNext = { onS11 = false })
+        showFeed(state, onS11 = { onS11 }, onNext = { onS11 = false })
         composeRule.onNodeWithTag(LessonCompletedTestTags.MORE).performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(StreakDayUpTestTags.CONTINUE).performClick()
         composeRule.waitForIdle()
         assertTrue(exists(NEXT_PAGE))
-        assertNull("uma vez por visita", host.request)
+        assertNull("uma vez por visita", state.current.value)
         assertFalse(exists(StreakDayUpTestTags.SCREEN))
     }
 
     @Test
     fun swipingOutWithoutARiseShowsNothing() {
-        val host = StreakDayUpHost()
+        val state = StreakDayUpState()
         var onS11 by mutableStateOf(true)
         showFeed(
-            host,
+            state,
             onS11 = { onS11 },
             goal = DailyGoalOutcome(completedToday = 2, goal = 3, metNow = false, streak = 3, streakBefore = 3),
             onNext = {},
         )
         onS11 = false
         composeRule.waitForIdle()
-        assertNull(host.request)
+        assertNull(state.current.value)
         assertFalse(exists(StreakDayUpTestTags.SCREEN))
     }
 
     private companion object {
         const val NEXT_PAGE = "proxima_pagina"
+        const val VISIT = "visita-1"
     }
 }

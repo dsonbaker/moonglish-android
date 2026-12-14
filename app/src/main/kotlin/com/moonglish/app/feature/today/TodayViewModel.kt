@@ -15,18 +15,22 @@ import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.DailyProgressSource
 import com.moonglish.app.data.progress.GoalStopPage
+import com.moonglish.app.data.progress.LastShown
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.RedoLessonRules
+import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.data.progress.StreakSummary
 import com.moonglish.app.data.reminder.NextLessonReduction
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -88,7 +92,12 @@ sealed interface TodayUiState {
  * Sequência (ticket 03): [streak] para a faixa do topo, a S-11 e a S-16; [notice] é o aviso da abertura
  * (congelamento usado ou sequência recomeçada), que aparece uma vez; [syncState] diz à S-16 se os números
  * são da última vez. Abrir a S-16 ([onOpenStreak]) busca o progresso de novo; cada volta do app para a
- * frente, depois da primeira, é uma abertura nova ([onForeground]).
+ * frente, depois da primeira, é uma abertura nova ([onForeground]). [streakSheetShown] é o último número que a S-16
+ * mostrou, lido do aparelho (06e).
+ *
+ * +1 dia (06b, 06e): [dayUp] é o +1 dia da S-11 que fez a sequência subir, como estado daqui ([StreakDayUpState]):
+ * a S-11 avisa que ele é devido ([onDayUpEarned]) e o botão dela ([onDayUpButton]); Hoje avisa qual S-11 está na
+ * tela ([onS11Changed]) e quando ele fecha ([onDayUpClosed]).
  *
  * Lições refeitas (ticket 05): "Refazer lições" ([onRedoLessons]) põe a fila de refazer depois da página
  * de fim. A ordem é a da API (`lesson_redo`); se a lista guardada foi pedida antes de as lições novas
@@ -101,6 +110,8 @@ class TodayViewModel(
     private val progress: DailyProgressSource = DailyProgressSource.None,
     /** A redução da próxima lição do feed, para o texto do lembrete diário (variação 2, ticket 04). */
     private val nextLesson: (NextLessonReduction?) -> Unit = {},
+    /** O último número que a S-16 mostrou, guardado no aparelho (06b), lido aqui por Flow (06e). */
+    private val shownNumbers: ShownNumbers = ShownNumbers.inMemory(),
 ) : ViewModel() {
     private val _uiState = MutableStateFlow<TodayUiState>(TodayUiState.Loading)
     val uiState: StateFlow<TodayUiState> = _uiState.asStateFlow()
@@ -119,6 +130,21 @@ class TodayViewModel(
 
     /** A última conversa com o servidor, para o aviso de números antigos da S-16. */
     val syncState: StateFlow<ProgressSyncState> = progress.syncState
+
+    /**
+     * O último número de sequência que a S-16 mostrou: [LastShown.READING] até a leitura do aparelho terminar. A
+     * S-16 que abre antes espera por ela para decidir se anima (06e).
+     */
+    val streakSheetShown: StateFlow<LastShown> =
+        shownNumbers
+            .lastShown(ShownNumbers.STREAK_SHEET)
+            .stateIn(viewModelScope, SharingStarted.Eagerly, shownNumbers.lastShownNow(ShownNumbers.STREAK_SHEET))
+
+    /** O +1 dia de hoje (06e): estado daqui, que sobrevive à recriação da tela. */
+    private val dayUpState = StreakDayUpState()
+
+    /** O +1 dia devido ou na tela, ou nulo. */
+    val dayUp: StateFlow<StreakDayUp?> = dayUpState.current
 
     /** Quantas vezes o app veio para a frente: a primeira é a abertura que [init] já começou. */
     private var foregrounds = 0
@@ -238,6 +264,32 @@ class TodayViewModel(
         progress.refreshFromServer()
     }
 
+    /** A S-16 mostrou a sequência [days], depois da leitura do aparelho: é o número guardado agora. */
+    fun onStreakSheetShown(days: Int) {
+        shownNumbers.markShown(ShownNumbers.STREAK_SHEET, days)
+    }
+
+    /** A S-11 da visita [visitId] apareceu com a sequência subindo: o +1 dia fica devido ([StreakDayUpState.earned]). */
+    fun onDayUpEarned(
+        visitId: String,
+        request: StreakDayUpRequest,
+    ) {
+        dayUpState.earned(visitId, request)
+    }
+
+    /** O botão da S-11 da visita [visitId]: devolve se o +1 dia apareceu por cima dela ([StreakDayUpState.fromButton]). */
+    fun onDayUpButton(visitId: String): Boolean = dayUpState.fromButton(visitId)
+
+    /** A S-11 na tela, pelo estado da Lição: a visita dela, ou nula sem S-11 ([StreakDayUpState.onS11]). */
+    fun onS11Changed(visitId: String?) {
+        dayUpState.onS11(visitId)
+    }
+
+    /** "Continuar", o toque fora ou o voltar no +1 dia. */
+    fun onDayUpClosed() {
+        dayUpState.close()
+    }
+
     /** O aviso da abertura apareceu na tela: não volta mais, e o evento dele sai agora. */
     fun onNoticeShown(notice: StreakNotice) {
         progress.onNoticeShown(notice)
@@ -282,6 +334,7 @@ class TodayViewModel(
                         completedOnDevice = app.container.completionQueue.completedLessonIds,
                         progress = app.dailyProgress,
                         nextLesson = app.reminder::rememberNextLesson,
+                        shownNumbers = app.container.shownNumbers,
                     )
                 }
             }

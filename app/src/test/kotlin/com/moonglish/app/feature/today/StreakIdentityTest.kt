@@ -3,7 +3,8 @@ package com.moonglish.app.feature.today
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
@@ -64,18 +66,21 @@ class StreakIdentityTest {
         reducedMotion: Boolean = false,
     ) {
         composeRule.setContent {
-            CompositionLocalProvider(LocalShownNumbers provides shown) {
-                MoonglishTheme {
-                    Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
-                        StreakSheetContent(
-                            summary = summary,
-                            goal = goal,
-                            status = status,
-                            onRetry = {},
-                            onClose = {},
-                            reducedMotion = reducedMotion,
-                        )
-                    }
+            // Como o TodayViewModel (06e): o último número lido por Flow, e o de agora guardado depois da leitura.
+            val last by remember { shown.lastShown(ShownNumbers.STREAK_SHEET) }
+                .collectAsStateWithLifecycle(shown.lastShownNow(ShownNumbers.STREAK_SHEET))
+            MoonglishTheme {
+                Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
+                    StreakSheetContent(
+                        summary = summary,
+                        goal = goal,
+                        status = status,
+                        onRetry = {},
+                        onClose = {},
+                        reducedMotion = reducedMotion,
+                        shown = last,
+                        onShown = { shown.markShown(ShownNumbers.STREAK_SHEET, it) },
+                    )
                 }
             }
         }

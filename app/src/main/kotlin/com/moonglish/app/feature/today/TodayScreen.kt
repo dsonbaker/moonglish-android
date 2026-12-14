@@ -155,7 +155,8 @@ private const val REDO_KEY_PREFIX = "today_redo_"
  * Sequência (ticket 03): [streak] entra na faixa do topo, que vira o botão da S-16 ([onOpenStreak]). O
  * aviso da abertura ([notice]) aparece abaixo da faixa na página que estava na tela quando ele chegou;
  * [onNoticeShown] avisa que ele apareceu, e fechar, "Ver sequência" ou trocar de página chamam
- * [onNoticeDismiss].
+ * [onNoticeDismiss]. [dayUp] é o +1 dia como estado do TodayViewModel (06e): a S-11 o recebe com a semana
+ * [streakWeek]; o que aparece depois de a S-11 sair fica com o app ([StreakDayUpOverlay]).
  *
  * Lembrete diário (ticket 04): [lessonReminder] é o card "Ativar lembrete" da S-11 da 2ª conclusão, e
  * [goalReminder], a oferta única na página "Meta do dia cumprida" de outro dia, para quem recusou.
@@ -180,6 +181,7 @@ fun TodayScreen(
     onRedoLessons: () -> Unit = {},
     streak: Int? = null,
     streakWeek: List<StreakWeekDay> = emptyList(),
+    dayUp: StreakDayUpSlot? = null,
     onOpenStreak: (() -> Unit)? = null,
     notice: StreakNotice? = null,
     onNoticeShown: (StreakNotice) -> Unit = {},
@@ -236,6 +238,7 @@ fun TodayScreen(
                         onRedoLessons = onRedoLessons,
                         streak = stripStreak,
                         streakWeek = streakWeek,
+                        dayUp = dayUp,
                         notice = noticeSlot,
                         onNoticeDismiss = onNoticeDismiss,
                         lessonReminder = lessonReminder,
@@ -324,10 +327,8 @@ private fun TodayFeed(
     goalReminder: ReminderCardSlot?,
     modifier: Modifier = Modifier,
     streakWeek: List<StreakWeekDay> = emptyList(),
+    dayUp: StreakDayUpSlot? = null,
 ) {
-    // O +1 dia pedido por uma S-11 que saiu deslizando (06b): por cima da página seguinte, numa janela própria.
-    val dayUpHost = remember { StreakDayUpHost() }
-    StreakDayUpOverlay(dayUpHost)
     // A página encaixada é uma lição refeita: decide onde fica a página da meta que aparecer agora.
     var onRedoPage by rememberSaveable { mutableStateOf(false) }
     // Onde a página da meta fica é decidido quando ela aparece e não muda mais (as páginas de antes dela
@@ -581,7 +582,7 @@ private fun TodayFeed(
                     reminder = lessonReminder,
                     noLessonCompletedYet = feed.lessons.noneCompleted(),
                     streakWeek = streakWeek,
-                    onLeaveWithDayUp = dayUpHost::show,
+                    dayUp = dayUp,
                 )
             } else {
                 // Com as refeitas no feed, a página de fim aparece duas vezes (antes e depois delas, L32): o foco
