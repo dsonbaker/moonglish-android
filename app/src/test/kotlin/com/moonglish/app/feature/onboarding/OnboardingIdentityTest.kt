@@ -49,8 +49,8 @@ import kotlin.random.Random
  * A primeira abertura com o Lumi novo (identidade nova, 07b; prévia 07a aprovada pelo dono):
  * - S-02: o Lumi acena uma vez e depois pisca a cada 3 a 5 s, parando em 20 s; a fala dele (`welcome_body`) num
  *   balão ao lado, lida pelo leitor de tela.
- * - S-03: o Lumi neutro só no carregando entre um trecho e outro ("Carregando o próximo trecho"), o mesmo depois
- *   de uma resposta certa ou errada (D-05); no primeiro trecho, o indicador de sempre.
+ * - S-03: o Lumi neutro só no carregando entre um trecho e outro ("Carregando o próximo trecho") que passa de
+ *   500 ms (R4.3), o mesmo depois de uma resposta certa ou errada (D-05); no primeiro trecho, o indicador de sempre.
  * - S-04: o selo do nível entra com quique e o Lumi feliz toca uma vez.
  * - Com "Remover animações" ou falha ao carregar, os quadros parados.
  */
@@ -224,7 +224,10 @@ class OnboardingIdentityTest {
 
     private fun item(): PlacementTestUiState.Item = vm.placementTest.value as PlacementTestUiState.Item
 
-    /** Responde o item [position] (certo ou errado) e espera o próximo trecho carregando. */
+    /**
+     * Responde o item [position] (certo ou errado) e espera o próximo trecho carregando: a pausa de "Resposta enviada"
+     * (R4.2, no relógio da tela), o teto de 1 s da troca e os 500 ms até o carregando entre trechos aparecer (R4.3).
+     */
     private fun answerAndWaitNext(
         position: Int,
         correct: Boolean,
@@ -237,7 +240,10 @@ class OnboardingIdentityTest {
         vm.onPlacementSelect(if (correct) PlacementServer.correctOptionId(position) else PlacementServer.wrongOptionId(position))
         composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
+        composeRule.mainClock.advanceTimeBy(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
         pass(PlacementTestController.SWAP_TIMEOUT_MILLIS)
+        composeRule.mainClock.advanceTimeBy(OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS)
+        composeRule.waitForIdle()
     }
 
     /** O Lumi do carregando: o que respira ou o parado; nunca outra expressão. */

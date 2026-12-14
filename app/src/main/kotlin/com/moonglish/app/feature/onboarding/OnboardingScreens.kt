@@ -116,7 +116,6 @@ object OnboardingTestTags {
     const val PLACEMENT_NOTICE = "placement_notice"
     const val PLACEMENT_RETRY = "placement_retry"
     const val PLACEMENT_PROGRESS = "placement_progress"
-    const val PLACEMENT_PROGRESS_TEXT = "placement_progress_text"
     const val PLACEMENT_MORE = "placement_more"
     const val PLACEMENT_MENU_CREDITS = "placement_menu_credits"
     const val PLACEMENT_CLIP = "placement_clip"
@@ -146,6 +145,9 @@ object OnboardingTestTags {
     const val PLACEMENT_HINT = "placement_hint"
     const val PLACEMENT_OPTIONS = "placement_options"
     const val PLACEMENT_ANSWER = "placement_answer"
+
+    /** "Resposta enviada" no lugar de "Responder", na pausa depois da resposta (R4.2). */
+    const val PLACEMENT_ANSWER_SENT = "placement_answer_sent"
     const val PLACEMENT_SEND_NOTICE = "placement_send_notice"
     const val CONFIRM_ACCEPT = "placement_beginner_confirm_accept"
     const val CONFIRM_CANCEL = "placement_beginner_confirm_cancel"

@@ -39,7 +39,7 @@ import kotlin.random.Random
 /*
  * O Lumi novo na primeira abertura (identidade nova, 07b; prévia aprovada em
  * `docs/design/identidade-nova/animacoes/abertura/` do hub e fichas `.motion.json`): o aceno e o piscar das
- * boas-vindas (S-02), o neutro que respira no carregando entre trechos do teste (S-03) e o quique do nível no
+ * boas-vindas (S-02), o neutro que respira no carregando demorado entre trechos do teste (S-03) e o quique do nível no
  * resultado (S-04). Decorativo: o leitor de tela lê o texto da tela. Com "Remover animações" ou falha ao
  * carregar, o quadro parado (`ill_lumi_*`). Nada aqui recebe toque.
  */
@@ -77,6 +77,12 @@ object OnboardingLumiMotion {
 
     /** O balão da fala entra em 250 ms, depois do aceno. */
     const val BALLOON_MILLIS = 250
+
+    /**
+     * R4.3: o carregando entre trechos (o neutro e "Carregando o próximo trecho") só aparece se o próximo trecho
+     * continuar carregando este tempo depois de entrar; pronto antes disso, ele entra direto, sem o Lumi.
+     */
+    const val PLACEMENT_DELAY_MILLIS = 500L
 
     /** O neutro do teste respira em laço de 3,6 s e para em 20 s. */
     const val BREATH_MILLIS = 3_600L
@@ -179,7 +185,8 @@ internal fun WelcomeLumi(
 private enum class WelcomePhase { WAVE, BLINK, STILL }
 
 /**
- * O Lumi neutro do teste de nível (S-03), só no carregando entre um trecho e outro: respira em laço de 3,6 s
+ * O Lumi neutro do teste de nível (S-03), só no carregando entre um trecho e outro que demora mais de
+ * [OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS] (quem espera é a tela, R4.3): respira em laço de 3,6 s
  * (`lumi-neutro-teste`) e para no neutro depois de 20 s. É o mesmo depois de qualquer resposta: nunca reage a
  * acerto ou erro (D-05). Com [reducedMotion] ou se não carregar, o neutro parado.
  */

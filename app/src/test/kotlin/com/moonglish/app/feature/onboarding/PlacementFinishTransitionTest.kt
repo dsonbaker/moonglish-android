@@ -10,7 +10,6 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -80,6 +79,12 @@ class PlacementFinishTransitionTest {
         composeRule.waitForIdle()
     }
 
+    /** A pausa com "Resposta enviada" depois da resposta aceita (R4.2) passa, no relógio da tela. */
+    private fun passAnswerPause() {
+        composeRule.mainClock.advanceTimeBy(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
+        composeRule.waitForIdle()
+    }
+
     private fun clipReady(position: Int) {
         rig.player.emit(ClipPlayerEvent.Ready(PlacementServer.clipId(position)))
         composeRule.waitForIdle()
@@ -106,7 +111,6 @@ class PlacementFinishTransitionTest {
     /** A S-03 na tela (inclusive a que está saindo) mostra o fim do teste, e nada do começo dele. */
     private fun assertPlacementShowsFinished() {
         val done = context.getString(R.string.placement_progress_done)
-        composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT, useUnmergedTree = true).assertTextEquals(done)
         composeRule
             .onNodeWithTag(OnboardingTestTags.PLACEMENT_PROGRESS)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(done)))
@@ -127,6 +131,7 @@ class PlacementFinishTransitionTest {
         // A1 e A2 com um acerto cada, B1 com os 2 errados: o teste para cedo, no item 6.
         listOf(true, false, true, false, false, false).forEachIndexed { index, correct ->
             clipReady(index + 1)
+            if (index > 0) passAnswerPause()
             clipEnded(index + 1)
             answer(correct)
         }

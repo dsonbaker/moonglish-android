@@ -62,6 +62,9 @@ sealed interface PlacementTestUiState {
      * [swapReady] diz que o item que chegou depois de uma resposta já pode entrar de baixo para cima (Q19): o player
      * desenhou o primeiro quadro do trecho, ou passou [SWAP_TIMEOUT_MILLIS]. Até lá a tela continua no item
      * respondido ([waitingToEnter]).
+     *
+     * [sent] é só da tela: o servidor já aceitou a resposta deste item, e a S-03 o mostra parado com a alternativa
+     * marcada e "Resposta enviada" até a troca (R4.2), igual para qualquer resposta. O controlador nunca o liga.
      */
     data class Item(
         val item: PlacementItem,
@@ -75,6 +78,7 @@ sealed interface PlacementTestUiState {
         val afterAnswer: Boolean = false,
         val questionShown: Boolean = false,
         val swapReady: Boolean = false,
+        val sent: Boolean = false,
     ) : PlacementTestUiState {
         /** O painel mostra o carregando: enviando a resposta, ou o trecho do item que ainda não ficou pronto. */
         val loading: Boolean get() = sending || (clip == PlacementClipStatus.Loading && !shown)

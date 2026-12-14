@@ -5,6 +5,7 @@ import android.view.TextureView
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -136,6 +137,8 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
+import com.moonglish.app.designsystem.theme.MoonglishComponentMetrics
+import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
@@ -147,6 +150,7 @@ import com.moonglish.app.feature.today.requestFocusAfterFrame
 import com.moonglish.app.media.ClipFrame
 import com.moonglish.app.media.ClipTextureView
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -161,6 +165,16 @@ private const val TOP_FRACTION = 0.4f
 
 /** Quanto a S-03 encolhe no fim do gesto de voltar preditivo, mostrando que vai sair. */
 private const val BACK_PREVIEW_SCALE = 0.1f
+
+/** Os tempos da S-03 que a tela conta (rodada R4 da identidade nova), em ms. */
+object PlacementMotion {
+    /**
+     * R4.2: com a resposta aceita, a tela fica parada este tempo no item respondido, com a alternativa marcada e
+     * "Resposta enviada", antes de o próximo item entrar. O mesmo para qualquer resposta, com ou sem "Remover
+     * animações"; o próximo trecho carrega por trás enquanto isso.
+     */
+    const val ANSWER_SENT_PAUSE_MILLIS = 1_000L
+}
 
 /** O máximo de itens antes de a API dizer (o contrato fixa 8). */
 private const val DEFAULT_MAX_ITEMS = 8
@@ -208,8 +222,9 @@ private var SemanticsPropertyReceiver.surfaceHasDrawn by PlacementSurfaceDrawn
 /**
  * S-03 Teste de nível no formato vertical do feed e da Lição (estados.md, seção 9, versão 1.1; spec 13c, V1 a V7).
  *
- * - **Camada fixa**, por cima de tudo e parada em todas as transições: voltar, o progresso "Trecho N de até 8" e
- *   "Mais opções" em discos e pílula `media-scrim`, e "Sem legenda" embaixo, à esquerda.
+ * - **Camada fixa**, por cima de tudo e parada em todas as transições: voltar, a barra do progresso (só a barra; o
+ *   leitor lê "Trecho N de até 8", R4.1) e "Mais opções" em discos e pílula `media-scrim`, e "Sem legenda" embaixo,
+ *   à esquerda.
  * - **Modo ouvindo**, até o primeiro fim do trecho: o trecho em tela cheia, cortado como no feed (Crop), com Tocar e
  *   "Ouvir de novo" na coluna da direita e o pé com a dica (só no item 1), a linha da obra e "Sou iniciante". Sem
  *   pergunta na tela.
@@ -217,10 +232,12 @@ private var SemanticsPropertyReceiver.surfaceHasDrawn by PlacementSurfaceDrawn
  *   borrado (P32) e os controles à esquerda; a linha da obra numa faixa de 28 dp; o painel com a pergunta, a dica no
  *   item 1, as 3 alternativas e, fixos no rodapé, as faixas de erro, "Responder" e "Sou iniciante". O painel sobe em
  *   350 ms, como o exercício da S-09; com "Remover animações", esmaece em 200 ms. "Ouvir de novo" não o esconde.
- * - **Troca de item**: depois de "Responder", o item respondido fica como está até o próximo trecho ter o primeiro
+ * - **Troca de item**: com a resposta aceita, o item respondido fica parado [PlacementMotion.ANSWER_SENT_PAUSE_MILLIS]
+ *   com a alternativa marcada e "Resposta enviada", anunciado (R4.2), e depois até o próximo trecho ter o primeiro
  *   quadro, com teto de 1 s (Q19, [PlacementTestUiState.Item.waitingToEnter]); então ele sai pela borda de cima e o
- *   próximo entra de baixo, em 350 ms, sem pager, gesto nem ação de rolagem. Com "Remover animações", esmaecimento.
- *   O item 1, o recomeço do 409 e o fim não deslizam. No fim, o item respondido fica parado com "Teste concluído".
+ *   próximo entra de baixo, em 350 ms com a curva de entrada, sem pager, gesto nem ação de rolagem. Com "Remover
+ *   animações", a pausa é a mesma e a troca é por esmaecimento de 200 ms. O item 1, o recomeço do 409 e o fim não
+ *   deslizam. No fim, o item respondido fica parado com "Resposta enviada" ("Teste concluído" para o leitor).
  *
  * Voltar (o disco e o do sistema, com o gesto preditivo) leva à S-02 e descarta o teste. Com a confirmação, o menu ou
  * o sheet abertos, o voltar fecha só eles. Nada na tela diz se a resposta estava certa.
@@ -324,12 +341,13 @@ private data class ShownPage(
 
 /**
  * O que a S-03 mostra agora a partir do estado do controlador ([test]):
- * - o item que chegou depois de uma resposta e ainda espera o primeiro quadro (Q19): o item respondido, como estava
- *   no envio ("Responder" carregando);
+ * - o item que chegou depois de uma resposta, durante a pausa de [PlacementMotion.ANSWER_SENT_PAUSE_MILLIS]
+ *   (R4.2): o item respondido, parado com a alternativa marcada e "Resposta enviada";
+ * - o mesmo item, depois da pausa, enquanto ainda espera o primeiro quadro (Q19): o item respondido, igual;
  * - o mesmo item, já liberado, até a página do item respondido ler da superfície escondida dela o primeiro quadro
  *   do trecho novo ([incomingRead] é o item da última leitura): um quadro a mais, para a página que entra ter esse
  *   quadro desde o começo da troca (ticket 05, subtarefa b3);
- * - o fim do teste: o item respondido, parado como estava ("Teste concluído" fica na camada fixa);
+ * - o fim do teste: o item respondido, parado com "Resposta enviada" ("Teste concluído" fica na camada fixa);
  * - o item 1 (ou o do recomeço do 409) antes de o trecho ficar pronto: o carregando da página sem item;
  * - o resto, como está.
  */
@@ -339,9 +357,19 @@ private fun rememberPlacementPage(
     incomingRead: String?,
 ): ShownPage {
     val last = remember { mutableStateOf<PlacementTestUiState.Item?>(null) }
-    // O item respondido como no envio, também quando a tela não chegou a desenhar o envio (resposta rápida): tudo
-    // desativado, "Responder" carregando, menu fechado.
-    val answered = last.value?.copy(sending = true, playing = false)
+    // O item respondido depois de o servidor aceitar a resposta, também quando a tela não chegou a desenhar o envio
+    // (resposta rápida): tudo desativado, a alternativa marcada, "Resposta enviada" no lugar de "Responder", menu
+    // fechado. A mesma página para qualquer resposta: nada diz se ela estava certa.
+    val answered = last.value?.copy(sending = true, playing = false, sent = true)
+    // A pausa começa quando o próximo item chega e vale uma vez por item.
+    val lastId = last.value?.item?.id
+    val arrivedId = (test as? PlacementTestUiState.Item)?.takeIf { it.afterAnswer && lastId != null && lastId != it.item.id }?.item?.id
+    var pausedFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(arrivedId) {
+        val itemId = arrivedId ?: return@LaunchedEffect
+        delay(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
+        pausedFor = itemId
+    }
     var readIncomingFor: String? = null
     val page =
         when (test) {
@@ -349,6 +377,7 @@ private fun rememberPlacementPage(
             is PlacementTestUiState.Item ->
                 when {
                     last.value?.item?.id == test.item.id -> test
+                    test.afterAnswer && answered != null && pausedFor != test.item.id -> answered
                     test.waitingToEnter && answered != null -> answered
                     test.afterAnswer && answered != null && incomingRead != test.item.id -> {
                         readIncomingFor = test.item.id
@@ -377,7 +406,7 @@ private class IncomingFrame(
 private fun PlacementTestUiState.pageKey(): String = (this as? PlacementTestUiState.Item)?.item?.id ?: PAGE_START
 
 /**
- * A camada do item. Troca de item a item de baixo para cima, em 350 ms com a curva de desaceleração (Q18), sem
+ * A camada do item. Troca de item a item de baixo para cima, em 350 ms com a curva de entrada do guia (Q18, R4.2), sem
  * `VerticalPager`: é animação, não página arrastável, e o leitor de tela não ganha ação de rolagem nem "Próximo
  * trecho". Com "Remover animações", e entre o carregando e um item (item 1, recomeço do 409), esmaecimento de 200 ms.
  * A página que sai fica com o último estado que mostrou.
@@ -414,11 +443,14 @@ private fun PlacementPages(
     }
     transition.AnimatedContent(
         transitionSpec = {
+            // Curvas do guia (R4.2): as duas páginas andam juntas com a de entrada; no esmaecimento, a que entra usa a de
+            // entrada e a que sai, a de saída.
             if (!reducedMotion && initialState != PAGE_START && targetState != PAGE_START) {
-                val slide = tween<IntOffset>(MoonglishMotion.MEDIUM_MILLIS, easing = LinearOutSlowInEasing)
+                val slide = tween<IntOffset>(MoonglishMotion.MEDIUM_MILLIS, easing = MoonglishEasing.Enter)
                 slideInVertically(slide) { height -> height } togetherWith slideOutVertically(slide) { height -> -height }
             } else {
-                fadeIn(tween(MoonglishMotion.SHORT_MILLIS)) togetherWith fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
+                fadeIn(tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) togetherWith
+                    fadeOut(tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Exit))
             }
         },
     ) { pageKey ->
@@ -463,8 +495,8 @@ private fun PlacementPages(
 /**
  * Camada fixa (sempre no tema escuro): voltar, a pílula do progresso e "Mais opções" numa linha logo abaixo da barra
  * de status e, com um item na tela, "Sem legenda" embaixo dela, à esquerda. A barra mostra os itens já respondidos
- * sobre 8 e anda junto com a troca de item; no fim, completa e o texto vira "Teste concluído", também quando o teste
- * para cedo. O texto quebra em 2 linhas dentro da pílula com fonte grande; "Sem legenda" cresce sem teto (V1).
+ * sobre 8 e anda junto com a troca de item; no fim, completa, também quando o teste para cedo. Na tela, só a barra
+ * (R4.1); o leitor lê "Trecho N de até 8" e, no fim, "Teste concluído". "Sem legenda" cresce sem teto (V1).
  */
 @Composable
 private fun PlacementFixedLayer(
@@ -558,9 +590,10 @@ private fun BackDisc(onBack: () -> Unit) {
 }
 
 /**
- * A barra grossa da identidade nova ([MoonglishProgressBar]) numa pílula `media-scrim` com "Trecho N de até 8"
- * embaixo. O leitor lê o texto uma vez, no elemento que cobre a pílula, sem porcentagem; a barra cresce em 350 ms
- * com o reflexo (com "Remover animações", o preenchimento novo aparece por esmaecimento, sem crescer).
+ * A barra grossa da identidade nova ([MoonglishProgressBar]) numa pílula `media-scrim`, só a barra, sem texto na tela
+ * (identidade nova, rodada R4.1). O leitor lê [text] ("Trecho N de até 8" ou "Teste concluído") uma vez, no
+ * elemento que cobre a pílula, com o valor do progresso e sem porcentagem; a barra cresce em 350 ms com o reflexo
+ * (com "Remover animações", o preenchimento novo aparece por esmaecimento, sem crescer).
  */
 @Composable
 private fun ProgressPill(
@@ -572,42 +605,27 @@ private fun ProgressPill(
     modifier: Modifier = Modifier,
 ) {
     val media = MoonglishTheme.extendedColors
-    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Box(
         modifier =
             modifier
                 .heightIn(min = MoonglishSize.touchMin)
-                .clip(if (largeFont) RoundedCornerShape(MoonglishRadius.lg) else MoonglishRadius.full)
+                .clip(MoonglishRadius.full)
                 .background(media.mediaScrim),
     ) {
-        Column(
+        // O leitor lê o progresso uma vez só, no elemento da pílula inteira: a barra fica de fora.
+        Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .heightIn(min = MoonglishSize.touchMin)
-                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
+                    .clearAndSetSemantics {},
+            contentAlignment = Alignment.Center,
         ) {
-            // O leitor lê o progresso uma vez só, no elemento da pílula inteira: a barra fica de fora.
-            Box(Modifier.fillMaxWidth().clearAndSetSemantics {}) {
-                MoonglishProgressBar(
-                    progress = answered.toFloat() / maxItems,
-                    stateDescription = text,
-                    reducedMotion = reducedMotion,
-                )
-            }
-            Text(
-                text = text,
-                style = MoonglishTypography.label,
-                color = media.onMedia,
-                textAlign = TextAlign.Center,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        // O leitor lê o progresso uma vez só, no elemento da pílula inteira.
-                        .semantics { hideFromAccessibility() }
-                        .testTag(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT),
+            MoonglishProgressBar(
+                progress = answered.toFloat() / maxItems,
+                stateDescription = text,
+                reducedMotion = reducedMotion,
             )
         }
         Box(
@@ -1248,8 +1266,9 @@ private fun PlacementSource(
 /**
  * O carregando do trecho, anunciado como região viva educada: no primeiro trecho, o indicador circular do sistema
  * em `on-media` e "Carregando o trecho"; entre um trecho e outro ([afterAnswer], depois de Responder), o Lumi
- * neutro que respira ([PlacementLumi], 07b) e "Carregando o próximo trecho". O Lumi é o mesmo depois de qualquer
- * resposta: nada reage a acerto ou erro (D-05).
+ * neutro que respira ([PlacementLumi], 07b) e "Carregando o próximo trecho", só se o trecho continuar carregando
+ * [OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS] (R4.3): a troca rápida não pisca o Lumi, e até lá a página fica só
+ * com o quadro do trecho ou o fundo. O Lumi é o mesmo depois de qualquer resposta: nada reage a acerto ou erro (D-05).
  */
 @Composable
 private fun ClipLoading(
@@ -1257,6 +1276,13 @@ private fun ClipLoading(
     modifier: Modifier = Modifier,
     afterAnswer: Boolean = false,
 ) {
+    var late by remember { mutableStateOf(!afterAnswer) }
+    LaunchedEffect(afterAnswer) {
+        if (late) return@LaunchedEffect
+        delay(OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS)
+        late = true
+    }
+    if (!late) return
     val text = stringResource(if (afterAnswer) R.string.placement_loading_next else label)
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Column(
@@ -1416,7 +1442,11 @@ private fun PlacementPanel(
                     // "Responder" e "Sou iniciante" sem espaço entre eles: a base de 4 dp do botão já separa os dois
                     // e o painel do pior caso continua cabendo sem rolar no A26 (V7; decisão do PM na 04b2).
                     Column {
-                        AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
+                        if (item.sent) {
+                            AnswerSent()
+                        } else {
+                            AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
+                        }
                         BeginnerLink(
                             saving = state.saving,
                             enabled = !item.sending,
@@ -1557,6 +1587,35 @@ private fun AnswerButton(
                 .semantics { if (!item.sending && !chosen) stateDescription = hint }
                 .testTag(OnboardingTestTags.PLACEMENT_ANSWER),
     )
+}
+
+/**
+ * "Resposta enviada" no lugar de "Responder", na pausa depois da resposta aceita (R4.2): o mesmo texto, a mesma cor e
+ * nenhum ícone para qualquer resposta, porque o teste nunca diz se ela estava certa (D-05). Ocupa a altura do botão,
+ * para nada no painel se mexer, entra por esmaecimento de 200 ms com a curva de entrada e é anunciado como mensagem
+ * de status. Não é alvo de toque.
+ */
+@Composable
+private fun AnswerSent() {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(alpha) { alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = MoonglishComponentMetrics.TotalMinHeight)
+                .graphicsLayer { this.alpha = alpha.value }
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                .testTag(OnboardingTestTags.PLACEMENT_ANSWER_SENT),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.placement_answer_sent),
+            style = MoonglishTypography.itemTitle,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+        )
+    }
 }
 
 /**

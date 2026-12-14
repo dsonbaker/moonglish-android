@@ -7,6 +7,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -97,6 +98,12 @@ class PlacementErrorPathsTest {
         composeRule.waitForIdle()
     }
 
+    /** A pausa com "Resposta enviada" depois da resposta aceita (R4.2) passa, no relógio da tela. */
+    private fun passAnswerPause() {
+        composeRule.mainClock.advanceTimeBy(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
+        composeRule.waitForIdle()
+    }
+
     /** Escolhe a alternativa [index] e responde; o carregando mínimo passa. */
     private fun answer(index: Int) {
         node(OnboardingTestTags.placementOption(index)).performClick()
@@ -122,8 +129,8 @@ class PlacementErrorPathsTest {
     }
 
     private fun assertProgress(position: Int) {
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT)
-            .assertTextEquals(context.getString(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS)
+            .assertContentDescriptionEquals(context.getString(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
     }
 
     /** Achado 1: o envio que falha não deixa o player do item sem eventos. */
@@ -180,6 +187,7 @@ class PlacementErrorPathsTest {
         node(OnboardingTestTags.PLACEMENT_ANSWER).assertTextEquals(context.getString(R.string.common_retry)).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(2)
+        passAnswerPause()
         assertProgress(2)
         assertEquals(
             listOf(PlacementServer.optionId(1, 2), PlacementServer.optionId(1, 2)),
@@ -239,6 +247,7 @@ class PlacementErrorPathsTest {
         rig.connectivity.setOnline(true)
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(2)
+        passAnswerPause()
         // O trecho toca 300 ms depois de a troca terminar (estados.md, seção 9).
         pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertProgress(2)
@@ -258,6 +267,7 @@ class PlacementErrorPathsTest {
         rig.connectivity.setOnline(true)
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(3)
+        passAnswerPause()
         pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertProgress(3)
         assertGone(OnboardingTestTags.PLACEMENT_MENU_CREDITS)

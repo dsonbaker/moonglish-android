@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -108,6 +109,12 @@ class PlacementVerticalLayoutTest {
         composeRule.waitForIdle()
     }
 
+    /** A pausa com "Resposta enviada" depois da resposta aceita (R4.2) passa, no relógio da tela. */
+    private fun passAnswerPause() {
+        composeRule.mainClock.advanceTimeBy(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
+        composeRule.waitForIdle()
+    }
+
     /** O player desenhou o primeiro quadro do trecho carregado na página da S-03 (a única, a 0). */
     private fun firstFrame() {
         rig.player.firstFramePages.value = setOf(0)
@@ -129,8 +136,8 @@ class PlacementVerticalLayoutTest {
     private fun assertGone(tag: String) = composeRule.onAllNodesWithTag(tag).assertCountEquals(0)
 
     private fun assertProgress(position: Int) {
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT)
-            .assertTextEquals(context.getString(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS)
+            .assertContentDescriptionEquals(context.getString(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
     }
 
     private fun assertClipScale(scale: ContentScale) {
@@ -266,13 +273,14 @@ class PlacementVerticalLayoutTest {
         clipEnded(1)
         answer(0)
 
-        // A API trouxe o item 2, mas o trecho ainda não tem o primeiro quadro: o item respondido fica, com
-        // "Responder" carregando (Q19).
+        // A API trouxe o item 2: o item respondido fica, com "Resposta enviada" no lugar de "Responder" (R4.2) e,
+        // passada a pausa, enquanto o trecho não tem o primeiro quadro (Q19).
         assertProgress(1)
         node(OnboardingTestTags.PLACEMENT_QUESTION).assertTextEquals(server.item(1).prompt)
-        node(OnboardingTestTags.PLACEMENT_ANSWER)
-            .assertIsNotEnabled()
-            .assertTextEquals(context.getString(R.string.placement_loading_next))
+        node(OnboardingTestTags.PLACEMENT_ANSWER_SENT).assertTextEquals(context.getString(R.string.placement_answer_sent))
+        passAnswerPause()
+        assertProgress(1)
+        node(OnboardingTestTags.PLACEMENT_QUESTION).assertTextEquals(server.item(1).prompt)
 
         // O primeiro quadro chega: o item respondido sai pela borda de cima e o item 2 entra de baixo, os dois juntos.
         composeRule.mainClock.autoAdvance = false
@@ -299,15 +307,18 @@ class PlacementVerticalLayoutTest {
         pass(PlacementTestController.SWAP_SETTLE_MILLIS)
         assertTrue(rig.player.playing)
 
-        // Sem o primeiro quadro, a troca começa em 1 s e a página nova mostra o carregando do trecho.
+        // Sem o primeiro quadro, a troca começa em 1 s (depois da pausa) e a página nova mostra o carregando do trecho.
         rig.player.firstFramePages.value = emptySet()
         clipEnded(2)
         answer(0)
         assertProgress(2)
+        passAnswerPause()
         pass(PlacementTestController.SWAP_TIMEOUT_MILLIS)
         assertProgress(3)
         assertGone(OnboardingTestTags.PLACEMENT_QUESTION)
-        // 07b: entre um trecho e outro, "Carregando o próximo trecho" com o Lumi neutro.
+        // 07b: entre um trecho e outro, "Carregando o próximo trecho" com o Lumi neutro, se demorar mais de 500 ms (R4.3).
+        composeRule.mainClock.advanceTimeBy(OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS)
+        composeRule.waitForIdle()
         node(OnboardingTestTags.PLACEMENT_LOADING)
             .assert(
                 SemanticsMatcher.expectValue(
@@ -341,6 +352,7 @@ class PlacementVerticalLayoutTest {
         answer(1)
         firstFrame()
         clipReady(2)
+        passAnswerPause()
         assertProgress(2)
         assertGone(OnboardingTestTags.PLACEMENT_QUESTION)
         assertGone(OnboardingTestTags.PLACEMENT_HINT_LISTEN)

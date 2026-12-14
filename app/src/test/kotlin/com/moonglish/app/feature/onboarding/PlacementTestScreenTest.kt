@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -128,6 +129,12 @@ class PlacementTestScreenTest {
         composeRule.waitForIdle()
     }
 
+    /** A pausa com "Resposta enviada" depois da resposta aceita (R4.2) passa, no relógio da tela. */
+    private fun passAnswerPause() {
+        composeRule.mainClock.advanceTimeBy(PlacementMotion.ANSWER_SENT_PAUSE_MILLIS)
+        composeRule.waitForIdle()
+    }
+
     private fun answer(
         position: Int,
         correct: Boolean,
@@ -137,7 +144,10 @@ class PlacementTestScreenTest {
         composeRule.onNodeWithTag(OnboardingTestTags.placementOption(index)).performClick()
         composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
-        if (position < PlacementServer.MAX_ITEMS && vm.placementTest.value is PlacementTestUiState.Item) clipReady(position + 1)
+        if (position < PlacementServer.MAX_ITEMS && vm.placementTest.value is PlacementTestUiState.Item) {
+            clipReady(position + 1)
+            passAnswerPause()
+        }
     }
 
     private fun node(tag: String) = composeRule.onNodeWithTag(tag)
@@ -158,7 +168,7 @@ class PlacementTestScreenTest {
      */
     private fun listeningTexts(position: Int): Set<String> =
         buildSet {
-            add(text(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
+            // R4.1: o progresso não aparece como texto; o leitor o lê na barra (conferido pela descrição).
             add(text(R.string.placement_no_subtitle))
             add(text(R.string.lesson_pause))
             add(text(R.string.placement_replay))
@@ -174,7 +184,7 @@ class PlacementTestScreenTest {
     private fun itemTexts(position: Int): Set<String> {
         val item = server.item(position)
         return buildSet {
-            add(text(R.string.placement_progress, position, PlacementServer.MAX_ITEMS))
+            // R4.1: o progresso não aparece como texto; o leitor o lê na barra (conferido pela descrição).
             add(text(R.string.placement_no_subtitle))
             add(text(R.string.lesson_play))
             add(text(R.string.placement_replay))
@@ -203,7 +213,7 @@ class PlacementTestScreenTest {
         assertGone(OnboardingTestTags.PLACEMENT_QUESTION)
         assertGone(OnboardingTestTags.PLACEMENT_BEGINNER)
         assertGone(OnboardingTestTags.PLACEMENT_ANSWER)
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(1)
 
@@ -326,13 +336,17 @@ class PlacementTestScreenTest {
             .assertTextEquals(text(R.string.placement_loading_next))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         node(OnboardingTestTags.PLACEMENT_BEGINNER).assertIsNotEnabled()
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 1, 8))
         pass(PlacementTestController.MIN_LOADING_MILLIS)
-        // O item 2 chegou, mas o trecho ainda não tem o primeiro quadro (Q19): a tela fica no item respondido.
-        node(OnboardingTestTags.PLACEMENT_ANSWER).assertTextEquals(text(R.string.placement_loading_next))
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        // O item 2 chegou: a tela fica no item respondido, com a alternativa marcada e "Resposta enviada" no lugar de
+        // "Responder" (R4.2), sem dizer se estava certa; o progresso continua no item 1.
+        node(OnboardingTestTags.PLACEMENT_ANSWER_SENT).assertTextEquals(text(R.string.placement_answer_sent))
+        assertGone(OnboardingTestTags.PLACEMENT_ANSWER)
+        node(OnboardingTestTags.placementOption(1)).assertIsSelected()
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 1, 8))
 
         clipReady(2)
+        passAnswerPause()
         // O trecho toca 300 ms depois de a troca terminar (estados.md, seção 9).
         pass(PlacementTestController.SWAP_SETTLE_MILLIS)
 
@@ -359,7 +373,6 @@ class PlacementTestScreenTest {
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
 
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress_done))
         node(OnboardingTestTags.PLACEMENT_PROGRESS)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_progress_done))))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ProgressBarRangeInfo, ProgressBarRangeInfo(8f, 0f..8f)))
@@ -394,8 +407,9 @@ class PlacementTestScreenTest {
         node(OnboardingTestTags.PLACEMENT_ANSWER).performClick()
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(2)
+        passAnswerPause()
 
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 2, 8))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 2, 8))
         assertGone(OnboardingTestTags.PLACEMENT_SEND_NOTICE)
         assertEquals(
             listOf(PlacementServer.optionId(1, 2), PlacementServer.optionId(1, 2)),
@@ -423,7 +437,8 @@ class PlacementTestScreenTest {
         rig.connectivity.setOnline(true)
         pass(PlacementTestController.MIN_LOADING_MILLIS)
         clipReady(2)
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 2, 8))
+        passAnswerPause()
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 2, 8))
     }
 
     @Test
@@ -454,7 +469,7 @@ class PlacementTestScreenTest {
                 .first,
         )
         clipReady(1)
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 1, 8))
         clipEnded(1)
         node(OnboardingTestTags.placementOption(0)).assertIsEnabled()
     }
@@ -550,7 +565,7 @@ class PlacementTestScreenTest {
         // Começar de novo é um teste novo, do item 1.
         start()
         clipReady(1)
-        node(OnboardingTestTags.PLACEMENT_PROGRESS_TEXT).assertTextEquals(text(R.string.placement_progress, 1, 8))
+        node(OnboardingTestTags.PLACEMENT_PROGRESS).assertContentDescriptionEquals(text(R.string.placement_progress, 1, 8))
         assertEquals(2, server.started.size)
     }
 

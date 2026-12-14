@@ -614,6 +614,8 @@
     <string name="placement_hint_listen">Ouça o trecho. A pergunta aparece quando ele terminar.</string>
     <string name="placement_answer">Responder</string>
     <string name="placement_answer_disabled_hint">Escolha uma alternativa para responder</string>
+    <!-- R4.2: a pausa de cerca de 1 s depois de responder, a mesma para qualquer resposta (nunca diz acerto ou erro). -->
+    <string name="placement_answer_sent">Resposta enviada</string>
     <string name="placement_loading_first">Carregando o trecho</string>
     <string name="placement_loading_next">Carregando o próximo trecho</string>
     <string name="placement_error_clip_title">Não deu para carregar o trecho</string>
