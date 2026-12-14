@@ -313,6 +313,7 @@ fun MoonglishApp(
                     onMoreLesson = todayViewModel::onMoreLesson,
                     onRedoLessons = todayViewModel::onRedoLessons,
                     streak = streak.current,
+                    streakWeek = streak.week,
                     onOpenStreak = openStreak,
                     // A S-40 vem antes: o aviso aparece depois da resposta a ela (seção 6).
                     notice = streakNotice.takeIf { consentState.playbackAllowed && !consentState.sheetVisible },

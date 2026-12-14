@@ -32,6 +32,8 @@ import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
 import com.moonglish.app.data.progress.DataStoreInARowStore
 import com.moonglish.app.data.progress.NetworkProgressRemote
+import com.moonglish.app.data.progress.ShownNumbers
+import com.moonglish.app.data.progress.StoredShownNumbers
 import com.moonglish.app.data.reminder.AlarmReminderScheduler
 import com.moonglish.app.data.reminder.DataStoreReminderStore
 import com.moonglish.app.data.reminder.NotificationAccess
@@ -77,6 +79,10 @@ private val Context.reminderDataStore: DataStore<Preferences> by preferencesData
 
 private val Context.inARowDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreInARowStore.FILE_NAME,
+)
+
+private val Context.shownNumbersDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = StoredShownNumbers.FILE_NAME,
 )
 
 private val Context.onboardingDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -153,6 +159,12 @@ class AppContainer(
      * do dia, guardados só no aparelho.
      */
     val dailyInARow: InARowCounter by lazy { DailyInARowCounter(DataStoreInARowStore(appContext.inARowDataStore), appScope) }
+
+    /**
+     * O último número de sequência que a S-16 e a S-07 mostraram (06b): elas só animam quando ele subiu.
+     * Só no aparelho.
+     */
+    val shownNumbers: ShownNumbers by lazy { StoredShownNumbers(appContext.shownNumbersDataStore, appScope) }
 
     /** A meta diária guardada no aparelho; o lembrete lê dela se a meta de hoje já foi cumprida. */
     private val dailyProgressStore by lazy { DataStoreDailyProgressStore(appContext.dailyProgressDataStore, NetworkModule.json) }

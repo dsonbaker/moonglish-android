@@ -5,6 +5,8 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,7 +14,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,10 +34,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,16 +45,21 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -68,8 +72,10 @@ import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntOffset
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.CountChange
 import com.moonglish.app.data.progress.DailyGoalProgress
@@ -81,6 +87,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
+import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.reminder.GoalPageReminderCard
@@ -123,16 +130,20 @@ data class StripStreak(
 )
 
 /**
- * Faixa de progresso do topo de Hoje (estados.md do Progresso diário, seção 5): com a sequência
- * ([streak]), a chama e o número de dias, um ponto separador; depois os pontos da meta (um por lição;
- * feitos cheios em `primary`, a fazer só com contorno em `on-media`) e o "1 de 3", sobre `media-scrim`.
- * Com o número na meta, a marca de concluído no lugar dos pontos e "3 de 3". A chama não muda de cor nem
- * apaga antes da meta de hoje: nada na faixa sinaliza risco.
+ * Faixa de progresso do topo de Hoje (estados.md do Progresso diário, seção 5; identidade nova, 06b): com a
+ * sequência ([streak]), a chama e o número de dias, um ponto separador; depois as bolinhas da meta (uma por
+ * lição; feitas cheias em `primary`, a fazer só o anel em `on-media`) e o "1 de 3", numa pílula de fundo
+ * `media-background` opaco (o vídeo claro não apaga as bolinhas). Com a meta cumprida, a lua cheia do dia
+ * cumprido no lugar das bolinhas e "3 de 3". A chama fica acesa (`reward`) com a sequência de pé, também com
+ * a meta de hoje aberta (nada sinaliza risco), e apagada (`outline`) com a sequência 0. O feed é sempre escuro:
+ * a faixa usa os papéis do tema escuro, igual nos dois temas.
  *
- * Os números trocam sem animação quando descem (o servidor contou menos, H2) e sobem deslizando, a não
- * ser com "Remover animações". Leitor de tela: um elemento só, "Sequência de 5 dias. Meta de hoje: 1 de
- * 3 lições."; com [StripStreak.onOpen], é um botão ("Abre a sequência") de 48 dp de altura (o desenho tem
- * 32), com a dica no toque longo. Com fonte grande, a sequência fica numa linha e a meta na outra.
+ * Os números trocam na hora quando descem ou ficam iguais (H2) e, quando sobem, a faixa anima uma vez
+ * ([StripMotion]): a bolinha nova enche e pula (700 ms); na meta cumprida, as bolinhas viram a lua, a chama
+ * pula e o número sobe (850 ms); na primeira meta, a chama acende de baixo para cima (1,2 s). Com "Remover
+ * animações", o estado novo esmaece em 200 ms. Leitor de tela: um elemento só, "Sequência de 5 dias. Meta de
+ * hoje: 1 de 3 lições."; com [StripStreak.onOpen], é um botão ("Abre a sequência") de 48 dp de altura (o
+ * desenho tem 32), com a dica no toque longo. Com fonte grande, a sequência fica numa linha e a meta na outra.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,151 +153,304 @@ internal fun DailyGoalStrip(
     streak: StripStreak? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
-    val media = MoonglishTheme.extendedColors
-    val reached = progress.goalReached
-    val shown = progress.shownCompleted
-    val goalSentence =
-        pluralStringResource(
-            if (reached) R.plurals.today_goal_progress_met_a11y else R.plurals.today_goal_progress_a11y,
-            progress.goal,
-            shown,
-            progress.goal,
-        )
-    val description =
-        if (streak == null) {
-            goalSentence
-        } else {
-            val streakSentence = pluralStringResource(R.plurals.today_progress_a11y_streak, pluralQuantity(streak.days), streak.days)
-            stringResource(R.string.today_progress_a11y_join, streakSentence, goalSentence)
-        }
-    val hint = stringResource(R.string.today_progress_hint)
-    val onOpen = streak?.onOpen
-    Box(
-        modifier =
-            modifier
-                .heightIn(min = MoonglishSize.touchMin)
-                .testTag(DailyGoalTestTags.STRIP)
-                .clearAndSetSemantics {
-                    contentDescription = description
-                    if (onOpen != null) {
-                        role = Role.Button
-                        onClick(label = hint) {
-                            onOpen()
-                            true
+    MoonglishTheme(darkTheme = true) {
+        val media = MoonglishTheme.extendedColors
+        val reached = progress.goalReached
+        val shown = progress.shownCompleted
+        val goalSentence =
+            pluralStringResource(
+                if (reached) R.plurals.today_goal_progress_met_a11y else R.plurals.today_goal_progress_a11y,
+                progress.goal,
+                shown,
+                progress.goal,
+            )
+        val description =
+            if (streak == null) {
+                goalSentence
+            } else {
+                val streakSentence = pluralStringResource(R.plurals.today_progress_a11y_streak, pluralQuantity(streak.days), streak.days)
+                stringResource(R.string.today_progress_a11y_join, streakSentence, goalSentence)
+            }
+        val hint = stringResource(R.string.today_progress_hint)
+        val onOpen = streak?.onOpen
+        // A animação da subida: decidida quando os números mudam, comparando com os da tela até aqui.
+        val now = StripValues(days = streak?.days, done = shown, reached = reached)
+        var seen by remember { mutableStateOf(now) }
+        val rise = remember(now) { StripMotion.rise(seen, now) }
+        LaunchedEffect(now) { seen = now }
+        val clock = rememberMotionClock(key = now, end = rise?.end ?: 0L, play = rise != null && !reducedMotion)
+        val fade = remember(now) { Animatable(if (rise != null && reducedMotion) 0f else 1f) }
+        LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+        Box(
+            modifier =
+                modifier
+                    .heightIn(min = MoonglishSize.touchMin)
+                    .testTag(DailyGoalTestTags.STRIP)
+                    .clearAndSetSemantics {
+                        contentDescription = description
+                        if (onOpen != null) {
+                            role = Role.Button
+                            onClick(label = hint) {
+                                onOpen()
+                                true
+                            }
                         }
+                    },
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            val content: @Composable () -> Unit = {
+                StripContent(
+                    progress = progress,
+                    streak = streak,
+                    onMedia = media.onMedia,
+                    reducedMotion = reducedMotion,
+                    rise = rise,
+                    clock = clock,
+                    fade = { fade.value },
+                )
+            }
+            if (onOpen == null) {
+                Box(Modifier.clip(MoonglishRadius.full).background(media.mediaBackground)) { content() }
+            } else {
+                // A dica não entra no que o leitor de tela lê: a faixa já diz "Abre a sequência".
+                TooltipBox(
+                    positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
+                    tooltip = { PlainTooltip { Text(text = hint, style = MoonglishTypography.label) } },
+                    state = rememberTooltipState(),
+                ) {
+                    Surface(onClick = onOpen, shape = MoonglishRadius.full, color = media.mediaBackground, contentColor = media.onMedia) {
+                        content()
                     }
-                },
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        val content: @Composable () -> Unit = {
-            StripContent(progress = progress, streak = streak, onMedia = media.onMedia, reducedMotion = reducedMotion)
-        }
-        if (onOpen == null) {
-            Box(Modifier.clip(MoonglishRadius.full).background(media.mediaScrim)) { content() }
-        } else {
-            // A dica não entra no que o leitor de tela lê: a faixa já diz "Abre a sequência".
-            TooltipBox(
-                positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
-                tooltip = { PlainTooltip { Text(text = hint, style = MoonglishTypography.label) } },
-                state = rememberTooltipState(),
-            ) {
-                Surface(onClick = onOpen, shape = MoonglishRadius.full, color = media.mediaScrim, contentColor = media.onMedia) {
-                    content()
                 }
             }
         }
     }
 }
 
-/** O desenho da faixa (32 dp de altura): a sequência, o separador, os pontos e o número da meta. */
+/** Os números que a faixa mostra: a sequência ([days], nula sem ela), as lições feitas e se a meta fechou. */
+@Immutable
+internal data class StripValues(
+    val days: Int?,
+    val done: Int,
+    val reached: Boolean,
+)
+
+/** O que anima quando a faixa sobe (entrega.md, seção 3). */
+internal enum class StripRise(
+    val end: Long,
+) {
+    /** Lição feita, meta aberta: a bolinha nova enche e pula, o "1 de 3" sobe. */
+    DOT(StripMotion.DOT_END),
+
+    /** A lição que fecha a meta: as bolinhas viram a lua, a chama pula e o número sobe. */
+    MET(StripMotion.MET_END),
+
+    /** A primeira meta (sequência 0 para 1): como [MET], e a chama acende de baixo para cima. */
+    IGNITE(StripMotion.IGNITE_END),
+}
+
+/** Os tempos da faixa (ms) e a regra de quando ela anima: só quando o número sobe (H2). */
+internal object StripMotion {
+    const val FILL_MILLIS = 350L
+    const val DOT_END = 700L
+    const val SHRINK_START = 350L
+    const val SHRINK_MILLIS = 150L
+    const val MOON_START = 400L
+    const val MOON_MILLIS = 250L
+    const val FLAME_JUMP = 500L
+    const val NUMBER_START = 500
+    const val MET_END = 850L
+    const val IGNITE_START = 500L
+    const val IGNITE_MILLIS = 350L
+    const val IGNITE_JUMP = 850L
+    const val IGNITE_END = 1_200L
+    const val DOT_JUMP = 1.15f
+    const val FLAME_PEAK = 1.25f
+    const val MOON_FROM = 0.5f
+
+    /** A animação de [from] para [to], ou nula quando nada subiu (desceu ou ficou igual: troca na hora). */
+    fun rise(
+        from: StripValues,
+        to: StripValues,
+    ): StripRise? =
+        when {
+            to.reached && !from.reached && (from.days ?: 0) == 0 && (to.days ?: 0) > 0 -> StripRise.IGNITE
+            to.reached && !from.reached -> StripRise.MET
+            !to.reached && to.done > from.done -> StripRise.DOT
+            else -> null
+        }
+}
+
+/** O desenho da faixa (32 dp de altura): a sequência, o separador, as bolinhas e o número da meta. */
 @Composable
 private fun StripContent(
     progress: DailyGoalProgress,
     streak: StripStreak?,
     onMedia: Color,
     reducedMotion: Boolean,
+    rise: StripRise?,
+    clock: MotionClock,
+    fade: () -> Float,
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     val padding =
         Modifier
             .heightIn(min = MoonglishSpacing.xl)
-            .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.xs)
+            .padding(start = STRIP_PADDING_START, end = STRIP_PADDING_END, top = MoonglishSpacing.xs, bottom = MoonglishSpacing.xs)
+            .graphicsLayer { alpha = fade() }
     val streakPart: @Composable () -> Unit = {
-        if (streak != null) StripStreakCount(days = streak.days, color = onMedia, reducedMotion = reducedMotion)
+        if (streak != null) {
+            StripStreakCount(days = streak.days, color = onMedia, reducedMotion = reducedMotion, rise = rise, clock = clock)
+        }
     }
-    val goalPart: @Composable () -> Unit = { StripGoal(progress = progress, onMedia = onMedia, reducedMotion = reducedMotion) }
+    val goalPart: @Composable () -> Unit = {
+        StripGoal(progress = progress, onMedia = onMedia, reducedMotion = reducedMotion, rise = rise, clock = clock)
+    }
     if (largeFont && streak != null) {
         // Fonte grande: a sequência numa linha, a meta na outra.
         Column(modifier = padding, verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
             Row(verticalAlignment = Alignment.CenterVertically) { streakPart() }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                goalPart()
-            }
+            Row(verticalAlignment = Alignment.CenterVertically) { goalPart() }
         }
     } else {
-        Row(
-            modifier = padding,
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-        ) {
+        Row(modifier = padding, verticalAlignment = Alignment.CenterVertically) {
             if (streak != null) {
                 streakPart()
-                // O ponto separador, decorativo.
-                Box(Modifier.size(MoonglishSpacing.xs).clip(MoonglishRadius.full).background(onMedia))
+                // O ponto separador, decorativo: 4 dp, `on-media` a 70%, 8 dp de cada lado.
+                Box(
+                    Modifier
+                        .padding(horizontal = MoonglishSpacing.sm)
+                        .size(MoonglishSpacing.xs)
+                        .clip(MoonglishRadius.full)
+                        .background(onMedia.copy(alpha = SEPARATOR_ALPHA)),
+                )
             }
             goalPart()
         }
     }
 }
 
-/** A chama e o número de dias da sequência; o número sobe deslizando e desce na hora. */
+/**
+ * A chama (20 dp) e o número de dias: acesa em `reward` com a sequência de pé, apagada em `outline` com 0. Na
+ * meta cumprida, a chama pula e o número sobe; na primeira, a chama acende de baixo para cima antes do pulo.
+ */
 @Composable
 private fun StripStreakCount(
     days: Int,
     color: Color,
     reducedMotion: Boolean,
+    rise: StripRise?,
+    clock: MotionClock,
 ) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
-        Icon(
-            painter = painterResource(R.drawable.ic_local_fire_department),
-            contentDescription = null,
-            tint = color,
-            modifier = Modifier.size(MoonglishSpacing.md),
-        )
+    val colors = MaterialTheme.colorScheme
+    val extended = MoonglishTheme.extendedColors
+    val jumpAt = if (rise == StripRise.IGNITE) StripMotion.IGNITE_JUMP else StripMotion.FLAME_JUMP
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            Modifier.graphicsLayer {
+                val s = if (rise == StripRise.MET || rise == StripRise.IGNITE) clock.jump(jumpAt, StripMotion.FLAME_PEAK) else 1f
+                scaleX = s
+                scaleY = s
+            },
+        ) {
+            Symbol(R.drawable.ic_sym_chama, colors.outline, STRIP_FLAME, Modifier.testTag(StreakIdentityTestTags.FLAME_OFF))
+            if (days > 0) {
+                Symbol(
+                    R.drawable.ic_sym_chama,
+                    extended.reward,
+                    STRIP_FLAME,
+                    Modifier
+                        .revealFromBottom {
+                            if (rise == StripRise.IGNITE) clock.eased(StripMotion.IGNITE_START, StripMotion.IGNITE_MILLIS) else 1f
+                        }.testTag(StreakIdentityTestTags.FLAME_LIT),
+                )
+            }
+        }
         AnimatedContent(
             targetState = days,
-            transitionSpec = { goalCountTransition(initialState, targetState, reducedMotion) },
+            transitionSpec = {
+                goalCountTransition(
+                    initialState,
+                    targetState,
+                    reducedMotion,
+                    delayMillis = if (rise == StripRise.MET || rise == StripRise.IGNITE) StripMotion.NUMBER_START else 0,
+                )
+            },
             label = "streak_count",
+            modifier = Modifier.padding(start = STRIP_FLAME_GAP),
         ) { count ->
-            Text(text = count.toString(), style = MoonglishTypography.label, color = color)
+            Text(text = count.toString(), style = MoonglishTypography.label, fontWeight = FontWeight.SemiBold, color = color)
         }
     }
 }
 
-/** Os pontos (ou a marca de concluído) e o "1 de 3". */
+/** As bolinhas (ou a lua cheia do dia cumprido) e o "1 de 3". */
 @Composable
 private fun StripGoal(
     progress: DailyGoalProgress,
     onMedia: Color,
     reducedMotion: Boolean,
+    rise: StripRise?,
+    clock: MotionClock,
 ) {
     val shown = progress.shownCompleted
-    if (progress.goalReached) {
-        Icon(
-            painter = painterResource(R.drawable.ic_check),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(MoonglishSpacing.md),
-        )
-    } else {
-        GoalDots(done = shown, goal = progress.goal, todo = onMedia)
+    val reward = MoonglishTheme.extendedColors.reward
+    val closing = (rise == StripRise.MET || rise == StripRise.IGNITE) && clock.running
+    Box(
+        modifier = Modifier.animateContentSize(tween(STRIP_WIDTH_MILLIS, easing = MoonglishEasing.Enter)),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        if (!progress.goalReached || (closing && clock.elapsed < StripMotion.SHRINK_START + StripMotion.SHRINK_MILLIS)) {
+            // Na lição que fecha a meta, as bolinhas cheias encolhem presas na esquerda e esmaecem.
+            val shrink = if (closing) 1f - clock.eased(StripMotion.SHRINK_START, StripMotion.SHRINK_MILLIS, MoonglishEasing.Exit) else 1f
+            GoalDots(
+                done = if (progress.goalReached) progress.goal else shown,
+                goal = progress.goal,
+                todo = onMedia,
+                modifier =
+                    Modifier.graphicsLayer {
+                        scaleX = shrink
+                        scaleY = shrink
+                        alpha = shrink
+                        transformOrigin = TransformOrigin(0f, 0.5f)
+                    },
+                filling = if (rise == StripRise.DOT || closing) (if (progress.goalReached) progress.goal else shown) - 1 else null,
+                fill = { clock.eased(0L, StripMotion.FILL_MILLIS) },
+                jump = { if (rise == StripRise.DOT) clock.jump(StripMotion.FILL_MILLIS, StripMotion.DOT_JUMP) else 1f },
+            )
+        }
+        if (progress.goalReached) {
+            Symbol(
+                R.drawable.ic_sym_dia_cumprido,
+                reward,
+                STRIP_MOON,
+                Modifier
+                    .graphicsLayer {
+                        if (closing) {
+                            val grown = clock.eased(StripMotion.MOON_START, StripMotion.MOON_MILLIS)
+                            val s = StripMotion.MOON_FROM + (1f - StripMotion.MOON_FROM) * grown
+                            scaleX = s
+                            scaleY = s
+                            alpha = grown
+                        }
+                    }.testTag(StreakIdentityTestTags.GOAL_MOON),
+            )
+        }
     }
-    GoalCount(shown = shown, goal = progress.goal, color = onMedia, reducedMotion = reducedMotion)
+    GoalCount(
+        shown = shown,
+        goal = progress.goal,
+        color = onMedia,
+        reducedMotion = reducedMotion,
+        modifier = Modifier.padding(start = STRIP_GOAL_GAP),
+    )
 }
 
 /**
- * Os pontos da meta: [done] cheios em `primary` e o resto só com contorno em [todo]. Cor nunca é o único
- * sinal: cheio contra contorno, e o número está sempre ao lado. Decorativos.
+ * As bolinhas da meta (14 dp, 4 dp entre elas): [done] cheias (`meta-cheia` em `primary`) e o resto vazias
+ * (`meta-vazia` em [todo]). Cor nunca é o único sinal: cheia contra anel, e o número está sempre ao lado.
+ * Decorativas. [filling] é a bolinha que está enchendo agora: o disco cheio cresce de 0 a 100% ([fill]) por
+ * cima do anel, que esmaece, e depois pula ([jump]).
  */
 @Composable
 internal fun GoalDots(
@@ -294,18 +458,33 @@ internal fun GoalDots(
     goal: Int,
     todo: Color,
     modifier: Modifier = Modifier,
+    filling: Int? = null,
+    fill: () -> Float = { 1f },
+    jump: () -> Float = { 1f },
 ) {
     val primary = MaterialTheme.colorScheme.primary
     Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
         repeat(goal) { index ->
-            val dot = Modifier.size(MoonglishSpacing.sm).clip(MoonglishRadius.full)
-            Box(
-                if (index < done) {
-                    dot.background(primary)
+            val isDone = index < done
+            Box(Modifier.testTag(StreakIdentityTestTags.goalDot(index, isDone)), contentAlignment = Alignment.Center) {
+                if (index == filling) {
+                    Symbol(R.drawable.ic_sym_meta_vazia, todo, GOAL_DOT, Modifier.graphicsLayer { alpha = 1f - fill() })
+                    Symbol(
+                        R.drawable.ic_sym_meta_cheia,
+                        primary,
+                        GOAL_DOT,
+                        Modifier.graphicsLayer {
+                            val s = fill() * jump()
+                            scaleX = s
+                            scaleY = s
+                        },
+                    )
+                } else if (isDone) {
+                    Symbol(R.drawable.ic_sym_meta_cheia, primary, GOAL_DOT)
                 } else {
-                    dot.border(SegmentedButtonDefaults.BorderWidth, todo, MoonglishRadius.full)
-                },
-            )
+                    Symbol(R.drawable.ic_sym_meta_vazia, todo, GOAL_DOT)
+                }
+            }
         }
     }
 }
@@ -328,27 +507,51 @@ private fun GoalCount(
         Text(
             text = stringResource(R.string.today_progress_goal, count, goal),
             style = MoonglishTypography.label,
+            fontWeight = FontWeight.SemiBold,
             color = color,
         )
     }
 }
 
-/** Subir anima; descer ou ficar igual troca na hora (H2). */
+/**
+ * Subir anima (o antigo sai para cima e o novo entra de baixo, 350 ms com a curva de entrada, a partir de
+ * [delayMillis]); descer ou ficar igual troca na hora (H2). Com "Remover animações", esmaece em 200 ms.
+ */
 internal fun goalCountTransition(
     from: Int,
     to: Int,
     reducedMotion: Boolean,
+    delayMillis: Int = 0,
 ): ContentTransform =
     when (DailyGoalRules.countChange(from, to)) {
         CountChange.UP ->
             if (reducedMotion) {
-                fadeIn(tween(MoonglishMotion.SHORT_MILLIS)) togetherWith fadeOut(tween(MoonglishMotion.SHORT_MILLIS))
+                fadeIn(tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) togetherWith
+                    fadeOut(tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
             } else {
-                (slideInVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { it } + fadeIn(tween(MoonglishMotion.MEDIUM_MILLIS))) togetherWith
-                    (slideOutVertically(tween(MoonglishMotion.MEDIUM_MILLIS)) { -it } + fadeOut(tween(MoonglishMotion.MEDIUM_MILLIS)))
+                val move = tween<IntOffset>(MoonglishMotion.MEDIUM_MILLIS, delayMillis = delayMillis, easing = MoonglishEasing.Enter)
+                val fadeSpec = tween<Float>(MoonglishMotion.MEDIUM_MILLIS, delayMillis = delayMillis, easing = MoonglishEasing.Enter)
+                (slideInVertically(move) { it } + fadeIn(fadeSpec)) togetherWith (slideOutVertically(move) { -it } + fadeOut(fadeSpec))
             }
         CountChange.DOWN, CountChange.SAME -> EnterTransition.None togetherWith ExitTransition.None
     }
+
+/** Recuo da pílula: 10 dp à esquerda e 14 dp à direita (entrega.md, seção 3). */
+private val STRIP_PADDING_START = MoonglishSpacing.sm + MoonglishSpacing.xs / 2
+private val STRIP_PADDING_END = MoonglishSpacing.md - MoonglishSpacing.xs / 2
+
+/** Chama de 20 dp com 6 dp até o número; bolinhas de 14 dp; lua de 18 dp; 6 dp até o "2 de 3". */
+private val STRIP_FLAME = MoonglishSpacing.md + MoonglishSpacing.xs
+private val STRIP_FLAME_GAP = MoonglishSpacing.xs + MoonglishSpacing.xs / 2
+internal val GOAL_DOT = MoonglishSpacing.md - MoonglishSpacing.xs / 2
+internal val STRIP_MOON = MoonglishSpacing.md + MoonglishSpacing.xs / 2
+private val STRIP_GOAL_GAP = MoonglishSpacing.xs + MoonglishSpacing.xs / 2
+
+/** A largura do grupo da meta indo das bolinhas à lua: 300 ms. */
+private const val STRIP_WIDTH_MILLIS = 300
+
+/** O ponto separador: `on-media` a 70%. */
+private const val SEPARATOR_ALPHA = 0.7f
 
 /**
  * A faixa no lugar dela: canto de cima à esquerda da página, abaixo da barra de status, com o recuo das

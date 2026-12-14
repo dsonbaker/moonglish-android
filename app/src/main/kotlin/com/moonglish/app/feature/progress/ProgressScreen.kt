@@ -1,7 +1,10 @@
 package com.moonglish.app.feature.progress
 
 import android.content.res.Configuration
+import androidx.annotation.DrawableRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
@@ -13,13 +16,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,11 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -48,20 +50,33 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakRules
 import com.moonglish.app.data.progress.StreakSummary
+import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.generated.MoonglishRadius
+import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
+import com.moonglish.app.feature.today.Mascot
+import com.moonglish.app.feature.today.MascotExpression
 import com.moonglish.app.feature.today.StaleNumbers
+import com.moonglish.app.feature.today.StreakDaysRow
+import com.moonglish.app.feature.today.StreakRise
+import com.moonglish.app.feature.today.Symbol
 import com.moonglish.app.feature.today.pluralQuantity
+import com.moonglish.app.feature.today.rememberStreakRise
+import com.moonglish.app.feature.today.skipOnTap
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -207,7 +222,6 @@ private fun ProgressNumbers(
             StaleNumbers(
                 status = if (notice == ProgressStaleNotice.ERROR) ProgressSyncState.FAILED else ProgressSyncState.OFFLINE,
                 onRetry = onRetry,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 tag = ProgressTestTags.STALE,
                 retryTag = ProgressTestTags.STALE_RETRY,
             )
@@ -257,6 +271,7 @@ private fun ProgressBlocks(
                     description = stringResource(R.string.progress_xp_block_a11y, xpWeek, xp, weekLabel),
                     tag = ProgressTestTags.XP_WEEK,
                     placeholder = placeholder,
+                    symbol = BlockSymbol.XP,
                     modifier = modifier,
                 )
             },
@@ -267,6 +282,7 @@ private fun ProgressBlocks(
                     description = stringResource(R.string.progress_xp_block_a11y, xpTotal, xp, totalLabel),
                     tag = ProgressTestTags.XP_TOTAL,
                     placeholder = placeholder,
+                    symbol = BlockSymbol.XP,
                     modifier = modifier,
                 )
             },
@@ -287,6 +303,7 @@ private fun ProgressBlocks(
                     description = stringResource(R.string.progress_block_a11y, lessons, lessonsLabel),
                     tag = ProgressTestTags.LESSONS,
                     placeholder = placeholder,
+                    symbol = BlockSymbol.LESSONS,
                     modifier = modifier,
                 )
             },
@@ -297,6 +314,7 @@ private fun ProgressBlocks(
                     description = stringResource(R.string.progress_block_a11y, reductions, reductionsLabel),
                     tag = ProgressTestTags.REDUCTIONS,
                     placeholder = placeholder,
+                    symbol = BlockSymbol.REDUCTIONS,
                     modifier = modifier,
                 )
             },
@@ -376,7 +394,7 @@ private fun blockColor(placeholder: Boolean): Color =
     if (placeholder) MoonglishTheme.extendedColors.skeleton else MaterialTheme.colorScheme.surfaceContainer
 
 /**
- * Um bloco de leitura: o número em `item-title` e o rótulo embaixo, lido como um elemento só ("140 XP esta
+ * Um bloco de leitura (06b): o disco com o símbolo e o número em `screen-title` lado a lado, e o rótulo embaixo, lido como um elemento só ("140 XP esta
  * semana"). O número não encolhe com a fonte grande: quebra a linha se precisar.
  */
 @Composable
@@ -386,9 +404,11 @@ private fun NumberBlock(
     description: String,
     tag: String,
     placeholder: Boolean,
+    symbol: BlockSymbol,
     modifier: Modifier = Modifier,
 ) {
     Card(
+        shape = MoonglishShapes.large,
         colors = CardDefaults.cardColors(containerColor = blockColor(placeholder)),
         modifier =
             if (placeholder) {
@@ -403,19 +423,35 @@ private fun NumberBlock(
         Column(
             modifier =
                 Modifier
+                    .heightIn(min = NUMBER_BLOCK_MIN_HEIGHT)
                     .padding(MoonglishSpacing.md)
                     .alpha(if (placeholder) 0f else 1f),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Text(
-                text = value,
-                style = MoonglishTypography.itemTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.readByBlock(ProgressTestTags.value(tag)),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP),
+            ) {
+                // O disco com o símbolo, decorativo: o bloco já diz o que é.
+                Box(
+                    Modifier
+                        .size(BLOCK_DISC)
+                        .clip(MoonglishRadius.full)
+                        .background(symbol.disc())
+                        .clearAndSetSemantics {},
+                    contentAlignment = Alignment.Center,
+                ) { Symbol(symbol.icon, symbol.tint(), MoonglishSpacing.lg) }
+                Text(
+                    text = value,
+                    style = MoonglishTypography.screenTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.readByBlock(ProgressTestTags.value(tag)),
+                )
+            }
             Text(
                 text = label,
-                style = MoonglishTypography.supporting,
+                style = MoonglishTypography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.readByBlock(ProgressTestTags.label(tag), shown = label),
             )
@@ -424,9 +460,12 @@ private fun NumberBlock(
 }
 
 /**
- * O bloco da sequência (`Card(onClick)`, função de botão): a chama e "5 dias", "Maior: 12 dias" e
- * "Congelamentos: 1 de 2", com a seta de que abre a S-16. Lido como "Sequência de 5 dias. Maior: 12 dias.
- * Congelamentos: 1 de 2. Abre a sequência."; o toque tem 48 dp ou mais (na prática, uns 96).
+ * O bloco da sequência (`Card(onClick)`, função de botão; 06b): o disco da chama, "5 dias" em `screen-title`,
+ * "Maior: 12 dias" e "Congelamentos: 1 de 2" com o cristal, e a pílula "Ver sequência" no canto (decorativa: o
+ * toque é do bloco inteiro). Lido como "Sequência de 5 dias. Maior: 12 dias. Congelamentos: 1 de 2. Abre a
+ * sequência."; altura mínima de 112 dp. Quando a sequência subiu desde a última vez que o Progresso a mostrou,
+ * a chama acende, o disco pula e o número sobe (700 ms); um toque pula. Com fonte grande, o disco fica acima do
+ * número e a pílula vai para o fim.
  */
 @Composable
 private fun StreakBlock(
@@ -434,72 +473,92 @@ private fun StreakBlock(
     onOpenStreak: () -> Unit,
     placeholder: Boolean,
 ) {
+    val colors = MaterialTheme.colorScheme
     val freezes = streak.freezes.coerceIn(0, StreakRules.MAX_FREEZES)
-    val days = pluralStringResource(R.plurals.progress_streak_days, pluralQuantity(streak.current), streak.current)
     val best = pluralStringResource(R.plurals.progress_streak_best, pluralQuantity(streak.longest), streak.longest)
     val freezesText = stringResource(R.string.progress_streak_freezes, freezes)
     val description = pluralStringResource(R.plurals.progress_streak_a11y, pluralQuantity(streak.current), streak.current, best, freezes)
-    val content: @Composable () -> Unit = {
-        Row(
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    val rise =
+        rememberStreakRise(
+            key = ShownNumbers.PROGRESS_STREAK,
+            days = streak.current,
+            end = StreakRise.PROGRESS_END,
+            reducedMotion = rememberReducedMotion(),
+            track = !placeholder,
+        )
+    val pill: @Composable (Modifier) -> Unit = { modifier ->
+        Text(
+            text = stringResource(R.string.progress_streak_open),
+            style = MoonglishTypography.label,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.onPrimaryContainer,
             modifier =
-                Modifier
-                    .padding(MoonglishSpacing.md)
-                    .alpha(if (placeholder) 0f else 1f),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                modifier
+                    .clip(MoonglishRadius.full)
+                    .background(colors.primaryContainer)
+                    .heightIn(min = MoonglishSpacing.xl)
+                    .wrapContentHeight(Alignment.CenterVertically)
+                    .padding(horizontal = PILL_PADDING)
+                    .clearAndSetSemantics {},
+        )
+    }
+    val content: @Composable () -> Unit = {
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = STREAK_BLOCK_MIN_HEIGHT)
+                .skipOnTap(rise.clock)
+                .alpha(if (placeholder) 0f else 1f),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_local_fire_department),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(MoonglishSpacing.lg),
-                    )
-                    Text(
-                        text = days,
-                        style = MoonglishTypography.itemTitle,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.readByBlock(ProgressTestTags.value(ProgressTestTags.STREAK)),
-                    )
-                }
-                Text(
-                    text = best,
-                    style = MoonglishTypography.body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.readByBlock(),
+            Column(Modifier.padding(MoonglishSpacing.md), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                StreakDaysRow(
+                    days = streak.current,
+                    best = best,
+                    unlit = colors.surface,
+                    rise = rise,
+                    daysText = { count -> pluralStringResource(R.plurals.progress_streak_days, pluralQuantity(count), count) },
+                    tag = null,
+                    numberModifier = { shown -> Modifier.readByBlock(ProgressTestTags.value(ProgressTestTags.STREAK), shown = shown) },
+                    bestModifier = Modifier.readByBlock(),
+                    stacked = largeFont,
+                    extra = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(FREEZE_GAP),
+                        ) {
+                            Symbol(R.drawable.ic_sym_congelamento, colors.primary, MoonglishSpacing.md)
+                            Text(
+                                text = freezesText,
+                                style = MoonglishTypography.supporting,
+                                color = colors.onSurfaceVariant,
+                                modifier = Modifier.readByBlock(),
+                            )
+                        }
+                    },
                 )
-                Text(
-                    text = freezesText,
-                    style = MoonglishTypography.body,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.readByBlock(),
-                )
+                if (largeFont) pill(Modifier)
             }
-            Icon(
-                painter = painterResource(R.drawable.ic_chevron_right),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            if (!largeFont) pill(Modifier.align(Alignment.TopEnd).padding(MoonglishSpacing.md))
         }
     }
     if (placeholder) {
         Card(
+            shape = MoonglishShapes.large,
             colors = CardDefaults.cardColors(containerColor = blockColor(placeholder = true)),
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = MoonglishSize.touchMin)
                     .clearAndSetSemantics { testTag = ProgressTestTags.skeleton(ProgressTestTags.STREAK) },
         ) { content() }
     } else {
         Card(
             onClick = onOpenStreak,
+            shape = MoonglishShapes.large,
             colors = CardDefaults.cardColors(containerColor = blockColor(placeholder = false)),
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = MoonglishSize.touchMin)
                     .semantics {
                         contentDescription = description
                         role = Role.Button
@@ -508,13 +567,60 @@ private fun StreakBlock(
     }
 }
 
-/** "O que aparece aqui" na primeira sessão; com 0 lições, também "Ver lições de hoje" (vai para Hoje). */
+/** O símbolo de um bloco de número e as cores do disco dele (06b). */
+private enum class BlockSymbol(
+    @param:DrawableRes val icon: Int,
+) {
+    /** XP: `xp` em `on-reward` sobre `reward`. */
+    XP(R.drawable.ic_stat_xp),
+
+    /** Lições: `licoes` em `on-primary-container` sobre `primary-container`. */
+    LESSONS(R.drawable.ic_sym_licoes),
+
+    /** Reduções: `reducoes` em `on-listen` sobre `listen`. */
+    REDUCTIONS(R.drawable.ic_sym_reducoes),
+    ;
+
+    @Composable
+    fun disc(): Color =
+        when (this) {
+            XP -> MoonglishTheme.extendedColors.reward
+            LESSONS -> MaterialTheme.colorScheme.primaryContainer
+            REDUCTIONS -> MoonglishTheme.extendedColors.listen
+        }
+
+    @Composable
+    fun tint(): Color =
+        when (this) {
+            XP -> MoonglishTheme.extendedColors.onReward
+            LESSONS -> MaterialTheme.colorScheme.onPrimaryContainer
+            REDUCTIONS -> MoonglishTheme.extendedColors.onListen
+        }
+}
+
+/** Bloco da sequência: 112 dp de altura mínima (o alvo de 48 dp duas vezes e `space.md`). */
+private val STREAK_BLOCK_MIN_HEIGHT = MoonglishSize.touchMin * 2 + MoonglishSpacing.md
+
+/** Blocos de número: 116 dp de altura mínima; disco de 40 dp e 12 dp até o número. */
+private val NUMBER_BLOCK_MIN_HEIGHT = MoonglishSize.touchMin * 2 + MoonglishSpacing.md + MoonglishSpacing.xs
+private val BLOCK_DISC = MoonglishSpacing.xl + MoonglishSpacing.sm
+private val BLOCK_DISC_GAP = MoonglishSpacing.sm + MoonglishSpacing.xs
+
+/** A pílula "Ver sequência": 12 dp de recuo; 6 dp entre o cristal e "Congelamentos". */
+private val PILL_PADDING = MoonglishSpacing.sm + MoonglishSpacing.xs
+private val FREEZE_GAP = MoonglishSpacing.xs + MoonglishSpacing.xs / 2
+
+/**
+ * "O que aparece aqui" na primeira sessão (06b): o Lumi feliz parado (56 dp, decorativo) e o título na mesma
+ * linha, o texto e, com 0 lições, o botão principal "Ver lições de hoje" (vai para Hoje).
+ */
 @Composable
 private fun IntroCard(
     withTodayAction: Boolean,
     onSeeTodayLessons: () -> Unit,
 ) {
     Card(
+        shape = MoonglishShapes.large,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth().testTag(ProgressTestTags.INTRO),
     ) {
@@ -522,29 +628,38 @@ private fun IntroCard(
             modifier = Modifier.padding(MoonglishSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.progress_intro_title),
-                style = MoonglishTypography.sectionTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.semantics { heading() },
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP)) {
+                Mascot(expression = MascotExpression.HAPPY, play = false, size = INTRO_LUMI)
+                Text(
+                    text = stringResource(R.string.progress_intro_title),
+                    style = MoonglishTypography.itemTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+            }
             Text(
                 text = stringResource(R.string.progress_intro_body),
                 style = MoonglishTypography.body,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             if (withTodayAction) {
-                FilledTonalButton(
+                MoonglishPrimaryButton(
+                    text = stringResource(R.string.soon_action_today),
                     onClick = onSeeTodayLessons,
                     modifier =
                         Modifier
-                            .heightIn(min = MoonglishSize.touchMin)
+                            .padding(top = MoonglishSpacing.sm)
+                            .fillMaxWidth()
                             .testTag(ProgressTestTags.TODAY_ACTION),
-                ) { Text(text = stringResource(R.string.soon_action_today)) }
+                )
             }
         }
     }
 }
+
+/** O Lumi do cartão "O que aparece aqui": 56 dp; o do erro sem números: 120 dp (2,5 vezes o alvo de 48 dp). */
+private val INTRO_LUMI = MoonglishSize.touchMin + MoonglishSpacing.sm
+private const val ERROR_LUMI_SCALE = 2.5f
 
 /**
  * Carregando, sem números guardados: os mesmos blocos em `skeleton`, do mesmo tamanho dos reais. Sem brilho
@@ -589,13 +704,8 @@ private fun ProgressError(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        // Decorativo: o título logo abaixo diz o que aconteceu.
-        Icon(
-            painter = painterResource(R.drawable.ic_state_error),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(MoonglishSize.touchMin),
-        )
+        // O Lumi pensando parado, decorativo, no lugar do ícone de erro (06b): o título logo abaixo diz o que aconteceu.
+        Mascot(expression = MascotExpression.THINKING, play = false, size = MoonglishSize.touchMin * ERROR_LUMI_SCALE)
         Column(
             modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -615,14 +725,15 @@ private fun ProgressError(
                 textAlign = TextAlign.Center,
             )
         }
-        FilledTonalButton(
+        MoonglishPrimaryButton(
+            text = stringResource(R.string.common_retry),
             onClick = onRetry,
             modifier =
                 Modifier
                     .padding(top = MoonglishSpacing.sm)
-                    .heightIn(min = MoonglishSize.touchMin)
+                    .fillMaxWidth()
                     .testTag(ProgressTestTags.ERROR_RETRY),
-        ) { Text(text = stringResource(R.string.common_retry)) }
+        )
     }
 }
 

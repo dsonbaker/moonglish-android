@@ -78,6 +78,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.GoalStopPage
 import com.moonglish.app.data.progress.StreakNotice
+import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -178,6 +179,7 @@ fun TodayScreen(
     onMoreLesson: () -> Unit = {},
     onRedoLessons: () -> Unit = {},
     streak: Int? = null,
+    streakWeek: List<StreakWeekDay> = emptyList(),
     onOpenStreak: (() -> Unit)? = null,
     notice: StreakNotice? = null,
     onNoticeShown: (StreakNotice) -> Unit = {},
@@ -233,6 +235,7 @@ fun TodayScreen(
                         onMoreLesson = onMoreLesson,
                         onRedoLessons = onRedoLessons,
                         streak = stripStreak,
+                        streakWeek = streakWeek,
                         notice = noticeSlot,
                         onNoticeDismiss = onNoticeDismiss,
                         lessonReminder = lessonReminder,
@@ -274,7 +277,7 @@ private fun TodayStateContent(
             )
         TodayUiState.Error ->
             TodayMessage(
-                iconRes = R.drawable.ic_state_error,
+                iconRes = R.drawable.ic_sym_aviso,
                 titleRes = R.string.today_error_title,
                 bodyRes = R.string.today_error_body,
                 actionRes = R.string.common_retry,
@@ -285,7 +288,7 @@ private fun TodayStateContent(
             )
         TodayUiState.Offline ->
             TodayMessage(
-                iconRes = R.drawable.ic_state_offline,
+                iconRes = R.drawable.ic_sym_sem_internet,
                 titleRes = R.string.common_offline_title,
                 bodyRes = R.string.today_offline_body,
                 actionRes = R.string.common_retry,
@@ -320,7 +323,11 @@ private fun TodayFeed(
     lessonReminder: ReminderCardSlot?,
     goalReminder: ReminderCardSlot?,
     modifier: Modifier = Modifier,
+    streakWeek: List<StreakWeekDay> = emptyList(),
 ) {
+    // O +1 dia pedido por uma S-11 que saiu deslizando (06b): por cima da página seguinte, numa janela própria.
+    val dayUpHost = remember { StreakDayUpHost() }
+    StreakDayUpOverlay(dayUpHost)
     // A página encaixada é uma lição refeita: decide onde fica a página da meta que aparecer agora.
     var onRedoPage by rememberSaveable { mutableStateOf(false) }
     // Onde a página da meta fica é decidido quando ela aparece e não muda mais (as páginas de antes dela
@@ -573,6 +580,8 @@ private fun TodayFeed(
                     notice = notice.takeIf { page == noticePage },
                     reminder = lessonReminder,
                     noLessonCompletedYet = feed.lessons.noneCompleted(),
+                    streakWeek = streakWeek,
+                    onLeaveWithDayUp = dayUpHost::show,
                 )
             } else {
                 // Com as refeitas no feed, a página de fim aparece duas vezes (antes e depois delas, L32): o foco

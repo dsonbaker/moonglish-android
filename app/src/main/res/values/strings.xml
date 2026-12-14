@@ -365,6 +365,24 @@
     <string name="streak_how_5">O dia segue o horário do seu celular.</string>
     <string name="streak_empty_started">Sua sequência começou hoje. Cumprir a meta amanhã leva a sequência a 2 dias.</string>
     <string name="streak_empty_zero">Cumpra a meta de hoje para começar sua sequência.</string>
+    <!-- Sequência perdida (0 dias e a maior acima de 1), sem culpa (identidade nova, 06b, Q1) -->
+    <string name="streak_restart">A próxima sequência começa no dia em que você cumprir a meta.</string>
+    <!-- +1 dia de sequência em tela cheia, na primeira lição do dia que cumpre a meta (06b). O número vem à parte. -->
+    <plurals name="streak_celebration_days">
+        <item quantity="one">dia seguido</item>
+        <item quantity="other">dias seguidos</item>
+    </plurals>
+    <plurals name="streak_celebration_a11y">
+        <item quantity="one">%1$d dia seguido</item>
+        <item quantity="other">%1$d dias seguidos</item>
+    </plurals>
+    <!-- %1$s = os dias da semana com a meta cumprida ("segunda a sexta" ou o nome de um dia) -->
+    <string name="streak_celebration_week_a11y">Semana: %1$s com a meta cumprida</string>
+    <!-- Junta o primeiro e o último dia de uma sequência de dias da semana: "segunda a sexta" -->
+    <string name="streak_celebration_week_range">%1$s a %2$s</string>
+    <!-- Junta dias da semana soltos: "segunda e quarta" -->
+    <string name="streak_celebration_week_join">%1$s e %2$s</string>
+    <string name="streak_celebration_continue">Continuar</string>
     <string name="progress_stale_error">Não deu para atualizar. Estes são os números da última vez.</string>
     <string name="progress_stale_offline">Sem internet. Estes são os números do aparelho. Eles se ajustam quando a conexão voltar.</string>
     <string name="streak_close">Fechar</string>
@@ -389,6 +407,8 @@
         <item quantity="other">Maior: %1$d dias</item>
     </plurals>
     <string name="progress_streak_freezes">Congelamentos: %1$d de 2</string>
+    <!-- Pílula do bloco da sequência no lugar da seta (06b); fora da leitura do leitor de tela -->
+    <string name="progress_streak_open">Ver sequência</string>
     <!-- Leitura do bloco da sequência: "Sequência de 5 dias. Maior: 12 dias. Congelamentos: 1 de 2. Abre a
          sequência." O Android não aceita dois plurais numa string: a quantidade é a sequência atual (%1$d) e
          %2$s é a frase da maior já no plural dela (progress_streak_best). -->

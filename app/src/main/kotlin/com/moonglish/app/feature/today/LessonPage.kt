@@ -159,6 +159,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
@@ -311,6 +312,8 @@ object LessonTestTags {
  * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
  * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
  * estiver aberto. [reminder] é o card "Ativar lembrete" da S-11, que só aparece na conclusão que o abriu.
+ * [streakWeek] é a semana da sequência, para o +1 dia em tela cheia depois da S-11 (06b); saindo da S-11 sem o
+ * botão, o +1 dia é pedido a [onLeaveWithDayUp].
  * [noLessonCompletedYet]: nenhuma lição concluída no feed (servidor e aparelho). O valor do começo da visita
  * à lição fica guardado: se era verdade, a S-11 desta visita é a da primeira lição do app, "Primeira lição
  * concluída" (05d), mesmo com a lista já marcando esta lição como concluída.
@@ -346,6 +349,8 @@ fun LessonPage(
     notice: NoticeSlot? = null,
     reminder: ReminderCardSlot? = null,
     noLessonCompletedYet: Boolean = false,
+    streakWeek: List<StreakWeekDay> = emptyList(),
+    onLeaveWithDayUp: (StreakDayUpRequest) -> Unit = {},
 ) {
     val loaded = (detail as? LessonDetailState.Loaded)?.detail
     val clip = loaded?.clip
@@ -488,6 +493,8 @@ fun LessonPage(
                     firstLesson = firstLesson,
                     lessonTimeMillis = session?.exercise?.lessonTimeMillis,
                     celebrate = celebrate,
+                    streakWeek = streakWeek,
+                    onLeaveWithDayUp = onLeaveWithDayUp,
                 )
                 // Sair da S-11 com o card na tela, sem responder, é recusa (L28). A página inativa perde a
                 // sessão, então deslizar, "Próxima lição", "Mais uma lição" e outra aba tiram o card daqui.

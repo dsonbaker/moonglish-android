@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:name="icone_congelamento">
+        <path
+            android:name="congelamento_lascas"
+            android:fillColor="#FF24161B"
+            android:pathData="M12.57 8.98L14.33 6.42Q14.9 5.6 14.37 4.75L12.53 1.85Q12 1 11.47 1.85L9.63 4.75Q9.1 5.6 9.67 6.42L11.43 8.98Q12 9.8 12.57 8.98ZM14.9 10.98L18 11.23Q18.99 11.31 19.46 10.43L21.06 7.38Q21.53 6.5 20.53 6.46L17.09 6.33Q16.09 6.29 15.66 7.19L14.33 10Q13.91 10.9 14.9 10.98ZM14.33 14L15.66 16.81Q16.09 17.71 17.09 17.67L20.53 17.54Q21.53 17.5 21.06 16.62L19.46 13.57Q18.99 12.69 18 12.77L14.9 13.02Q13.91 13.1 14.33 14ZM11.43 15.02L9.67 17.58Q9.1 18.4 9.63 19.25L11.47 22.15Q12 23 12.53 22.15L14.37 19.25Q14.9 18.4 14.33 17.58L12.57 15.02Q12 14.2 11.43 15.02ZM9.1 13.02L6 12.77Q5.01 12.69 4.54 13.57L2.94 16.62Q2.47 17.5 3.47 17.54L6.91 17.67Q7.91 17.71 8.34 16.81L9.67 14Q10.09 13.1 9.1 13.02ZM9.67 10L8.34 7.19Q7.91 6.29 6.91 6.33L3.47 6.46Q2.47 6.5 2.94 7.38L4.54 10.43Q5.01 11.31 6 11.23L9.1 10.98Q10.09 10.9 9.67 10Z" />
+    </group>
+</vector>

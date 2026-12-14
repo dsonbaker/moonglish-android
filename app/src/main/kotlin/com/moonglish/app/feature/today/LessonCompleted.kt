@@ -32,10 +32,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +72,7 @@ import com.moonglish.app.data.completions.CompletionDelivery
 import com.moonglish.app.data.lessons.FocusReduction
 import com.moonglish.app.data.progress.DailyGoalOutcome
 import com.moonglish.app.data.progress.DailyGoalProgress
+import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -79,6 +84,7 @@ import com.moonglish.app.feature.lesson.LessonResult
 import com.moonglish.app.feature.reminder.ReminderCardSlot
 import com.moonglish.app.feature.reminder.ReminderOfferCard
 import kotlinx.coroutines.delay
+import java.time.LocalDate
 import java.time.LocalTime
 
 /** Tags estáveis da S-11. */
@@ -168,7 +174,46 @@ internal fun LessonCompletedLayout(
     celebrate: Boolean = true,
     reducedMotion: Boolean = rememberReducedMotion(),
     orbitSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.celebration_licao_concluida_orbita),
+    streakWeek: List<StreakWeekDay> = emptyList(),
+    today: () -> LocalDate = LocalDate::now,
+    dayUpSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.celebration_sequencia_mais_um_dia),
+    onLeaveWithDayUp: (StreakDayUpRequest) -> Unit = {},
 ) {
+    // O +1 dia (06b): na lição que fecha a meta e faz a sequência subir, ele aparece em tela cheia quando a
+    // S-11 fecha, por qualquer caminho, uma vez por visita. Pelo botão, aqui mesmo, e "Continuar" segue para onde
+    // o botão levaria; deslizando para fora (também na última lição, sem botão), a S-11 some com a página e pede
+    // o +1 dia a quem fica acima das páginas ([onLeaveWithDayUp], o [StreakDayUpHost] de Hoje).
+    val dayUp = goal != null && StreakDayUpMotion.shows(goal.metNow, goal.streakBefore, goal.streak)
+    var showDayUp by rememberSaveable { mutableStateOf(false) }
+    var dayUpShown by rememberSaveable { mutableStateOf(false) }
+    val latestLeave by rememberUpdatedState(onLeaveWithDayUp)
+    val leaving by rememberUpdatedState(
+        goal?.takeIf { dayUp && !dayUpShown && !showDayUp }?.let {
+            StreakDayUpRequest(days = it.streak ?: 0, before = it.streakBefore ?: 0, week = streakWeek, today = today())
+        },
+    )
+    DisposableEffect(Unit) { onDispose { leaving?.let(latestLeave) } }
+    val next: (() -> Unit)? =
+        onNextLesson?.let { go ->
+            {
+                if (dayUp && !dayUpShown) showDayUp = true else go()
+            }
+        }
+    if (showDayUp && goal != null) {
+        StreakDayUpCelebration(
+            days = goal.streak ?: 0,
+            before = goal.streakBefore ?: 0,
+            week = streakWeek,
+            today = today(),
+            onContinue = {
+                showDayUp = false
+                dayUpShown = true
+                onNextLesson?.invoke()
+            },
+            reducedMotion = reducedMotion,
+            spec = dayUpSpec,
+        )
+    }
     val variant = remember { CompletionVariant.of(result, firstLesson) }
     val celebration = rememberCompletionCelebration(variant, celebrate, reducedMotion)
     val anchor = remember { LumiSlotAnchor() }
@@ -198,7 +243,7 @@ internal fun LessonCompletedLayout(
                     result = result,
                     delivery = delivery,
                     reduction = reduction,
-                    onNextLesson = onNextLesson,
+                    onNextLesson = next,
                     xpEarned = xpEarned,
                     goal = goal,
                     lastLessonNote = lastLessonNote,

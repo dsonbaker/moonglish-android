@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -16,6 +17,7 @@ import com.moonglish.app.data.reminder.ReminderLaunch
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.onboarding.OnboardingUiState
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
+import com.moonglish.app.feature.today.LocalShownNumbers
 import com.moonglish.app.navigation.MoonglishRoot
 
 class MainActivity : ComponentActivity() {
@@ -39,13 +41,17 @@ class MainActivity : ComponentActivity() {
         (application as MoonglishApplication).opening.onActivityCreated()
         // Recriada (processo restaurado), a mesma intenção não conta como outro toque na notificação.
         if (savedInstanceState == null) onReminderTap(intent)
+        // O último número de sequência que a S-16 e a S-07 mostraram, guardado no aparelho (06b).
+        val shownNumbers = (application as MoonglishApplication).container.shownNumbers
         setContent {
-            MoonglishTheme {
-                MoonglishRoot(
-                    privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
-                    reminderOpens = reminderOpens,
-                    onboardingViewModel = onboarding,
-                )
+            CompositionLocalProvider(LocalShownNumbers provides shownNumbers) {
+                MoonglishTheme {
+                    MoonglishRoot(
+                        privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
+                        reminderOpens = reminderOpens,
+                        onboardingViewModel = onboarding,
+                    )
+                }
             }
         }
     }

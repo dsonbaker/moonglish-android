@@ -31,4 +31,7 @@ object MoonglishTypography {
     val label: TextStyle
         @Composable @ReadOnlyComposable
         get() = MaterialTheme.typography.labelLarge
+    val displayNumber: TextStyle
+        @Composable @ReadOnlyComposable
+        get() = MaterialTheme.typography.displayLarge
 }

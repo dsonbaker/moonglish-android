@@ -2,11 +2,14 @@ package com.moonglish.app.feature.today
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -16,19 +19,23 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -36,16 +43,20 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -70,6 +81,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.ProgressSyncState
+import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakDayState
 import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.data.progress.StreakRules
@@ -82,6 +94,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
+import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
@@ -356,8 +369,11 @@ internal fun StreakSheetContent(
     onRetry: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val title = stringResource(R.string.streak_title)
+    // A sequência subiu desde a última vez que o sheet a mostrou: anima uma vez (06b).
+    val rise = rememberStreakRise(ShownNumbers.STREAK_SHEET, summary.current, StreakRise.SHEET_END, reducedMotion)
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
     Column(
@@ -390,15 +406,17 @@ internal fun StreakSheetContent(
                         .testTag(StreakTestTags.SHEET_TITLE),
             )
             StaleNumbers(status = status, onRetry = onRetry)
-            StreakNumbers(summary = summary, goal = goal)
-            if (summary.week.isNotEmpty()) StreakWeek(summary.week)
+            StreakNumbers(summary = summary, goal = goal, rise = rise)
+            if (summary.week.isNotEmpty()) StreakWeek(summary.week, rise)
             StreakFreezes(summary.freezes)
             StreakHowItWorks()
         }
+        // O rodapé acima da barra de gestos do sistema (06b: no Galaxy, o fim do sheet ficava por baixo dela).
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.navigationBars)
                     .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
             contentAlignment = Alignment.CenterEnd,
         ) {
@@ -415,26 +433,29 @@ internal fun StreakSheetContent(
 }
 
 /**
- * Erro: "Não deu para atualizar" com "Tentar de novo"; sem internet: "Sem internet", sem ação. Um bloco
- * em `surface` (não é erro do aluno: sem cor de erro), anunciado como mensagem educada. A S-07 usa o mesmo
- * aviso sobre `surface-container` ([containerColor]), com as tags dela.
+ * Erro: "Não deu para atualizar" com "Tentar de novo"; sem internet: "Sem internet", sem ação (06b): o símbolo
+ * próprio (`aviso` ou `sem-internet`, 24 dp, `on-surface-variant`, decorativo) e o texto, num cartão
+ * `highlight-container` com texto `on-highlight` (número desatualizado não é erro do aluno: sem cor de erro),
+ * anunciado como mensagem educada. "Tentar de novo" é um botão de contorno de 2 dp, 40 dp de desenho e 48 de
+ * alvo (aqui com os 48 dp no desenho, como os outros botões de 48). A S-07 usa o mesmo aviso, com as tags dela.
  */
 @Composable
 internal fun StaleNumbers(
     status: ProgressSyncState,
     onRetry: () -> Unit,
-    containerColor: Color = MaterialTheme.colorScheme.surface,
     tag: String = StreakTestTags.SHEET_STALE,
     retryTag: String = StreakTestTags.SHEET_RETRY,
 ) {
     val (icon, text) =
         when (status) {
-            ProgressSyncState.FAILED -> R.drawable.ic_state_error to R.string.progress_stale_error
-            ProgressSyncState.OFFLINE -> R.drawable.ic_state_offline to R.string.progress_stale_offline
+            ProgressSyncState.FAILED -> R.drawable.ic_sym_aviso to R.string.progress_stale_error
+            ProgressSyncState.OFFLINE -> R.drawable.ic_sym_sem_internet to R.string.progress_stale_offline
             ProgressSyncState.LOADING, ProgressSyncState.FRESH -> return
         }
+    val extended = MoonglishTheme.extendedColors
     Surface(
-        color = containerColor,
+        color = extended.highlightContainer,
+        contentColor = extended.onHighlight,
         shape = MoonglishShapes.medium,
         modifier =
             Modifier
@@ -443,25 +464,17 @@ internal fun StaleNumbers(
                 .testTag(tag),
     ) {
         Row(
-            modifier = Modifier.padding(MoonglishSpacing.md),
+            modifier = Modifier.padding(horizontal = MoonglishSpacing.md, vertical = STALE_PADDING_VERTICAL),
             horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Icon(
-                painter = painterResource(icon),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(MoonglishSpacing.lg),
-            )
-            Column(Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(text),
-                    style = MoonglishTypography.supporting,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Symbol(icon, MaterialTheme.colorScheme.onSurfaceVariant, MoonglishSpacing.lg)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                Text(text = stringResource(text), style = MoonglishTypography.supporting, color = extended.onHighlight)
                 if (status == ProgressSyncState.FAILED) {
-                    TextButton(
-                        colors = MoonglishComponentDefaults.textButtonColors(),
+                    OutlinedButton(
                         onClick = onRetry,
+                        border = BorderStroke(RING_WIDTH, extended.onHighlight),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.onHighlight),
                         modifier =
                             Modifier
                                 .heightIn(min = MoonglishSize.touchMin)
@@ -473,70 +486,219 @@ internal fun StaleNumbers(
     }
 }
 
+/** O recuo vertical do aviso de números antigos: 12 dp. */
+private val STALE_PADDING_VERTICAL = MoonglishSpacing.sm + MoonglishSpacing.xs
+
+/** Anéis de 2 dp: dia de hoje, lugar de congelamento vago, contorno do "Tentar de novo". */
+internal val RING_WIDTH = MoonglishSpacing.xs / 2
+
+/** As marcas da semana e dos congelamentos: 36 dp, com o símbolo de 20 dp. */
+internal val DAY_MARK = MoonglishSpacing.xl + MoonglishSpacing.xs
+internal val DAY_SYMBOL = MoonglishSpacing.md + MoonglishSpacing.xs
+
 /**
- * A chama e "5 dias" em `item-title`, "Maior sequência: 12 dias" (lidos juntos), a meta de hoje e, na
- * primeira sequência, a frase de começo.
+ * O cartão do topo (06b): o disco da chama, "5 dias" em `screen-title` e "Maior sequência: 12 dias" (lidos
+ * juntos), a meta de hoje com as bolinhas (ou a lua cheia, cumprida) e, abaixo do cartão, a frase de começo
+ * ou de recomeço (sequência perdida, sem culpa: `streak_restart`). Quando a sequência subiu desde a última vez
+ * que o sheet a mostrou ([rise]), o disco acende de baixo para cima e pula e o número sobe.
  */
 @Composable
 private fun StreakNumbers(
     summary: StreakSummary,
     goal: DailyGoalProgress,
+    rise: StreakRise,
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
+    val colors = MaterialTheme.colorScheme
+    Column(verticalArrangement = Arrangement.spacedBy(STREAK_CARD_GAP)) {
         Column(
             modifier =
                 Modifier
-                    .semantics(mergeDescendants = true) {}
-                    .testTag(StreakTestTags.SHEET_DAYS),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+                    .fillMaxWidth()
+                    .clip(MoonglishShapes.large)
+                    .background(colors.surface)
+                    .skipOnTap(rise.clock)
+                    .padding(MoonglishSpacing.md),
+            verticalArrangement = Arrangement.spacedBy(STREAK_CARD_GAP),
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_local_fire_department),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(MoonglishSpacing.xl),
-                )
+            StreakDaysRow(
+                days = summary.current,
+                best = pluralStringResource(R.plurals.streak_best, pluralQuantity(summary.longest), summary.longest),
+                unlit = colors.surfaceContainer,
+                rise = rise,
+                daysText = { count -> pluralStringResource(R.plurals.streak_days, pluralQuantity(count), count) },
+                tag = StreakTestTags.SHEET_DAYS,
+                stacked = LocalDensity.current.fontScale >= LARGE_FONT_SCALE,
+            )
+            Row(
+                modifier = Modifier.semantics(mergeDescendants = true) {}.testTag(StreakTestTags.SHEET_TODAY_GOAL),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                if (goal.dayMet) {
+                    Symbol(R.drawable.ic_sym_dia_cumprido, colors.primary, STRIP_MOON, Modifier.testTag(StreakIdentityTestTags.GOAL_MOON))
+                } else {
+                    GoalDots(done = goal.shownCompleted, goal = goal.goal, todo = colors.outline)
+                }
                 Text(
-                    text = pluralStringResource(R.plurals.streak_days, pluralQuantity(summary.current), summary.current),
-                    style = MoonglishTypography.itemTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    text =
+                        if (goal.dayMet) {
+                            stringResource(R.string.streak_today_goal_met)
+                        } else {
+                            pluralStringResource(R.plurals.streak_today_goal, goal.goal, goal.shownCompleted, goal.goal)
+                        },
+                    style = MoonglishTypography.body,
+                    color = colors.onSurface,
                 )
             }
-            Text(
-                text = pluralStringResource(R.plurals.streak_best, pluralQuantity(summary.longest), summary.longest),
-                style = MoonglishTypography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
         }
-        Text(
-            text =
-                if (goal.dayMet) {
-                    stringResource(R.string.streak_today_goal_met)
-                } else {
-                    pluralStringResource(R.plurals.streak_today_goal, goal.goal, goal.shownCompleted, goal.goal)
-                },
-            style = MoonglishTypography.body,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.testTag(StreakTestTags.SHEET_TODAY_GOAL),
-        )
-        val empty =
+        val phrase =
             when {
+                summary.current == 0 && summary.longest > 1 -> R.string.streak_restart
                 summary.longest > 1 -> null
                 summary.current == 0 -> R.string.streak_empty_zero
                 summary.current == 1 && goal.dayMet -> R.string.streak_empty_started
                 else -> null
             }
-        empty?.let {
+        phrase?.let {
             Text(
                 text = stringResource(it),
                 style = MoonglishTypography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = colors.onSurfaceVariant,
                 modifier = Modifier.testTag(StreakTestTags.SHEET_EMPTY),
             )
         }
     }
 }
+
+/**
+ * O disco da chama e o número da sequência com a maior, lidos juntos ([tag]); usado na S-16 e no bloco da
+ * S-07. Com [StreakRise.from], a chama acende de baixo para cima (0 a 350 ms), o disco pula 12% (350 a 700 ms)
+ * e o número sobe do antigo para o novo (200 a 550 ms); com "Remover animações", o estado final esmaece em
+ * 200 ms.
+ */
+@Composable
+internal fun StreakDaysRow(
+    days: Int,
+    best: String,
+    unlit: Color,
+    rise: StreakRise,
+    daysText: @Composable (Int) -> String,
+    tag: String?,
+    modifier: Modifier = Modifier,
+    numberModifier: (String) -> Modifier = { Modifier },
+    bestModifier: Modifier = Modifier,
+    stacked: Boolean = false,
+    extra: @Composable () -> Unit = {},
+) {
+    val colors = MaterialTheme.colorScheme
+    val clock = rise.clock
+    val animating = rise.from != null && !rise.reducedMotion
+    var shownDays by remember { mutableIntStateOf(if (animating) rise.from ?: days else days) }
+    LaunchedEffect(days) { shownDays = days }
+    val rowModifier =
+        modifier
+            .graphicsLayer { alpha = rise.fade() }
+            .then(if (tag != null) Modifier.semantics(mergeDescendants = true) {}.testTag(tag) else Modifier)
+    val disc: @Composable () -> Unit = {
+        FlameDisc(
+            lit = days > 0,
+            unlit = unlit,
+            off = colors.outline,
+            litColor = colors.primary,
+            onLit = colors.onPrimary,
+            light = { if (animating) clock.eased(0L, StreakRise.LIGHT_MILLIS) else 1f },
+            scale = { if (animating) clock.jump(StreakRise.LIGHT_MILLIS, StreakRise.DISC_PEAK) else 1f },
+        )
+    }
+    val texts: @Composable () -> Unit = {
+        Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
+            AnimatedContent(
+                targetState = shownDays,
+                transitionSpec = {
+                    goalCountTransition(initialState, targetState, reducedMotion = !animating, delayMillis = StreakRise.NUMBER_START)
+                },
+                label = "streak_days",
+            ) { count ->
+                val text = daysText(count)
+                Text(
+                    text = text,
+                    style = MoonglishTypography.screenTitle,
+                    fontWeight = FontWeight.Bold,
+                    color = colors.onSurface,
+                    modifier = numberModifier(text),
+                )
+            }
+            Text(text = best, style = MoonglishTypography.body, color = colors.onSurfaceVariant, modifier = bestModifier)
+            extra()
+        }
+    }
+    if (stacked) {
+        // Fonte grande: o disco acima do número.
+        Column(modifier = rowModifier, verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
+            disc()
+            texts()
+        }
+    } else {
+        Row(
+            modifier = rowModifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
+        ) {
+            disc()
+            texts()
+        }
+    }
+}
+
+/**
+ * A subida da sequência numa tela (S-16 ou S-07): [from] é o número que ela mostrou da última vez, quando o de
+ * agora é maior ([rememberRiseFrom]); senão, nulo e sem animação. [clock] conta a animação e um toque a pula;
+ * com [reducedMotion], [fade] esmaece o estado final em 200 ms.
+ */
+@Stable
+internal class StreakRise(
+    val from: Int?,
+    val reducedMotion: Boolean,
+    val clock: MotionClock,
+    private val fadeIn: Animatable<Float, *>,
+) {
+    fun fade(): Float = fadeIn.value
+
+    companion object {
+        const val LIGHT_MILLIS = 350L
+        const val NUMBER_START = 200
+        const val TODAY_START = 550L
+        const val TODAY_MILLIS = 250L
+        const val DISC_PEAK = 1.12f
+        const val TODAY_FROM = 0.6f
+
+        /** S-16: acender, pular, subir e o dia de hoje cumprido: 800 ms. */
+        const val SHEET_END = 800L
+
+        /** S-07: sem a semana, 700 ms. */
+        const val PROGRESS_END = 700L
+    }
+}
+
+/** A subida da sequência na tela [key], que dura [end] ms. */
+@Composable
+internal fun rememberStreakRise(
+    key: String,
+    days: Int,
+    end: Long,
+    reducedMotion: Boolean,
+    track: Boolean = true,
+): StreakRise {
+    // Sem [track] (o esqueleto), nada é lido nem marcado como mostrado.
+    val from = if (track) rememberRiseFrom(key, days) else null
+    val clock = rememberMotionClock(key = key, end = end, play = from != null && !reducedMotion)
+    val fade = remember(key) { Animatable(if (from != null && reducedMotion) 0f else 1f) }
+    LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+    return remember(key, from, clock) { StreakRise(from, reducedMotion, clock, fade) }
+}
+
+/** Entre a linha do número e a da meta, e do cartão até a frase: 12 dp. */
+private val STREAK_CARD_GAP = MoonglishSpacing.sm + MoonglishSpacing.xs
 
 /** O título de uma seção do sheet ("Esta semana", "Congelamentos", "Como funciona"). */
 @Composable
@@ -556,11 +718,22 @@ private fun SectionTitle(text: String) {
  * fonte grande, a semana vira uma lista com o nome e o estado escritos.
  */
 @Composable
-private fun StreakWeek(week: List<StreakWeekDay>) {
+private fun StreakWeek(
+    week: List<StreakWeekDay>,
+    rise: StreakRise,
+) {
     val short = stringArrayResource(R.array.streak_weekday_short)
     val full = stringArrayResource(R.array.streak_weekday_full)
     val today = week.firstOrNull { it.state == StreakDayState.TODAY }?.date ?: week.lastOrNull { it.state != StreakDayState.FUTURE }?.date
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    // Na subida, o dia de hoje cumprido cresce de 60% a 100% sobre o anel (550 a 800 ms).
+    val todayScale: (StreakWeekDay) -> (() -> Float) = { day ->
+        if (rise.from != null && !rise.reducedMotion && day.date == today && day.state == StreakDayState.MET) {
+            { StreakRise.TODAY_FROM + (1f - StreakRise.TODAY_FROM) * rise.clock.eased(StreakRise.TODAY_START, StreakRise.TODAY_MILLIS) }
+        } else {
+            { 1f }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
         SectionTitle(stringResource(R.string.streak_week_title))
         if (largeFont) {
@@ -579,7 +752,7 @@ private fun StreakWeek(week: List<StreakWeekDay>) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
                     ) {
-                        DayMark(day.state)
+                        DayMark(day.state, todayScale(day))
                         Text(
                             text = description,
                             style = MoonglishTypography.body,
@@ -625,7 +798,7 @@ private fun StreakWeek(week: List<StreakWeekDay>) {
                                 },
                             textAlign = TextAlign.Center,
                         )
-                        DayMark(day.state)
+                        DayMark(day.state, todayScale(day))
                     }
                 }
             }
@@ -646,22 +819,42 @@ private fun dayDescription(
         StreakDayState.FUTURE -> stringResource(R.string.streak_day_future_a11y, name)
     }
 
-/** A forma do dia, de 32 dp: decorativa (o estado está no nome lido). */
+/**
+ * A marca do dia, de 36 dp (06b): cumprido, círculo `primary` com a lua cheia em `on-primary`; protegido, círculo
+ * `primary-container` com o cristal; hoje sem meta, anel de 2 dp em `outline`; sem meta e futuro, só o espaço.
+ * Decorativa (o estado está no nome lido). [scale] é o crescimento do dia de hoje cumprido na subida.
+ */
 @Composable
-private fun DayMark(state: StreakDayState) {
+private fun DayMark(
+    state: StreakDayState,
+    scale: () -> Float = { 1f },
+) {
     val colors = MaterialTheme.colorScheme
-    val circle = Modifier.size(MoonglishSpacing.xl).clip(MoonglishRadius.full)
+    val circle = Modifier.size(DAY_MARK).clip(MoonglishRadius.full)
     when (state) {
-        StreakDayState.MET -> MarkWithIcon(circle.background(colors.primary), R.drawable.ic_check, colors.onPrimary)
+        StreakDayState.MET ->
+            Box(Modifier.size(DAY_MARK), contentAlignment = Alignment.Center) {
+                if (scale() < 1f) Box(Modifier.size(DAY_MARK).border(RING_WIDTH, colors.outline, MoonglishRadius.full))
+                MarkWithIcon(
+                    circle
+                        .graphicsLayer {
+                            val s = scale()
+                            scaleX = s
+                            scaleY = s
+                        }.background(colors.primary),
+                    R.drawable.ic_sym_dia_cumprido,
+                    colors.onPrimary,
+                )
+            }
         StreakDayState.PROTECTED ->
             MarkWithIcon(
                 circle.background(colors.primaryContainer),
-                R.drawable.ic_ac_unit,
+                R.drawable.ic_sym_congelamento,
                 colors.onPrimaryContainer,
             )
-        StreakDayState.TODAY -> Box(circle.border(SegmentedButtonDefaults.BorderWidth, colors.outline, MoonglishRadius.full))
+        StreakDayState.TODAY -> Box(circle.border(RING_WIDTH, colors.outline, MoonglishRadius.full))
         // Sem meta e futuro: só o rótulo; o espaço fica para a semana não pular.
-        StreakDayState.NONE, StreakDayState.FUTURE -> Box(Modifier.size(MoonglishSpacing.xl))
+        StreakDayState.NONE, StreakDayState.FUTURE -> Box(Modifier.size(DAY_MARK))
     }
 }
 
@@ -671,9 +864,7 @@ private fun MarkWithIcon(
     @DrawableRes icon: Int,
     tint: Color,
 ) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        Icon(painter = painterResource(icon), contentDescription = null, tint = tint, modifier = Modifier.size(MoonglishSpacing.md))
-    }
+    Box(modifier, contentAlignment = Alignment.Center) { Symbol(icon, tint, DAY_SYMBOL) }
 }
 
 /**
@@ -701,21 +892,20 @@ private fun StreakFreezes(freezes: Int) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
             repeat(StreakRules.MAX_FREEZES) { index ->
                 val filled = index < shown
+                // Guardado: círculo `primary-container` com o cristal; vago: anel de 2 dp em `outline` (06b).
                 val slot =
                     Modifier
-                        .size(MoonglishSpacing.xl)
+                        .size(DAY_MARK)
                         .clip(MoonglishRadius.full)
-                        .border(SegmentedButtonDefaults.BorderWidth, if (filled) colors.primary else colors.outline, MoonglishRadius.full)
-                        .testTag(StreakTestTags.freezeSlot(index, filled))
+                        .then(
+                            if (filled) {
+                                Modifier.background(colors.primaryContainer)
+                            } else {
+                                Modifier.border(RING_WIDTH, colors.outline, MoonglishRadius.full)
+                            },
+                        ).testTag(StreakTestTags.freezeSlot(index, filled))
                 Box(slot, contentAlignment = Alignment.Center) {
-                    if (filled) {
-                        Icon(
-                            painter = painterResource(R.drawable.ic_ac_unit),
-                            contentDescription = null,
-                            tint = colors.primary,
-                            modifier = Modifier.size(MoonglishSpacing.md),
-                        )
-                    }
+                    if (filled) Symbol(R.drawable.ic_sym_congelamento, colors.onPrimaryContainer, DAY_SYMBOL)
                 }
             }
             Text(text = count, style = MoonglishTypography.body, fontWeight = FontWeight.Bold, color = colors.onSurface)
