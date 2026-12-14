@@ -622,7 +622,7 @@ internal fun OccurrenceAlert(
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        StatusIcon(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error, content)
+        StatusIcon(if (offline) R.drawable.ic_sym_sem_internet else R.drawable.ic_sym_aviso, content)
         Text(
             text = message,
             style = MoonglishTypography.supporting,

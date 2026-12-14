@@ -480,7 +480,7 @@ internal fun OfflineBanner(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_state_offline),
+            painter = painterResource(R.drawable.ic_sym_sem_internet),
             contentDescription = null,
             tint = content,
             modifier = Modifier.size(MoonglishSpacing.lg),

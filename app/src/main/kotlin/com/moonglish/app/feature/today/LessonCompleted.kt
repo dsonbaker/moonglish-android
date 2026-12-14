@@ -20,13 +20,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +49,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -502,11 +499,11 @@ private fun StreakBlock(
     modifier: Modifier = Modifier,
 ) {
     DoneBlock(label = stringResource(R.string.done_streak_label), tag = LessonCompletedTestTags.STREAK, modifier = modifier) {
-        Icon(
-            painter = painterResource(R.drawable.ic_local_fire_department),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(MoonglishSpacing.md),
+        // A chama própria (06d), acesa em `primary` com a sequência de pé e apagada em `outline` com 0, como na S-16.
+        Symbol(
+            R.drawable.ic_sym_chama,
+            if (days > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            MoonglishSpacing.md,
         )
         Text(text = pluralStringResource(R.plurals.done_streak_value, pluralQuantity(days), days), style = MoonglishTypography.itemTitle)
     }
@@ -545,12 +542,8 @@ private fun RisingStreak(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
     ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_local_fire_department),
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(MoonglishSpacing.md),
-        )
+        // A chama própria (06d), acesa em `primary`: a sequência acabou de subir.
+        Symbol(R.drawable.ic_sym_chama, MaterialTheme.colorScheme.primary, MoonglishSpacing.md)
         AnimatedContent(
             targetState = shown,
             transitionSpec = { goalCountTransition(initialState, targetState, reducedMotion) },

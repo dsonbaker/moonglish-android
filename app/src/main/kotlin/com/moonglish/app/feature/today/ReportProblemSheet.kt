@@ -337,7 +337,7 @@ private fun ReportAlert(offline: Boolean) {
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+            painter = painterResource(if (offline) R.drawable.ic_sym_sem_internet else R.drawable.ic_sym_aviso),
             contentDescription = null,
             tint = colors.onErrorContainer,
             modifier = Modifier.size(MoonglishSpacing.lg),

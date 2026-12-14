@@ -2274,7 +2274,7 @@ private fun ErrorNotice(
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
         Icon(
-            painter = painterResource(if (offline) R.drawable.ic_state_offline else R.drawable.ic_state_error),
+            painter = painterResource(if (offline) R.drawable.ic_sym_sem_internet else R.drawable.ic_sym_aviso),
             contentDescription = null,
             tint = media.onMedia,
             modifier = Modifier.size(MoonglishSize.touchMin),

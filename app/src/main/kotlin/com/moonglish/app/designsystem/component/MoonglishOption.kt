@@ -229,7 +229,7 @@ fun MoonglishOption(
                                     )
                                 MoonglishOptionResult.WRONG ->
                                     ResultIcon(
-                                        R.drawable.ic_state_error,
+                                        R.drawable.ic_sym_aviso,
                                         contentColor,
                                         MoonglishComponentTestTags.OPTION_WRONG_ICON,
                                     )
