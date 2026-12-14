@@ -29,8 +29,10 @@ import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
+import com.moonglish.app.data.progress.DataStoreAnsweredExercisesStore
 import com.moonglish.app.data.progress.DataStoreDailyProgressStore
 import com.moonglish.app.data.progress.DataStoreInARowStore
+import com.moonglish.app.data.progress.DataStoreSwipeHintStore
 import com.moonglish.app.data.progress.NetworkProgressRemote
 import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StoredShownNumbers
@@ -43,7 +45,11 @@ import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
 import com.moonglish.app.feature.lesson.DailyInARowCounter
+import com.moonglish.app.feature.lesson.DeviceFirstAnswers
+import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
+import com.moonglish.app.feature.lesson.FirstAnswers
 import com.moonglish.app.feature.lesson.InARowCounter
+import com.moonglish.app.feature.lesson.SwipeHintCounter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 
@@ -79,6 +85,14 @@ private val Context.reminderDataStore: DataStore<Preferences> by preferencesData
 
 private val Context.inARowDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreInARowStore.FILE_NAME,
+)
+
+private val Context.answeredExercisesDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreAnsweredExercisesStore.FILE_NAME,
+)
+
+private val Context.swipeHintDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreSwipeHintStore.FILE_NAME,
 )
 
 private val Context.shownNumbersDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -159,6 +173,17 @@ class AppContainer(
      * do dia, guardados só no aparelho.
      */
     val dailyInARow: InARowCounter by lazy { DailyInARowCounter(DataStoreInARowStore(appContext.inARowDataStore), appScope) }
+
+    /**
+     * Os exercícios já respondidos no aparelho (identidade nova, 08b): só a primeira resposta a cada um conta para
+     * as seguidas. Só no aparelho.
+     */
+    val firstAnswers: FirstAnswers by lazy {
+        DeviceFirstAnswers(DataStoreAnsweredExercisesStore(appContext.answeredExercisesDataStore), appScope)
+    }
+
+    /** As lições concluídas no app, para a dica de deslizar na S-11 das duas primeiras (08b). Só no aparelho. */
+    val swipeHints: SwipeHintCounter by lazy { DeviceSwipeHintCounter(DataStoreSwipeHintStore(appContext.swipeHintDataStore), appScope) }
 
     /**
      * O último número de sequência que a S-16 e a S-07 mostraram (06b): elas só animam quando ele subiu.

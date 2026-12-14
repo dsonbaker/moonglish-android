@@ -28,8 +28,9 @@ import java.time.LocalDate
 
 /**
  * As seguidas contadas ao longo das lições do dia (identidade nova, 05f, decisão do dono): acerto de primeira
- * soma 1, erro zera, a 2ª tentativa não soma nem zera, a virada do dia (data local) zera, a lição refeita
- * conta, e o valor dura entre fechar e abrir o app no mesmo dia, guardado só no aparelho.
+ * soma 1, erro zera, a 2ª tentativa não soma nem zera, a virada do dia (data local) zera, e o valor dura entre
+ * fechar e abrir o app no mesmo dia, guardado só no aparelho. A lição refeita deixou de contar na 08b (R4.5):
+ * só a primeira resposta a cada exercício conta ([FirstAnswerInARowTest]).
  */
 class DailyInARowTest {
     @get:Rule
@@ -112,17 +113,19 @@ class DailyInARowTest {
         }
 
     @Test
-    fun aRedoneLessonCounts() =
+    fun aRedoneLessonNeitherAddsNorResets() =
         runTest {
-            // A lição já feita (os acertos dela estão no aparelho) é refeita: as respostas contam como as outras.
+            // A lição já feita (os acertos dela estão no aparelho, e o exercício já foi respondido nele) é refeita. Até
+            // a 08b, as respostas contavam como as outras (aqui, 3); com a R4.5, o exercício já respondido não soma.
             val counter = InARowCounter.inMemory()
             repeat(2) { counter.record(lessonDay(), 1, true) }
             val done = CorrectExercises().apply { onAnsweredCorrect(CHOICE_EXERCISE.id, "antiga") }
-            val redo = ExerciseFlowHarness(this, correctExercises = done, inARow = counter)
+            val answered = FirstAnswers.inMemory().apply { markAnswered(CHOICE_EXERCISE.id) }
+            val redo = ExerciseFlowHarness(this, correctExercises = done, inARow = counter, firstAnswers = answered)
             redo.startPlaying()
             redo.controller.follow()
             redo.chooseCorrect()
-            assertEquals(3, redo.progress.correctInARow)
+            assertEquals(2, redo.progress.correctInARow)
         }
 
     private fun TestScope.store(scope: CoroutineScope) =

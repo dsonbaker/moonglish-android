@@ -492,6 +492,8 @@ fun LessonPage(
                     reminder = reminderCard,
                     firstLesson = firstLesson,
                     lessonTimeMillis = session?.exercise?.lessonTimeMillis,
+                    // A dica de deslizar na S-11 da 1ª e da 2ª lição concluída no app (08b).
+                    swipeHint = session?.exercise?.showsSwipeHint == true,
                     celebrate = celebrate,
                     streakWeek = streakWeek,
                     onLeaveWithDayUp = onLeaveWithDayUp,

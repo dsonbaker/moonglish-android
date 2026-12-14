@@ -6,8 +6,9 @@ import java.time.LocalDate
  * "Seguidas" da Lição (identidade nova, ticket 05; spec, parte C, item 1 e seção 13): quantos acertos de
  * primeira o aluno tem em sequência ao longo das lições do dia ([DailyInARow]; decisão do dono na 05f, porque
  * cada lição tem 2 exercícios). Ligadas a acertos reais (política de engajamento): só a primeira tentativa
- * soma; o acerto na volta do fim (segunda tentativa) não soma nem zera; qualquer erro zera; a lição refeita
- * conta como as outras. A pílula mostra o número a partir do terceiro ([SHOWN_FROM]) e ele some no erro.
+ * soma; o acerto na volta do fim (segunda tentativa) não soma nem zera; qualquer erro zera. Só a primeira resposta
+ * a cada exercício conta (08b, R4.5, [FirstAnswers]): na lição refeita, o exercício já respondido não soma nem zera,
+ * e a volta do fim dele também não. A pílula mostra o número a partir do terceiro ([SHOWN_FROM]) e ele some no erro.
  */
 object CorrectInARow {
     /** A partir de quantas seguidas o rótulo aparece: "3 seguidas". */

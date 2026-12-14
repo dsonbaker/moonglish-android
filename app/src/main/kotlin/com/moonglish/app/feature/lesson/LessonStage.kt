@@ -452,6 +452,12 @@ data class ExerciseProgress(
      * Nulo antes da S-11. Não sai do aparelho.
      */
     val lessonTimeMillis: Long? = null,
+    /**
+     * A lição concluída é a 1ª ou a 2ª concluída no app ([SwipeHintRules]): a S-11 traz a dica de deslizar
+     * ([showsSwipeHint]). Sai quando o feed começa a deslizar e quando o leitor de tela liga, e não volta para esta
+     * lição.
+     */
+    val swipeHint: Boolean = false,
 ) {
     /** O XP que a S-11 mostra: o fixado quando ela apareceu. */
     val cardXp: Int get() = completedXp ?: xpEarned
@@ -460,6 +466,9 @@ data class ExerciseProgress(
     val hasMore: Boolean get() = (attemptNumber == 1 && index < total - 1) || pendingRetries.isNotEmpty()
 
     val nextAction: ExerciseNextAction get() = if (hasMore) ExerciseNextAction.NEXT else ExerciseNextAction.FINISH
+
+    /** A dica de deslizar está na S-11 (08b); nunca depois do resultado de um exercício. */
+    val showsSwipeHint: Boolean get() = swipeHint && phase == ExercisePhase.FINISHED
 
     /** Mostra a resposta certa: só depois de errar na repetição (H8). */
     val showsExpectedAnswer: Boolean get() = attemptNumber == 2 && outcome?.correct == false

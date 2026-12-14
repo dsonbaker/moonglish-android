@@ -164,7 +164,17 @@ class LessonStageController(
     private val elapsedMillis: () -> Long = { System.nanoTime() / NANOS_PER_MILLI },
     /** As seguidas do dia (05f): continuam de uma lição para a outra no mesmo dia, só no aparelho. */
     private val inARow: InARowCounter = InARowCounter.inMemory(),
+    /** Os exercícios já respondidos no aparelho (08b): só a primeira resposta a cada um conta para as seguidas. */
+    private val firstAnswers: FirstAnswers = FirstAnswers.inMemory(),
+    /** As lições concluídas no app, para a dica de deslizar na S-11 das duas primeiras (08b). */
+    private val swipeHints: SwipeHintCounter = SwipeHintCounter.inMemory(),
 ) {
+    /**
+     * Se a primeira tentativa de cada exercício desta visita contou para as seguidas, pelo id (08b): a volta do fim
+     * segue a primeira. Na lição refeita, o exercício já respondido não conta em nenhuma das duas.
+     */
+    private val countsForInARow = mutableMapOf<String, Boolean>()
+
     /**
      * Quando o primeiro exercício abriu ([elapsedMillis]): o tempo da lição do cartão "Tempo" da S-11 vai
      * daqui até a conclusão. Fica só no aparelho: não vai para evento, log nem API.
@@ -316,6 +326,8 @@ class LessonStageController(
             if (hold.holdsClip) maybeAutoPlay()
         }
         explanationBlocked.value = holds.any { it in EXPLANATION_BLOCKING_HOLDS }
+        // O aluno começou a deslizar o feed: a dica de deslizar da S-11 sai e não volta para esta lição (08b).
+        if (on && hold == LessonHold.FEED_DRAG) dismissSwipeHint()
         // Estado "Contagem pausada" do círculo Seguir: o anel para onde estava (P39). Pausar e retomar
         // publicam o restante exato, para o anel partir dele sem recuar.
         val paused = holds.isNotEmpty()
@@ -336,9 +348,20 @@ class LessonStageController(
         }
     }
 
-    /** O leitor de tela ligou ou desligou: vale para a próxima contagem (P39d). */
+    /**
+     * O leitor de tela ligou ou desligou: vale para a próxima contagem (P39d). Ligado, a dica de deslizar sai
+     * (ela ensina um gesto que o leitor não usa, 08b).
+     */
     fun setScreenReader(on: Boolean) {
         screenReader = on
+        if (on) dismissSwipeHint()
+    }
+
+    private fun dismissSwipeHint() {
+        _state.update { current ->
+            val progress = current.exercise?.takeIf { it.swipeHint } ?: return@update current
+            current.copy(exercise = progress.copy(swipeHint = false))
+        }
     }
 
     /**
@@ -679,8 +702,15 @@ class LessonStageController(
         val first = attempt.attemptNumber == 1
         xpByAttempt[attempt.idempotencyKey] = xp
         shownAttemptKey = attempt.idempotencyKey
-        // As seguidas do dia gravam uma vez, aqui fora: o lambda do update pode rodar mais de uma vez.
-        val inARowNow = inARow.record(today(), attempt.attemptNumber, outcome.correct)
+        // As seguidas do dia e os exercícios respondidos gravam uma vez, aqui fora: o lambda do update pode rodar
+        // mais de uma vez. Só a primeira resposta a cada exercício conta para as seguidas (08b).
+        val counts =
+            if (first) {
+                firstAnswers.markAnswered(exercise.id).also { countsForInARow[exercise.id] = it }
+            } else {
+                countsForInARow[exercise.id] ?: false
+            }
+        val inARowNow = if (counts) inARow.record(today(), attempt.attemptNumber, outcome.correct) else inARow.count(today())
         _state.update { current ->
             val progress = current.exercise ?: return@update current
             current.copy(
@@ -905,6 +935,17 @@ class LessonStageController(
                     ),
                 dailyGoal = goal,
             )
+        }
+        // A S-11 da 1ª e da 2ª lição concluída no app traz a dica de deslizar (08b). A contagem grava fora do
+        // update; com o guardado já lido, a dica entra junto com a S-11; antes, quando a leitura terminar.
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val hint = SwipeHintRules.shows(swipeHints.lessonCompleted(), screenReader)
+            if (hint) {
+                _state.update { state ->
+                    val done = state.exercise?.takeIf { it.phase == ExercisePhase.FINISHED } ?: return@update state
+                    state.copy(exercise = done.copy(swipeHint = true))
+                }
+            }
         }
         events.capture(
             LessonEvents.LESSON_COMPLETED,

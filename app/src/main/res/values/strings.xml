@@ -278,6 +278,8 @@
     <string name="done_reduction_phrase">“%1$s”</string>
     <string name="done_next">Próxima lição</string>
     <string name="done_swipe_hint">Ou deslize para cima.</string>
+    <!-- Dica animada no lugar de done_swipe_hint na S-11 da 1ª e da 2ª lição concluída no app (identidade nova, 08b, R4.4) -->
+    <string name="lesson_done_swipe_hint">Deslize para cima para a próxima lição</string>
     <string name="done_last_lesson">Essa foi a última lição nova por enquanto. A seguir, você pode refazer as que já fez.</string>
     <string name="done_sync_offline">Sem internet. A conclusão vai ser enviada quando a conexão voltar.</string>
     <string name="done_sync_error">A conclusão ainda não foi enviada. O app tenta de novo sozinho.</string>

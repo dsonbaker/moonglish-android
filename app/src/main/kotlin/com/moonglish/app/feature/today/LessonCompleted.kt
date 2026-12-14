@@ -168,6 +168,7 @@ internal fun LessonCompletedLayout(
     reminder: ReminderCardSlot? = null,
     firstLesson: Boolean = false,
     lessonTimeMillis: Long? = null,
+    swipeHint: Boolean = false,
     celebrate: Boolean = true,
     reducedMotion: Boolean = rememberReducedMotion(),
     orbitSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.celebration_licao_concluida_orbita),
@@ -249,6 +250,7 @@ internal fun LessonCompletedLayout(
                     celebration = celebration,
                     anchor = anchor,
                     lessonTimeMillis = lessonTimeMillis,
+                    swipeHint = swipeHint,
                     minHeight = maxHeight,
                     top = {
                         if (goalStrip != null || completedBadge) {
@@ -295,6 +297,7 @@ private fun LessonCompletedContent(
         remember { CompletionCelebration(CompletionVariant.of(result, firstLesson = false), CelebrationMode.STILL) },
     anchor: LumiSlotAnchor = remember { LumiSlotAnchor() },
     lessonTimeMillis: Long? = null,
+    swipeHint: Boolean = false,
     top: @Composable () -> Unit = {},
 ) {
     val titleFocus = remember { FocusRequester() }
@@ -370,8 +373,14 @@ private fun LessonCompletedContent(
                     }
                 }
                 // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Sem
-                // destino e sem a nota da última lição nova, também sem a dica.
-                if (!goalMet && (onNextLesson != null || lastLessonNote)) {
+                // destino e sem a nota da última lição nova, também sem a dica. Na 1ª e na 2ª lição concluída no app,
+                // com a próxima lição logo abaixo, a dica animada (08b) fica no lugar do texto: abaixo do botão, sem
+                // cobri-lo; ao sair (o feed começou a deslizar), o lugar fica vazio, sem trocar pelo texto.
+                val hintShows = swipeHint && !goalMet && onNextLesson != null
+                val hintSlot = rememberSwipeHintSlot(hintShows)
+                if (hintSlot.value) {
+                    SwipeHint(visible = hintShows, reducedMotion = reducedMotion, modifier = Modifier.fillMaxWidth())
+                } else if (!goalMet && (onNextLesson != null || lastLessonNote)) {
                     Text(
                         text = stringResource(R.string.done_swipe_hint),
                         style = MoonglishTypography.supporting,

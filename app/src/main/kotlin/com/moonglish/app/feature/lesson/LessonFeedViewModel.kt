@@ -279,6 +279,10 @@ class LessonFeedViewModel(
     private val gradedAttempts: Flow<GradedAttempt> = emptyFlow(),
     /** As seguidas do dia, de uma lição para a outra (05f). */
     private val inARow: InARowCounter = InARowCounter.inMemory(),
+    /** Os exercícios já respondidos no aparelho: só a primeira resposta a cada um conta para as seguidas (08b). */
+    private val firstAnswers: FirstAnswers = FirstAnswers.inMemory(),
+    /** As lições concluídas no app, para a dica de deslizar na S-11 das duas primeiras (08b). */
+    private val swipeHints: SwipeHintCounter = SwipeHintCounter.inMemory(),
 ) : ViewModel(),
     LessonActions {
     private val _state = MutableStateFlow(LessonFeedState())
@@ -599,6 +603,8 @@ class LessonFeedViewModel(
                 correctExercises = correctExercises,
                 gradedAttempts = gradedAttempts,
                 inARow = inARow,
+                firstAnswers = firstAnswers,
+                swipeHints = swipeHints,
             )
         val media =
             ExplanationMediaController(
@@ -757,6 +763,8 @@ class LessonFeedViewModel(
                         correctExercises = app.container.correctExercises,
                         gradedAttempts = app.container.attemptQueue.graded,
                         inARow = app.container.dailyInARow,
+                        firstAnswers = app.container.firstAnswers,
+                        swipeHints = app.container.swipeHints,
                     )
                 }
             }
