@@ -15,6 +15,7 @@ import com.moonglish.app.data.account.AccountDeletionMarker
 import com.moonglish.app.data.account.AndroidDeviceData
 import com.moonglish.app.data.account.LocalDataWipe
 import com.moonglish.app.data.account.LocalDataWiper
+import com.moonglish.app.data.config.MinAppVersionGate
 import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.reminder.ReminderRepository
@@ -78,6 +79,14 @@ open class MoonglishApplication : Application() {
     lateinit var widget: WidgetUpdater
         internal set
 
+    /**
+     * A regra da versão mínima (S-28, telas da loja 05), uma por processo: a [MainActivity] consulta o servidor na
+     * abertura e a cada volta do segundo plano, e a S-28 cobre o app só com a resposta daquele momento. O setter é do
+     * módulo só para os testes trocarem por uma com a resposta falsa.
+     */
+    lateinit var minAppVersion: MinAppVersionGate
+        internal set
+
     /** Primeira abertura (Teste de nível): a rota da abertura, o "Sou iniciante" e a meta da S-04. */
     lateinit var onboarding: OnboardingRepository
         private set
@@ -120,6 +129,14 @@ open class MoonglishApplication : Application() {
                         mockPrefer = if (BuildConfig.DEBUG) BuildConfig.API_MOCK_PREFER else "",
                     ),
                 appScope = appScope,
+            )
+        // A busca da configuração só sai no check() da abertura (MainActivity.onStart), não aqui: o processo acordado
+        // pelo alarme do lembrete não pergunta nada ao servidor.
+        minAppVersion =
+            MinAppVersionGate(
+                installedVersionCode = BuildConfig.VERSION_CODE,
+                scope = appScope,
+                fetchFresh = { container.appConfig.refresh() },
             )
         // O PostHog não é iniciado aqui: só quando a escolha guardada for "granted" (na abertura,
         // no "Aceitar" da S-40 ou no interruptor da Conta). Antes disso, nenhum contato com ele.

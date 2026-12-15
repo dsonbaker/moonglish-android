@@ -671,6 +671,13 @@
     <string name="delete_offline">Sem internet. Nada foi apagado. Quando a conexão voltar, toque em Tentar de novo.</string>
     <string name="delete_done">Conta e dados excluídos.</string>
 
+    <!-- S-28 Atualização obrigatória (telas-da-loja/estados.md, seção 10; textos.md). Um botão só, sem "Agora não".
+         update_error é a faixa acima do botão quando nem a atualização da Play nem a página do app abrem. -->
+    <string name="update_title">Atualize o Moonglish</string>
+    <string name="update_body">Esta versão do app não funciona mais. Atualize pela Play Store para continuar. Seu progresso continua salvo.</string>
+    <string name="update_button">Atualizar</string>
+    <string name="update_error">Não deu para abrir a Play Store. Confira se ela está ativa e toque em Atualizar de novo.</string>
+
     <!-- S-40 Consentimento de análise de uso (estados.md, seção 18.6; texto completo em telas-da-loja/textos.md, E1).
          Ordem da lista: lições, teste de nível, respostas, etapas, reportes, meta, lembrete, widget. -->
     <string name="analytics_consent_title">Enviar dados de uso para melhorar o app?</string>

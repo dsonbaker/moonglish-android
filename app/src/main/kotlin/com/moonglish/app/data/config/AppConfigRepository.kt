@@ -65,10 +65,13 @@ data class AppConfig(
 interface AppConfigSource {
     val config: StateFlow<AppConfig?>
 
-    /** Busca de novo, sem esperar; uma busca por vez. Chamado na abertura e na volta do segundo plano. */
+    /** Busca de novo, sem esperar; uma busca por vez. Chamado no toque numa página que ainda não chegou. */
     fun refreshInBackground()
 
-    /** Busca e espera a resposta. Em falha, [config] continua com a última recebida. */
+    /**
+     * Busca e espera a resposta. Em falha, [config] continua com a última recebida. É o que a regra da versão mínima
+     * ([MinAppVersionGate]) usa na abertura e na volta do segundo plano: o resultado é só a resposta desta busca.
+     */
     suspend fun refresh(): ApiResult<AppConfig>
 }
 

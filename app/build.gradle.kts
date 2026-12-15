@@ -157,6 +157,8 @@ dependencies {
     implementation(libs.androidx.activity.compose)
     // Navegador no app (S-29): Custom Tabs para a Política de privacidade e os próximos links.
     implementation(libs.androidx.browser)
+    // Atualização obrigatória (S-28): fluxo imediato do In-App Updates da Play; sem ele, a página do app na Play.
+    implementation(libs.play.app.update.ktx)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

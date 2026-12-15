@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
@@ -14,10 +15,14 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.moonglish.app.data.reminder.ReminderLaunch
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.onboarding.OnboardingUiState
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
+import com.moonglish.app.feature.update.ForceUpdateGate
+import com.moonglish.app.feature.update.PlayStoreUpdates
 import com.moonglish.app.navigation.MoonglishRoot
 import com.moonglish.app.widget.WidgetLaunch
 
@@ -37,6 +42,18 @@ class MainActivity : ComponentActivity() {
     /** A primeira abertura (Teste de nível): decide a primeira tela (L7) e conduz S-02, S-03 e S-04. */
     private val onboarding: OnboardingViewModel by viewModels { OnboardingViewModel.Factory }
 
+    /**
+     * A tela da atualização imediata da Play (S-28) abre por cima desta Activity. Fechada sem atualizar, a volta é um
+     * onStart como outro qualquer: a regra consulta o servidor de novo e a S-28 continua enquanto a versão estiver
+     * abaixo da mínima. Nada a fazer com o resultado.
+     */
+    private val updateFlow = registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { }
+
+    /** A Play da S-28. O gerenciador do In-App Updates só nasce no primeiro toque em "Atualizar". */
+    private val playUpdates by lazy {
+        PlayStoreUpdates(activity = this, launcher = updateFlow, manager = { AppUpdateManagerFactory.create(applicationContext) })
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         // Splash do sistema (S-01). Fica na frente até a abertura saber a primeira tela (S-02, S-04 ou Hoje, L7);
         // com a primeira abertura concluída guardada no aparelho, sai no primeiro quadro.
@@ -54,15 +71,21 @@ class MainActivity : ComponentActivity() {
         accountDeletedNotice =
             savedInstanceState?.getBoolean(KEY_ACCOUNT_DELETED_NOTICE)
                 ?: (application as MoonglishApplication).takeAccountDeletedNotice()
+        val minAppVersion = (application as MoonglishApplication).minAppVersion
         setContent {
             MoonglishTheme {
-                MoonglishRoot(
-                    privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
-                    todayOpens = todayOpens,
-                    onboardingViewModel = onboarding,
-                    accountDeletedNotice = accountDeletedNotice,
-                    onAccountDeletedNoticeShown = { accountDeletedNotice = false },
-                )
+                // A S-28 cobre tudo, também a primeira abertura e as Boas-vindas, só com a versão abaixo da mínima
+                // dita pelo servidor agora. O voltar dela leva o app para o segundo plano.
+                val mustUpdate by minAppVersion.mustUpdate.collectAsStateWithLifecycle()
+                ForceUpdateGate(mustUpdate = mustUpdate, updates = playUpdates, onBack = { moveTaskToBack(true) }) {
+                    MoonglishRoot(
+                        privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
+                        todayOpens = todayOpens,
+                        onboardingViewModel = onboarding,
+                        accountDeletedNotice = accountDeletedNotice,
+                        onAccountDeletedNoticeShown = { accountDeletedNotice = false },
+                    )
+                }
             }
         }
     }
@@ -74,9 +97,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
-        // A configuração do app (telas da loja) na abertura e a cada volta do segundo plano. Sem rede, fica a última
-        // recebida; nada espera por ela.
-        (application as MoonglishApplication).container.appConfig.refreshInBackground()
+        // A configuração do app (telas da loja) na abertura e a cada volta do segundo plano, com a regra da versão
+        // mínima (S-28) decidida pela resposta. Sem rede, fica a última configuração recebida para as páginas e o
+        // app não bloqueia; nada espera pela resposta.
+        (application as MoonglishApplication).minAppVersion.check()
     }
 
     override fun onNewIntent(intent: Intent) {
