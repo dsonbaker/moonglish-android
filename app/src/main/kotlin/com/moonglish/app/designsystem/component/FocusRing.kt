@@ -11,7 +11,8 @@ import androidx.compose.ui.unit.Dp
 import com.moonglish.app.designsystem.theme.MoonglishComponentMetrics
 
 /**
- * Anel de foco do botão principal e da alternativa (componentes.md): 3 dp em [color] (`on-surface`),
+ * Anel de foco do botão principal, da alternativa (identidade-nova/componentes.md) e do cartão tocável
+ * (componentes-cartao-e-abas/componentes.md, seção 1.2): 3 dp em [color] (`on-surface`),
  * a 2 dp por fora da face e da base, com os cantos acompanhando [cornerRadius]. Só aparece com
  * [focused] (teclado ou acesso com interruptor); o toque não dá foco a esses componentes.
  */

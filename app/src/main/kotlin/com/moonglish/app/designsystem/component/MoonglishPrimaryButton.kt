@@ -6,7 +6,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -52,8 +51,6 @@ import com.moonglish.app.designsystem.theme.MoonglishComponentMetrics
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 
 /** Tags das partes internas dos componentes, para os testes (procure com `useUnmergedTree = true`). */
@@ -67,6 +64,8 @@ object MoonglishComponentTestTags {
     const val OPTION_MARKER = "moonglish_option_marker"
     const val OPTION_CORRECT_ICON = "moonglish_option_correct_icon"
     const val OPTION_WRONG_ICON = "moonglish_option_wrong_icon"
+    const val CARD_FACE = "moonglish_card_face"
+    const val CARD_EDGE = "moonglish_card_edge"
 }
 
 /**
@@ -109,32 +108,7 @@ fun MoonglishPrimaryButton(
     val focused by interactions.collectIsFocusedAsState()
     val done = doneText != null
     val active = enabled && !loading && !done
-    val sink = remember { Animatable(0f) }
-    LaunchedEffect(interactions, active, reducedMotion) {
-        if (!active || reducedMotion) {
-            if (reducedMotion) sink.snapTo(0f) else sink.animateTo(0f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
-            return@LaunchedEffect
-        }
-        var descent: Job? = null
-        var rise: Job? = null
-        interactions.interactions.collect { interaction ->
-            when (interaction) {
-                is PressInteraction.Press -> {
-                    rise?.cancel()
-                    descent = launch { sink.animateTo(1f, tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Enter)) }
-                }
-                is PressInteraction.Release, is PressInteraction.Cancel -> {
-                    // A volta espera a descida terminar: o afundar fica sempre visível, mesmo num toque rápido.
-                    val pending = descent
-                    rise =
-                        launch {
-                            pending?.join()
-                            sink.animateTo(0f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
-                        }
-                }
-            }
-        }
-    }
+    val sink = rememberPressSink(interactions, active = active, reducedMotion = reducedMotion)
     val disabledLook = !enabled && !loading
     val face =
         when {

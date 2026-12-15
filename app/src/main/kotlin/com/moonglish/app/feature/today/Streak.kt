@@ -89,9 +89,11 @@ import com.moonglish.app.data.progress.StreakNotice
 import com.moonglish.app.data.progress.StreakRules
 import com.moonglish.app.data.progress.StreakSummary
 import com.moonglish.app.data.progress.StreakWeekDay
+import com.moonglish.app.designsystem.component.MoonglishCard
+import com.moonglish.app.designsystem.component.MoonglishCardShape
+import com.moonglish.app.designsystem.component.MoonglishCardVariant
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -220,7 +222,7 @@ private fun StreakNoticeContent(slot: NoticeSlot) {
     Surface(
         color = media.mediaScrim,
         contentColor = media.onMedia,
-        shape = MoonglishShapes.medium,
+        shape = MoonglishCardShape,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -476,7 +478,7 @@ internal fun StaleNumbers(
     Surface(
         color = extended.highlightContainer,
         contentColor = extended.onHighlight,
-        shape = MoonglishShapes.medium,
+        shape = MoonglishCardShape,
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -517,10 +519,11 @@ internal val DAY_MARK = MoonglishSpacing.xl + MoonglishSpacing.xs
 internal val DAY_SYMBOL = MoonglishSpacing.md + MoonglishSpacing.xs
 
 /**
- * O cartão do topo (06b): o disco da chama, "5 dias" em `screen-title` e "Maior sequência: 12 dias" (lidos
- * juntos), a meta de hoje com as bolinhas (ou a lua cheia, cumprida) e, abaixo do cartão, a frase de começo
- * ou de recomeço (sequência perdida, sem culpa: `streak_restart`). Quando a sequência subiu desde a última vez
- * que o sheet a mostrou ([rise]), o disco acende de baixo para cima e pula e o número sobe.
+ * O cartão do topo (06b), informativo dentro da sheet (`surface`; componentes-cartao-e-abas): o disco da
+ * chama, "5 dias" em `screen-title` e "Maior sequência: 12 dias" (lidos juntos), a meta de hoje com as
+ * bolinhas (ou a lua cheia, cumprida) e, abaixo do cartão, a frase de começo ou de recomeço (sequência
+ * perdida, sem culpa: `streak_restart`). Quando a sequência subiu desde a última vez que o sheet a mostrou
+ * ([rise]), o disco acende de baixo para cima e pula e o número sobe.
  */
 @Composable
 private fun StreakNumbers(
@@ -530,14 +533,9 @@ private fun StreakNumbers(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(verticalArrangement = Arrangement.spacedBy(STREAK_CARD_GAP)) {
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MoonglishShapes.large)
-                    .background(colors.surface)
-                    .skipOnTap(rise.clock)
-                    .padding(MoonglishSpacing.md),
+        MoonglishCard(
+            modifier = Modifier.fillMaxWidth().skipOnTap(rise.clock),
+            variant = MoonglishCardVariant.IN_SHEET,
             verticalArrangement = Arrangement.spacedBy(STREAK_CARD_GAP),
         ) {
             StreakDaysRow(

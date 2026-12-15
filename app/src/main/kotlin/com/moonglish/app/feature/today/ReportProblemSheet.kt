@@ -71,8 +71,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.reports.CONTENT_REPORT_TEXT_MAX_LENGTH
 import com.moonglish.app.data.reports.ContentReportCategory
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -326,7 +326,7 @@ private fun ReportAlert(offline: Boolean) {
         modifier =
             Modifier
                 .fillMaxWidth()
-                .clip(MoonglishShapes.medium)
+                .clip(MoonglishCardShape)
                 .background(colors.errorContainer)
                 .focusRequester(focus)
                 .focusable()

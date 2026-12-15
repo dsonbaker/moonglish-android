@@ -169,6 +169,30 @@ class DesignTokensReaderTest {
     }
 
     @Test
+    fun extendedColorsExposeTheCardAndTabRoles() {
+        val componentRoles = listOf("card-edge", "tab-indicator", "tab-pressed")
+        val tokens =
+            DesignTokensReader.parse(
+                core,
+                fullTheme(mapOf("card-edge" to "color.palette.white", "tab-pressed" to "color.palette.veil")),
+                fullTheme(mapOf("card-edge" to "color.palette.ink", "tab-pressed" to "color.palette.veil")),
+            )
+
+        val kotlin = AndroidThemeWriter.colorSchemesKotlin("com.example", tokens)
+
+        assertTrue(AndroidThemeWriter.EXTENDED_ROLES.containsAll(componentRoles))
+        listOf("cardEdge", "tabIndicator", "tabPressed")
+            .forEach { assertTrue("falta $it na classe estendida", kotlin.contains("    val $it: Color,")) }
+        assertTrue(kotlin.contains("cardEdge = Color(0xFFFFFFFF),"))
+        assertTrue(kotlin.contains("cardEdge = Color(0xFF121420),"))
+        // O círculo de toque da aba é translúcido: o alfa do primitivo chega à cor gerada.
+        assertTrue(kotlin.contains("tabPressed = Color(0x730E1020),"))
+        componentRoles.forEach { role ->
+            assertTrue("$role não pode ir para o ColorScheme", AndroidThemeWriter.COLOR_SCHEME_SLOTS.none { it.second == role })
+        }
+    }
+
+    @Test
     fun onErrorUsesSurfaceInBothThemes() {
         assertEquals("surface", AndroidThemeWriter.COLOR_SCHEME_SLOTS.toMap().getValue("onError"))
         val tokens =

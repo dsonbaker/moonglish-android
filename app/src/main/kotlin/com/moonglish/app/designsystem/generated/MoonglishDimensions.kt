@@ -23,6 +23,7 @@ object MoonglishRadius {
     val sm: Dp = 8.dp
     val md: Dp = 12.dp
     val button: Dp = 16.dp
+    val card: Dp = 16.dp
     val lg: Dp = 20.dp
     val full: Shape = CircleShape
 }
@@ -40,6 +41,16 @@ val MoonglishShapes: Shapes =
 /** Tamanhos (token size.*). touchMin é o alvo mínimo de toque. */
 object MoonglishSize {
     val touchMin: Dp = 48.dp
+    val icon: Dp = 24.dp
+    val borderHairline: Dp = 1.dp
+    val border: Dp = 2.dp
+    val edge: Dp = 4.dp
+    val pressDepth: Dp = 4.dp
+    val focusRing: Dp = 3.dp
+    val focusRingGap: Dp = 2.dp
+    val tabIndicatorWidth: Dp = 20.dp
+    val tabIndicatorHeight: Dp = 3.dp
+    val tabPress: Dp = 40.dp
 }
 
 /** Durações de movimento em milissegundos (token motion.duration.*). */

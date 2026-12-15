@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -45,8 +44,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.isSpecified
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
-import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -186,7 +185,7 @@ private fun DeleteErrorBanner(offline: Boolean) {
     Surface(
         color = colors.errorContainer,
         contentColor = colors.onErrorContainer,
-        shape = RoundedCornerShape(MoonglishRadius.md),
+        shape = MoonglishCardShape,
         modifier = Modifier.fillMaxWidth().testTag(DeleteAccountTestTags.ERROR),
     ) {
         Row(

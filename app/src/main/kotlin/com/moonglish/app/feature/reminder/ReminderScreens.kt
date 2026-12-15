@@ -19,6 +19,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -31,7 +32,6 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
@@ -41,7 +41,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -87,8 +86,10 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.core.app.ActivityCompat
 import com.moonglish.app.R
 import com.moonglish.app.data.reminder.ReminderSource
+import com.moonglish.app.designsystem.component.MoonglishCard
+import com.moonglish.app.designsystem.component.MoonglishCardShape
+import com.moonglish.app.designsystem.component.MoonglishCardVariant
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -223,79 +224,76 @@ fun rememberNotificationRationale(): () -> Boolean {
 }
 
 /**
- * Card "Ativar lembrete" (estados.md seção 7): `OutlinedCard` com o sino e "Lembrete diário", o apoio com
- * a hora sugerida, "Ativar lembrete" (`FilledTonalButton`) e "Agora não" (`TextButton`) lado a lado quando
- * cabem, senão em duas linhas; com fonte grande, um embaixo do outro na largura toda. Agrupado para o leitor
- * de tela, com o título como cabeçalho.
+ * Card "Ativar lembrete" (estados.md seção 7): cartão informativo (componentes-cartao-e-abas) com o sino e
+ * "Lembrete diário", o apoio com a hora sugerida, "Ativar lembrete" (`FilledTonalButton`) e "Agora não"
+ * (`TextButton`) lado a lado quando cabem, senão em duas linhas; com fonte grande, um embaixo do outro na
+ * largura toda. O toque é dos botões, não do cartão. Agrupado para o leitor de tela, com o título como
+ * cabeçalho. [variant] é [MoonglishCardVariant.OVER_MEDIA] sobre o feed do Hoje.
  */
 @Composable
 fun ReminderOfferCard(
     slot: ReminderCardSlot,
     modifier: Modifier = Modifier,
+    variant: MoonglishCardVariant = MoonglishCardVariant.INFORMATIVE,
 ) {
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    OutlinedCard(
-        colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface),
-        shape = MoonglishShapes.medium,
+    MoonglishCard(
+        variant = variant,
         modifier =
             modifier
                 .fillMaxWidth()
                 .semantics { isTraversalGroup = true }
                 .testTag(ReminderTestTags.CARD),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        Column(
-            modifier = Modifier.padding(MoonglishSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_notifications),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    text = stringResource(R.string.done_reminder_title),
-                    style = MoonglishTypography.itemTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
-            Text(
-                text = stringResource(R.string.done_reminder_body, reminderTime(slot.time)),
-                style = MoonglishTypography.supporting,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Icon(
+                painter = painterResource(R.drawable.ic_notifications),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
             )
-            val enable: @Composable (Modifier) -> Unit = { buttonModifier ->
-                FilledTonalButton(
-                    onClick = slot.onEnable,
-                    modifier = buttonModifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.CARD_ENABLE),
-                ) { Text(text = stringResource(R.string.done_reminder_enable), style = MoonglishTypography.label) }
+            Text(
+                text = stringResource(R.string.done_reminder_title),
+                style = MoonglishTypography.itemTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
+            )
+        }
+        Text(
+            text = stringResource(R.string.done_reminder_body, reminderTime(slot.time)),
+            style = MoonglishTypography.supporting,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        val enable: @Composable (Modifier) -> Unit = { buttonModifier ->
+            FilledTonalButton(
+                onClick = slot.onEnable,
+                modifier = buttonModifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.CARD_ENABLE),
+            ) { Text(text = stringResource(R.string.done_reminder_enable), style = MoonglishTypography.label) }
+        }
+        val later: @Composable (Modifier) -> Unit = { buttonModifier ->
+            TextButton(
+                colors = MoonglishComponentDefaults.textButtonColors(),
+                onClick = slot.onLater,
+                modifier = buttonModifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.CARD_LATER),
+            ) { Text(text = stringResource(R.string.done_reminder_later), style = MoonglishTypography.label) }
+        }
+        if (largeFont) {
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
+                enable(Modifier.fillMaxWidth())
+                later(Modifier.fillMaxWidth())
             }
-            val later: @Composable (Modifier) -> Unit = { buttonModifier ->
-                TextButton(
-                    colors = MoonglishComponentDefaults.textButtonColors(),
-                    onClick = slot.onLater,
-                    modifier = buttonModifier.heightIn(min = MoonglishSize.touchMin).testTag(ReminderTestTags.CARD_LATER),
-                ) { Text(text = stringResource(R.string.done_reminder_later), style = MoonglishTypography.label) }
-            }
-            if (largeFont) {
-                Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
-                    enable(Modifier.fillMaxWidth())
-                    later(Modifier.fillMaxWidth())
-                }
-            } else {
-                // Lado a lado quando cabem; com fonte maior numa tela estreita, "Agora não" desce para a linha de
-                // baixo em vez de espremer os dois (revisão do 04f).
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
-                ) {
-                    enable(Modifier)
-                    later(Modifier)
-                }
+        } else {
+            // Lado a lado quando cabem; com fonte maior numa tela estreita, "Agora não" desce para a linha de
+            // baixo em vez de espremer os dois (revisão do 04f).
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
+            ) {
+                enable(Modifier)
+                later(Modifier)
             }
         }
     }
@@ -303,7 +301,8 @@ fun ReminderOfferCard(
 
 /**
  * A oferta única na página "Meta do dia cumprida", sobre o fundo escuro do feed: o mesmo card, no tema do
- * sistema (como o protótipo). Avisa [ReminderCardSlot.onShown] quando aparece.
+ * sistema (como o protótipo), na variação sobre o feed (contorno de 1 dp no tema escuro). Avisa
+ * [ReminderCardSlot.onShown] quando aparece.
  */
 @Composable
 fun GoalPageReminderCard(
@@ -311,7 +310,7 @@ fun GoalPageReminderCard(
     modifier: Modifier = Modifier,
 ) {
     MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
-        ReminderOfferCard(slot = slot, modifier = modifier)
+        ReminderOfferCard(slot = slot, modifier = modifier, variant = MoonglishCardVariant.OVER_MEDIA)
     }
 }
 
@@ -330,7 +329,7 @@ private fun BlockedNotice(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(MoonglishShapes.medium)
+                .clip(MoonglishCardShape)
                 .background(container)
                 .padding(MoonglishSpacing.md)
                 .testTag(ReminderTestTags.BLOCKED),
@@ -528,7 +527,8 @@ fun NotificationsScreen(
                     action = { OpenSettingsButton(onClick = onOpenSettings) },
                 )
             }
-            Column(modifier = Modifier.fillMaxWidth().clip(MoonglishShapes.medium)) {
+            // Grupo de linhas: o contêiner é um cartão informativo; as linhas continuam com o toque do sistema.
+            MoonglishCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
                 val rowColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
                 ListItem(
                     headlineContent = {

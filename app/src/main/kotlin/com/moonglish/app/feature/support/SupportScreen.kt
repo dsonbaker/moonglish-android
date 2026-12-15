@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -56,8 +55,8 @@ import com.moonglish.app.data.support.SupportField
 import com.moonglish.app.data.support.SupportFieldError
 import com.moonglish.app.data.support.SupportMessageRules
 import com.moonglish.app.data.support.SupportSubject
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
-import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -336,7 +335,7 @@ private fun SupportErrorBanner(failure: SupportFailure) {
     Surface(
         color = colors.errorContainer,
         contentColor = colors.onErrorContainer,
-        shape = RoundedCornerShape(MoonglishRadius.md),
+        shape = MoonglishCardShape,
         modifier = Modifier.fillMaxWidth().testTag(SupportTestTags.ERROR),
     ) {
         Row(

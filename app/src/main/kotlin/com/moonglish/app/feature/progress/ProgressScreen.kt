@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,8 +20,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
@@ -60,9 +59,11 @@ import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakRules
 import com.moonglish.app.data.progress.StreakSummary
+import com.moonglish.app.designsystem.component.MoonglishCard
+import com.moonglish.app.designsystem.component.MoonglishCardSkeleton
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.MoonglishTappableCard
 import com.moonglish.app.designsystem.generated.MoonglishRadius
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -406,11 +407,6 @@ private fun Modifier.readByBlock(
         if (shown != null) shownText = shown
     }
 
-/** A cor dos blocos: `surface-container` sobre o fundo `surface`; no esqueleto, `skeleton`. */
-@Composable
-private fun blockColor(placeholder: Boolean): Color =
-    if (placeholder) MoonglishTheme.extendedColors.skeleton else MaterialTheme.colorScheme.surfaceContainer
-
 /**
  * Um bloco de leitura (06b): o disco com o símbolo e o número em `screen-title` lado a lado, e o rótulo embaixo, lido como um elemento só ("140 XP esta
  * semana"). O número não encolhe com a fonte grande: quebra a linha se precisar.
@@ -425,65 +421,68 @@ private fun NumberBlock(
     symbol: BlockSymbol,
     modifier: Modifier = Modifier,
 ) {
-    Card(
-        shape = MoonglishShapes.large,
-        colors = CardDefaults.cardColors(containerColor = blockColor(placeholder)),
-        modifier =
-            if (placeholder) {
-                modifier.clearAndSetSemantics { testTag = ProgressTestTags.skeleton(tag) }
-            } else {
-                modifier.semantics(mergeDescendants = true) {
-                    contentDescription = description
-                    testTag = tag
-                }
-            },
-    ) {
-        Column(
-            modifier =
-                Modifier
-                    .heightIn(min = NUMBER_BLOCK_MIN_HEIGHT)
-                    .padding(MoonglishSpacing.md)
-                    .alpha(if (placeholder) 0f else 1f),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+    val body: @Composable ColumnScope.() -> Unit = {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP),
-            ) {
-                // O disco com o símbolo, decorativo: o bloco já diz o que é.
-                Box(
-                    Modifier
-                        .size(BLOCK_DISC)
-                        .clip(MoonglishRadius.full)
-                        .background(symbol.disc())
-                        .clearAndSetSemantics {},
-                    contentAlignment = Alignment.Center,
-                ) { Symbol(symbol.icon, symbol.tint(), MoonglishSpacing.lg) }
-                Text(
-                    text = value,
-                    style = MoonglishTypography.screenTitle,
-                    fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.readByBlock(ProgressTestTags.value(tag)),
-                )
-            }
+            // O disco com o símbolo, decorativo: o bloco já diz o que é.
+            Box(
+                Modifier
+                    .size(BLOCK_DISC)
+                    .clip(MoonglishRadius.full)
+                    .background(symbol.disc())
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center,
+            ) { Symbol(symbol.icon, symbol.tint(), MoonglishSpacing.lg) }
             Text(
-                text = label,
-                style = MoonglishTypography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.readByBlock(ProgressTestTags.label(tag), shown = label),
+                text = value,
+                style = MoonglishTypography.screenTitle,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.readByBlock(ProgressTestTags.value(tag)),
             )
         }
+        Text(
+            text = label,
+            style = MoonglishTypography.body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.readByBlock(ProgressTestTags.label(tag), shown = label),
+        )
+    }
+    val arrangement = Arrangement.spacedBy(MoonglishSpacing.sm)
+    if (placeholder) {
+        MoonglishCardSkeleton(
+            modifier =
+                modifier
+                    .heightIn(min = NUMBER_BLOCK_MIN_HEIGHT)
+                    .clearAndSetSemantics { testTag = ProgressTestTags.skeleton(tag) },
+            verticalArrangement = arrangement,
+            content = body,
+        )
+    } else {
+        MoonglishCard(
+            modifier =
+                modifier
+                    .heightIn(min = NUMBER_BLOCK_MIN_HEIGHT)
+                    .semantics(mergeDescendants = true) {
+                        contentDescription = description
+                        testTag = tag
+                    },
+            verticalArrangement = arrangement,
+            content = body,
+        )
     }
 }
 
 /**
- * O bloco da sequência (`Card(onClick)`, função de botão; 06b): o disco da chama, "5 dias" em `screen-title`,
- * "Maior: 12 dias" e "Congelamentos: 1 de 2" com o cristal, e a pílula "Ver sequência" no canto (decorativa: o
- * toque é do bloco inteiro). Lido como "Sequência de 5 dias. Maior: 12 dias. Congelamentos: 1 de 2. Abre a
+ * O bloco da sequência (cartão tocável, função de botão; 06b e componentes-cartao-e-abas): o disco da chama,
+ * "5 dias" em `screen-title`, "Maior: 12 dias" e "Congelamentos: 1 de 2" com o cristal, e a pílula "Ver
+ * sequência" no canto (decorativa: o toque é do bloco inteiro). Lido como "Sequência de 5 dias. Maior: 12 dias. Congelamentos: 1 de 2. Abre a
  * sequência."; altura mínima de 112 dp. Quando a sequência subiu desde a última vez que o Progresso a mostrou,
  * a chama acende, o disco pula e o número sobe (700 ms); um toque pula. Com fonte grande, o disco fica acima do
- * número e a pílula vai para o fim.
+ * número e a pílula vai para o fim. A face afunda ao toque sobre a base em `card-edge`; no carregando, o
+ * esqueleto do tocável.
  */
 @Composable
 private fun StreakBlock(
@@ -525,19 +524,19 @@ private fun StreakBlock(
                     .clearAndSetSemantics {},
         )
     }
-    val content: @Composable () -> Unit = {
+    val content: @Composable ColumnScope.() -> Unit = {
         Box(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = STREAK_BLOCK_MIN_HEIGHT)
-                .skipOnTap(rise.clock)
-                .alpha(if (placeholder) 0f else 1f),
+                .skipOnTap(rise.clock),
         ) {
             Column(Modifier.padding(MoonglishSpacing.md), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
                 StreakDaysRow(
                     days = streak.current,
                     best = best,
-                    unlit = colors.surface,
+                    // A face do tocável é `surface`: o disco apagado fica em `surface-container`, como na S-16.
+                    unlit = colors.surfaceContainer,
                     rise = rise,
                     daysText = { count -> pluralStringResource(R.plurals.progress_streak_days, pluralQuantity(count), count) },
                     tag = null,
@@ -564,20 +563,20 @@ private fun StreakBlock(
             if (!largeFont) pill(Modifier.align(Alignment.TopEnd).padding(MoonglishSpacing.md))
         }
     }
+    // O recuo fica no conteúdo: a pílula se alinha no canto com o mesmo recuo de 16 dp.
     if (placeholder) {
-        Card(
-            shape = MoonglishShapes.large,
-            colors = CardDefaults.cardColors(containerColor = blockColor(placeholder = true)),
+        MoonglishCardSkeleton(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .clearAndSetSemantics { testTag = ProgressTestTags.skeleton(ProgressTestTags.STREAK) },
-        ) { content() }
+            tappable = true,
+            contentPadding = PaddingValues(),
+            content = content,
+        )
     } else {
-        Card(
+        MoonglishTappableCard(
             onClick = onOpenStreak,
-            shape = MoonglishShapes.large,
-            colors = CardDefaults.cardColors(containerColor = blockColor(placeholder = false)),
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -585,7 +584,9 @@ private fun StreakBlock(
                         contentDescription = description
                         role = Role.Button
                     }.testTag(ProgressTestTags.STREAK),
-        ) { content() }
+            contentPadding = PaddingValues(),
+            content = content,
+        )
     }
 }
 
@@ -641,40 +642,34 @@ private fun IntroCard(
     withTodayAction: Boolean,
     onSeeTodayLessons: () -> Unit,
 ) {
-    Card(
-        shape = MoonglishShapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+    MoonglishCard(
         modifier = Modifier.fillMaxWidth().testTag(ProgressTestTags.INTRO),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        Column(
-            modifier = Modifier.padding(MoonglishSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP)) {
-                Mascot(expression = MascotExpression.HAPPY, play = false, size = INTRO_LUMI)
-                Text(
-                    text = stringResource(R.string.progress_intro_title),
-                    style = MoonglishTypography.itemTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.semantics { heading() },
-                )
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(BLOCK_DISC_GAP)) {
+            Mascot(expression = MascotExpression.HAPPY, play = false, size = INTRO_LUMI)
             Text(
-                text = stringResource(R.string.progress_intro_body),
-                style = MoonglishTypography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.progress_intro_title),
+                style = MoonglishTypography.itemTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.semantics { heading() },
             )
-            if (withTodayAction) {
-                MoonglishPrimaryButton(
-                    text = stringResource(R.string.soon_action_today),
-                    onClick = onSeeTodayLessons,
-                    modifier =
-                        Modifier
-                            .padding(top = MoonglishSpacing.sm)
-                            .fillMaxWidth()
-                            .testTag(ProgressTestTags.TODAY_ACTION),
-                )
-            }
+        }
+        Text(
+            text = stringResource(R.string.progress_intro_body),
+            style = MoonglishTypography.body,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (withTodayAction) {
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.soon_action_today),
+                onClick = onSeeTodayLessons,
+                modifier =
+                    Modifier
+                        .padding(top = MoonglishSpacing.sm)
+                        .fillMaxWidth()
+                        .testTag(ProgressTestTags.TODAY_ACTION),
+            )
         }
     }
 }

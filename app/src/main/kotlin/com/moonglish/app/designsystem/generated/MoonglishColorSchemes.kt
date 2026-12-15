@@ -135,6 +135,9 @@ data class MoonglishExtendedColors(
     val mediaBackground: Color,
     val mediaScrim: Color,
     val onMedia: Color,
+    val cardEdge: Color,
+    val tabIndicator: Color,
+    val tabPressed: Color,
 )
 
 /** Cores estendidas do tema claro. */
@@ -158,6 +161,9 @@ val MoonglishLightExtendedColors: MoonglishExtendedColors =
         mediaBackground = Color(0xFF160D11),
         mediaScrim = Color(0xB8000000),
         onMedia = Color(0xFFFFFFFF),
+        cardEdge = Color(0xFF8F7A82),
+        tabIndicator = Color(0xFFFF0040),
+        tabPressed = Color(0x1FFFFFFF),
     )
 
 /** Cores estendidas do tema escuro. */
@@ -181,4 +187,7 @@ val MoonglishDarkExtendedColors: MoonglishExtendedColors =
         mediaBackground = Color(0xFF160D11),
         mediaScrim = Color(0xB8000000),
         onMedia = Color(0xFFFFFFFF),
+        cardEdge = Color(0xFF9C878F),
+        tabIndicator = Color(0xFFFF0040),
+        tabPressed = Color(0x1FFFFFFF),
     )

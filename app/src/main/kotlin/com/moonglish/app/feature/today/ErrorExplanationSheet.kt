@@ -88,6 +88,7 @@ import com.moonglish.app.data.lessons.FocusReduction
 import com.moonglish.app.data.lessons.Occurrence
 import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.lessons.TranscriptCue
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
@@ -616,7 +617,7 @@ internal fun OccurrenceAlert(
         modifier =
             modifier
                 .fillMaxWidth()
-                .clip(MoonglishShapes.medium)
+                .clip(MoonglishCardShape)
                 .background(container)
                 .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),

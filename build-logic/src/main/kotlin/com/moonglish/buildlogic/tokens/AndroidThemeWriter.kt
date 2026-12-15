@@ -82,6 +82,10 @@ object AndroidThemeWriter {
      * Desde a DD-0003 (hub) entram a marca (`brand`, `on-brand`), a base do botão principal
      * (`primary-edge`) e as cores de apoio (`listen`, `reward`, `premium` e os `on-` delas). A regra de
      * uso de cada um está na `$description` do token.
+     *
+     * Desde componentes-cartao-e-abas (hub, CHANGELOG de 2026-12-15) entram os papéis de componente
+     * `card-edge` (contorno e base do cartão tocável), `tab-indicator` (traço da aba atual) e
+     * `tab-pressed` (círculo de toque da aba).
      */
     val EXTENDED_ROLES: List<String> =
         listOf(
@@ -103,6 +107,9 @@ object AndroidThemeWriter {
             "media-background",
             "media-scrim",
             "on-media",
+            "card-edge",
+            "tab-indicator",
+            "tab-pressed",
         )
 
     private val M3_TEXT_STYLES =

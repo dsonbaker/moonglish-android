@@ -82,6 +82,7 @@ import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import com.moonglish.app.R
 import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
@@ -814,7 +815,7 @@ internal fun NoticeBanner(
     val container = if (offline) colors.surfaceContainer else colors.errorContainer
     val titleColor = if (offline) colors.onSurface else colors.onErrorContainer
     val bodyColor = if (offline) colors.onSurfaceVariant else colors.onErrorContainer
-    Surface(color = container, shape = RoundedCornerShape(MoonglishRadius.md), modifier = modifier.fillMaxWidth()) {
+    Surface(color = container, shape = MoonglishCardShape, modifier = modifier.fillMaxWidth()) {
         Column(Modifier.padding(MoonglishSpacing.md), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs)) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),

@@ -6,12 +6,13 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 
 /**
  * Medidas do botão principal, da alternativa e da barra de progresso
- * (`docs/design/identidade-nova/componentes.md` do hub), tiradas dos tokens gerados. As que a
- * especificação dá sem token (contorno de 2 dp, anel de 3 dp, marcador de 20 dp) saem de `space.xs`.
+ * (`docs/design/identidade-nova/componentes.md` do hub), tiradas dos tokens gerados. A base, o contorno e o
+ * anel de foco vêm dos `size.*` de componentes-cartao-e-abas (CHANGELOG de 2026-12-15, mesmos valores); as
+ * que a especificação dá sem token (marcador de 20 dp, indicador do botão) saem de `space.xs`.
  */
 object MoonglishComponentMetrics {
-    /** Altura da base que aparece embaixo da face e quanto a face afunda ou a alternativa sobe (`space.xs`). */
-    val Edge: Dp = MoonglishSpacing.xs
+    /** Altura da base que aparece embaixo da face e quanto a face afunda ou a alternativa sobe (`size.edge`). */
+    val Edge: Dp = MoonglishSize.edge
 
     /** Face do botão e da alternativa: o alvo de 48 dp mais a folga da base (`size.touch-min` + `space.xs`). */
     val FaceMinHeight: Dp = MoonglishSize.touchMin + MoonglishSpacing.xs
@@ -19,16 +20,16 @@ object MoonglishComponentMetrics {
     /** Ocupação total do botão e da alternativa, face e base: 56 dp. */
     val TotalMinHeight: Dp = FaceMinHeight + Edge
 
-    /** Anel de foco: 3 dp em `on-surface`, a 2 dp da face e da base. */
-    val FocusRingWidth: Dp = MoonglishSpacing.xs * 3 / 4
-    val FocusRingGap: Dp = MoonglishSpacing.xs / 2
+    /** Anel de foco: 3 dp em `on-surface`, a 2 dp da face e da base (`size.focus-ring`, `size.focus-ring-gap`). */
+    val FocusRingWidth: Dp = MoonglishSize.focusRing
+    val FocusRingGap: Dp = MoonglishSize.focusRingGap
 
     /** Indicador circular do botão carregando: 20 dp, traço de 2 dp, a 8 dp do texto. */
     val ButtonIndicator: Dp = MoonglishSpacing.lg - MoonglishSpacing.xs
     val ButtonIndicatorStroke: Dp = MoonglishSpacing.xs / 2
 
-    /** Contorno da alternativa: 2 dp, por dentro da face. */
-    val OptionBorder: Dp = MoonglishSpacing.xs / 2
+    /** Contorno da alternativa: 2 dp, por dentro da face (`size.border`). */
+    val OptionBorder: Dp = MoonglishSize.border
 
     /** Caixa do marcador da alternativa (24 dp), o círculo de 20 dp com traço de 2 dp e o ponto de 10 dp. */
     val OptionMarkerBox: Dp = MoonglishSpacing.lg

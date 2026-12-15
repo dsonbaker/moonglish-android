@@ -46,10 +46,10 @@ import androidx.compose.ui.text.intl.LocaleList
 import androidx.compose.ui.text.withStyle
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Exercise
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishOption
 import com.moonglish.app.designsystem.component.MoonglishOptionResult
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
@@ -394,7 +394,7 @@ private fun FeedbackBanner(
             Modifier
                 .feedbackBandMotion(motion, shakeUnit = MoonglishSpacing.xs)
                 .fillMaxWidth()
-                .clip(MoonglishShapes.medium)
+                .clip(MoonglishCardShape)
                 .background(container)
                 .padding(MoonglishSpacing.md),
         horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
@@ -471,7 +471,7 @@ internal fun OfflineBanner(
     Row(
         modifier =
             modifier
-                .clip(MoonglishShapes.medium)
+                .clip(MoonglishCardShape)
                 .background(container)
                 .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }

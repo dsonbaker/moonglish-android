@@ -4,7 +4,6 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -12,12 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +33,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -60,8 +58,9 @@ import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.MoonglishCard
+import com.moonglish.app.designsystem.component.MoonglishCardVariant
 import com.moonglish.app.designsystem.generated.MoonglishMotion
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -436,7 +435,10 @@ internal fun BoxScope.SupermoonOverlay(
     )
 }
 
-/** Um cartão da S-11: o ícone e a cor dele, o rótulo, o valor final e como mostrar o número da contagem. */
+/**
+ * Um cartão da S-11: o ícone e a cor dele, o rótulo, o valor final e como mostrar o número da contagem. Com
+ * [highlight], é o cartão de destaque (o XP, D3 de componentes-cartao-e-abas): `reward` com tudo em `on-reward`.
+ */
 private class StatCard(
     val tag: String,
     @param:DrawableRes val icon: Int,
@@ -444,11 +446,13 @@ private class StatCard(
     @param:StringRes val label: Int,
     val final: Int,
     val shown: @Composable (Int) -> String,
+    val highlight: Boolean = false,
 )
 
 /**
- * Os cartões XP, Acertos e Tempo (prévia 2), cada um com o ícone pintado com a cor do tema (`reward`,
- * `success` e `listen`): entram um depois do outro e contam de 0 até o valor. O Tempo mostra só m:ss,
+ * Os cartões XP, Acertos e Tempo (prévia 2): o XP é o cartão de destaque, em `reward` com o ícone, o rótulo e o
+ * número em `on-reward` (D3 de componentes-cartao-e-abas); Acertos e Tempo são informativos, com o ícone pintado
+ * com a cor do tema (`success` e `listen`). Entram um depois do outro e contam de 0 até o valor. O Tempo mostra só m:ss,
  * sem palavra sobre velocidade. O leitor de tela lê os valores finais junto com o título
  * ([completionStatsSpoken], [titleReadWithStats]), não o número da contagem. Com fonte grande, um
  * embaixo do outro. Sem [timeMillis] (tempo desconhecido), só XP e Acertos.
@@ -469,10 +473,11 @@ internal fun CompletionStats(
                 StatCard(
                     tag = LessonCelebrationTestTags.STAT_XP,
                     icon = R.drawable.ic_stat_xp,
-                    tint = extended.reward,
+                    tint = extended.onReward,
                     label = R.string.done_stat_xp,
                     final = xpEarned,
                     shown = { stringResource(R.string.done_stat_xp_value, it) },
+                    highlight = true,
                 ),
             )
             add(
@@ -540,7 +545,9 @@ private fun StatCardView(
     val playing = celebration.mode == CelebrationMode.PLAY
     val value = if (playing) CompletionTimeline.counted(card.final, celebration.elapsed, countStart) else card.final
     val shown = card.shown(value)
-    Column(
+    val colors = MaterialTheme.colorScheme
+    val onReward = MoonglishTheme.extendedColors.onReward
+    MoonglishCard(
         modifier =
             modifier
                 .graphicsLayer {
@@ -549,22 +556,26 @@ private fun StatCardView(
                         alpha = entered
                         translationY = (1f - entered) * MoonglishSpacing.sm.toPx()
                     }
-                }.clip(MoonglishShapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(MoonglishSpacing.sm)
-                .testTag(card.tag)
+                }.testTag(card.tag)
                 // Lido junto com o título ([titleReadWithStats]), com o valor final: o cartão em si não é lido.
                 .clearAndSetSemantics { this[StatShownValue] = shown },
+        variant = if (card.highlight) MoonglishCardVariant.HIGHLIGHT else MoonglishCardVariant.INFORMATIVE,
+        // Os cartões de número da S-11 têm 8 dp de recuo, como antes (componentes.md, seção 1.1).
+        contentPadding = PaddingValues(MoonglishSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
     ) {
         Icon(
             painter = painterResource(card.icon),
             contentDescription = null,
             tint = card.tint,
-            modifier = Modifier.size(MoonglishSpacing.lg),
+            modifier = Modifier.size(MoonglishSize.icon),
         )
-        Text(text = stringResource(card.label), style = MoonglishTypography.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(text = shown, style = MoonglishTypography.itemTitle, color = MaterialTheme.colorScheme.onSurface)
+        Text(
+            text = stringResource(card.label),
+            style = MoonglishTypography.label,
+            color = if (card.highlight) onReward else colors.onSurfaceVariant,
+        )
+        Text(text = shown, style = MoonglishTypography.itemTitle, color = if (card.highlight) onReward else colors.onSurface)
     }
 }
 

@@ -160,6 +160,7 @@ import com.moonglish.app.data.lessons.Clip
 import com.moonglish.app.data.lessons.Exercise
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.StreakWeekDay
+import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
@@ -2275,7 +2276,7 @@ private fun ErrorNotice(
         modifier =
             modifier
                 .padding(MoonglishSpacing.lg)
-                .clip(MoonglishShapes.large)
+                .clip(MoonglishCardShape)
                 .background(media.mediaScrim)
                 .padding(MoonglishSpacing.lg)
                 .semantics { traversalIndex = TRAVERSAL_ERROR }

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -38,7 +39,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.graphicsLayer
@@ -67,9 +67,9 @@ import com.moonglish.app.data.lessons.FocusReduction
 import com.moonglish.app.data.progress.DailyGoalOutcome
 import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.StreakWeekDay
+import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
-import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -460,7 +460,10 @@ private fun GoalAndStreakBlocks(goal: DailyGoalOutcome) {
     }
 }
 
-/** Um bloco da S-11 em `surface-container-high` sobre o cartão, lido como um elemento só. */
+/**
+ * Um bloco da S-11, cartão informativo (componentes-cartao-e-abas) lido como um elemento só. Recuo de 8 dp, como
+ * antes e como os cartões de número da mesma tela.
+ */
 @Composable
 private fun DoneBlock(
     label: String,
@@ -468,14 +471,12 @@ private fun DoneBlock(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Column(
+    MoonglishCard(
         modifier =
             modifier
-                .clip(MoonglishShapes.medium)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                .padding(MoonglishSpacing.sm)
                 .semantics(mergeDescendants = true) {}
                 .testTag(tag),
+        contentPadding = PaddingValues(MoonglishSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.xs),
     ) {
         Text(text = label, style = MoonglishTypography.label, color = MaterialTheme.colorScheme.onSurfaceVariant)
