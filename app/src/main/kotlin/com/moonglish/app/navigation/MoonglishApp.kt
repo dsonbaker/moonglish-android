@@ -130,9 +130,11 @@ object MoonglishAppTestTags {
  * diz o que fazer, e o app segue aberto.
  *
  * Lembrete diário (ticket 04): o card da S-11 e a oferta única da página da meta abrem a S-21
- * ([reminderViewModel]); a Conta leva à S-20. [reminderOpens] sobe a cada toque na notificação do
- * lembrete ou no widget da tela inicial com a meta (S-41), que traz Hoje para a tela. [notificationPermission] pede a POST_NOTIFICATIONS (S-30) e
+ * ([reminderViewModel]); a Conta leva à S-20. [notificationPermission] pede a POST_NOTIFICATIONS (S-30) e
  * [openNotificationSettings] abre os ajustes do celular (S-38).
+ *
+ * [todayOpens] sobe a cada pedido de Hoje de fora do app: o toque na notificação do lembrete ou no widget da
+ * tela inicial com a meta (S-41). Hoje vem para a tela, na próxima lição.
  *
  * Progresso (ticket 06): a S-07 lê os números pelo [progressViewModel], do mesmo repositório de Hoje; o bloco
  * da sequência abre a mesma S-16 de Hoje.
@@ -147,7 +149,7 @@ fun MoonglishApp(
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
     progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
-    reminderOpens: Int = 0,
+    todayOpens: Int = 0,
     notificationRationale: () -> Boolean = rememberNotificationRationale(),
     notificationPermission: NotificationPermissionRequester =
         rememberNotificationPermissionRequester(onResult = { granted ->
@@ -271,10 +273,11 @@ fun MoonglishApp(
             reminderViewModel.onScheduleErrorShown()
         }
     }
-    // O toque na notificação abre Hoje na primeira lição não concluída do dia (estados.md do Progresso diário,
-    // seção 5), como o toque na aba Hoje estando nela: de outra aba, Hoje volta e o feed atende o pedido ao voltar.
-    LaunchedEffect(reminderOpens) {
-        if (reminderOpens > 0) {
+    // O toque na notificação ou no widget abre Hoje na primeira lição não concluída do dia (estados.md do
+    // Progresso diário, seção 5), como o toque na aba Hoje estando nela: de outra aba, Hoje volta e o feed
+    // atende o pedido ao voltar.
+    LaunchedEffect(todayOpens) {
+        if (todayOpens > 0) {
             if (navigationState.currentDestination != TopLevelDestination.TODAY) navigator.selectTab(TopLevelDestination.TODAY)
             todayReselectRequests++
         }

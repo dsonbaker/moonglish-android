@@ -297,6 +297,8 @@ class AppContainer(
                     progressOnDisk = { dailyProgressStore.readOrNull() },
                 ),
             scope = appScope,
+            // O appScope roda na thread principal: o redesenho conversa com o sistema fora dela.
+            ioDispatcher = Dispatchers.IO,
             presence = WidgetPresence(DataStoreWidgetIdsStore(appContext.widgetDataStore), events),
         )
     }

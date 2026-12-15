@@ -63,8 +63,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        // De volta à tela inicial: o widget mostra o que mudou com o app aberto.
-        (application as MoonglishApplication).opening.onActivityStopped()
+        // De volta à tela inicial: o widget mostra o que mudou com o app aberto. A rotação também para a
+        // Activity, mas o aluno não saiu do app: nada a redesenhar.
+        if (!isChangingConfigurations) (application as MoonglishApplication).opening.onActivityStopped()
     }
 
     /** Quantas vezes Hoje foi pedido nesta Activity (teste direto do toque no widget). */

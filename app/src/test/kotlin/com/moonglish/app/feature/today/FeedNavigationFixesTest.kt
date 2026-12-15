@@ -100,7 +100,7 @@ class FeedNavigationFixesTest {
                     consentViewModel = consentViewModel,
                     lessonViewModel = lessonViewModel,
                     reminderViewModel = reminderViewModel,
-                    reminderOpens = opens,
+                    todayOpens = opens,
                     notificationPermission = {},
                     openNotificationSettings = {},
                 )

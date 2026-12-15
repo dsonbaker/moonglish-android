@@ -2,6 +2,7 @@ package com.moonglish.app.data.reminder
 
 import com.moonglish.app.analytics.ReminderEventSink
 import com.moonglish.app.analytics.ReminderEvents
+import com.moonglish.app.data.progress.GoalDay
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -39,8 +40,9 @@ import kotlin.random.Random
  *   dia que ainda esteja lá (hora ou fuso mudados) sai na abertura e no reagendamento.
  * - O texto (lembrete novo, H2) é escolhido na hora do alarme entre os 18 modelos ([ReminderChoice]), com o
  *   que já está no celular: a próxima lição ([rememberNextLesson]) e o andamento do dia ([dayProgress]). O
- *   histórico de 7 dias fica no [store], só no aparelho: o que passou da janela sai na leitura ([load]), e
- *   desligar o lembrete apaga tudo ([disable]), como pede a seção 8 da spec.
+ *   histórico de 7 dias fica no [store], só no aparelho, e o que passou da janela sai na leitura ([load]), com
+ *   o lembrete ligado ou desligado (spec, seção 8). Desligar não apaga o histórico: quem desliga e religa não
+ *   recebe de novo o modelo nem o texto de ontem (critério "Variação", R1.4).
  * - Eventos ([events]) só com o consentimento e sem dado pessoal: `reminder_shown` e `reminder_opened` levam
  *   só o id do modelo, nunca o texto montado nem a redução.
  *
@@ -66,7 +68,7 @@ class ReminderRepository(
      * cumprida chegar mesmo depois da de ontem cumprida, num processo que passou da meia-noite: só o `true`
      * seria igual ao anterior e não chegaria.
      */
-    private val goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
+    private val goalMetToday: Flow<GoalDay> = emptyFlow(),
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /**
@@ -98,7 +100,7 @@ class ReminderRepository(
             reschedule()
         }
         scope.launch {
-            goalMetToday.distinctUntilChanged().filter { (_, met) -> met }.collect { dismissIfGoalMet() }
+            goalMetToday.distinctUntilChanged().filter { it.met }.collect { dismissIfGoalMet() }
         }
     }
 
@@ -184,15 +186,16 @@ class ReminderRepository(
     }
 
     /**
-     * Desliga na hora, sem confirmação, e cancela o agendamento (S-20). O histórico dos avisos sai junto: com
-     * o lembrete desligado, nada dele fica no aparelho (spec, seção 8).
+     * Desliga na hora, sem confirmação, e cancela o agendamento (S-20). O histórico dos avisos fica: ligado de
+     * novo, o lembrete não repete o modelo nem o texto de ontem. Ele não cresce com o lembrete desligado e sai
+     * aos poucos, pela janela de 7 dias da leitura ([load]), como pede a seção 8 da spec.
      */
     fun disable() {
         val current = _state.value
         if (!current.enabled) return
         val days = ReminderRules.daysEnabled(current, today())
         scheduler.cancel()
-        update { it.copy(enabled = false, history = emptyList()) }
+        update { it.copy(enabled = false) }
         emit(ReminderEvents.REMINDER_DISABLED, mapOf(ReminderEvents.PROP_DAYS_ENABLED to days))
     }
 

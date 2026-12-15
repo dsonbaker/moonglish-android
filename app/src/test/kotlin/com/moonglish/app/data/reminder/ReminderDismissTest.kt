@@ -11,6 +11,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressSnapshot
 import com.moonglish.app.data.progress.DayCompletion
+import com.moonglish.app.data.progress.GoalDay
 import com.moonglish.app.data.progress.StreakHarness
 import com.moonglish.app.data.progress.StreakHarness.app
 import com.moonglish.app.data.reminder.ReminderHarness.Tray
@@ -71,7 +72,7 @@ class ReminderDismissTest {
         zone: ZoneId = saoPaulo,
         instant: Instant = at(today, "20:04", zone),
         goalMet: suspend (LocalDate) -> Boolean = { false },
-        goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
+        goalMetToday: Flow<GoalDay> = emptyFlow(),
     ): Pair<ReminderHarness.Rig, Tray> {
         val tray = Tray()
         val rig =
@@ -149,13 +150,13 @@ class ReminderDismissTest {
 
     @Test
     fun goalMetWhileTheAlarmIsDecidingStillTakesTheNoticeOut() {
-        val metToday = MutableStateFlow(today to false)
+        val metToday = MutableStateFlow(GoalDay(today, false))
         val slowRead = CompletableDeferred<Unit>()
         val (rig, tray) =
             trayRig(
                 // A leitura do alarme pega "não cumprida" e demora; a meta é cumprida no meio dela.
                 goalMet = {
-                    val met = metToday.value.second
+                    val met = metToday.value.met
                     slowRead.await()
                     met
                 },
@@ -163,7 +164,7 @@ class ReminderDismissTest {
             )
 
         rig.alarmOf(today)
-        metToday.value = today to true
+        metToday.value = GoalDay(today, true)
         slowRead.complete(Unit)
 
         assertEquals("o alarme decidiu antes da meta e postou", 1, tray.posts)
@@ -288,13 +289,13 @@ class ReminderDismissTest {
     @Test
     fun afterTheGoalTakesTheNoticeOutNoOtherComesTheSameDayAndTomorrowOneDoes() {
         val metDays = mutableSetOf<LocalDate>()
-        val metToday = MutableStateFlow(today to false)
+        val metToday = MutableStateFlow(GoalDay(today, false))
         val (rig, tray) = trayRig(goalMet = { it in metDays }, goalMetToday = metToday)
         rig.alarmOf(today)
         assertTrue(tray.showing())
 
         metDays += today
-        metToday.value = today to true
+        metToday.value = GoalDay(today, true)
         assertFalse(tray.showing())
 
         // Outro disparo hoje (elo antigo ou alarme repetido): nada sai.
@@ -303,7 +304,7 @@ class ReminderDismissTest {
         assertEquals(1, tray.posts)
 
         // Amanhã, dia novo e meta por cumprir: um aviso, com o prazo até a meia-noite de amanhã.
-        metToday.value = today.plusDays(1) to false
+        metToday.value = GoalDay(today.plusDays(1), false)
         rig.moveTo(today.plusDays(1), "20:04")
         rig.alarmOf(today.plusDays(1))
         assertEquals(2, tray.posts)

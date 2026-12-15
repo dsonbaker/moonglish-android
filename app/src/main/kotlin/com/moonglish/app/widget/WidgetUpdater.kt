@@ -12,6 +12,7 @@ import com.moonglish.app.analytics.WidgetEventSink
 import com.moonglish.app.data.progress.DailyProgressSnapshot
 import com.moonglish.app.data.progress.DailyProgressSource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +22,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.Duration
@@ -113,12 +115,18 @@ class AlarmWidgetMidnight(
  * Sem widget na tela, não lê nada e tira o alarme da meia-noite. Antes do teste de nível o widget não depende do
  * dia, e também fica sem alarme. Um redesenho por vez; o dia é o do [clock] no fuso [zone] lido a cada vez.
  *
- * Os eventos `widget_added`, `widget_removed` e `widget_opened` saem por [presence], só com o consentimento.
+ * Quem chama pode estar na thread principal ([scope] é o do processo): as conversas com o sistema (ids e medidas
+ * dos widgets, `updateAppWidget`, o alarme) e a leitura dos dados rodam em [ioDispatcher].
+ *
+ * Os eventos `widget_added`, `widget_removed` e `widget_opened` saem por [presence], só com o consentimento. O
+ * provedor é exportado (o launcher precisa chegar nele) e aceita aviso forjado: a remoção e o último widget fora
+ * da tela são conferidos com os widgets que o sistema diz estarem na tela.
  */
 class WidgetUpdater(
     context: Context,
     private val inputs: WidgetInputsSource,
     private val scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher,
     private val midnight: WidgetMidnightAlarm = AlarmWidgetMidnight(context),
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
@@ -158,19 +166,51 @@ class WidgetUpdater(
     fun watchProgress(progress: DailyProgressSource): Job =
         watch(combine(progress.today, progress.streak) { day, streak -> day to streak.current }.distinctUntilChanged())
 
-    /** O último widget saiu da tela: nada mais a redesenhar à meia-noite. */
-    fun onAllRemoved() {
-        midnight.cancel()
+    /**
+     * O launcher mudou o tamanho do widget. No Android 12 ou mais novo ([responsiveLayouts]) os dois desenhos já
+     * estão no widget e o launcher escolhe sozinho: nada a fazer, sem ler nada. Antes dele, redesenha pelas medidas
+     * novas. [done] é chamado sempre, uma vez.
+     */
+    fun onResized(done: () -> Unit = {}) {
+        if (responsiveLayouts) {
+            done()
+            return
+        }
+        refresh(done)
     }
 
-    /** O sistema tirou os widgets [ids] da tela: `widget_removed`. [done] é chamado sempre, uma vez. */
+    /**
+     * O aviso de que o último widget saiu da tela (`APPWIDGET_DISABLED`): o alarme da meia-noite sai só se não
+     * houver mesmo widget na tela, porque o aviso pode ser forjado. [done] é chamado sempre, uma vez.
+     */
+    fun onDisabled(done: () -> Unit = {}) {
+        scope.launch {
+            try {
+                withTimeoutOrNull(timeoutMillis) {
+                    lock.withLock {
+                        withContext(ioDispatcher) { if (widgetIds().isEmpty()) midnight.cancel() }
+                    }
+                }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /**
+     * O aviso de que os widgets [ids] saíram da tela: `widget_removed` só para os que o app conhecia e que o
+     * sistema já não mostra (um aviso forjado com ids quaisquer não conta). [done] é chamado sempre, uma vez.
+     */
     fun onDeleted(
         ids: IntArray,
         done: () -> Unit = {},
     ) {
         scope.launch {
             try {
-                withTimeoutOrNull(timeoutMillis) { presence.onDeleted(ids) }
+                withTimeoutOrNull(timeoutMillis) {
+                    val onScreen = withContext(ioDispatcher) { widgetIds() }
+                    presence.onDeleted(ids, onScreen)
+                }
             } finally {
                 done()
             }
@@ -197,10 +237,19 @@ class WidgetUpdater(
         scope.launch { presence.onOpened() }
     }
 
-    /** Redesenha e devolve os ids dos widgets na tela. */
-    private suspend fun redraw(): IntArray {
+    /** Os ids dos widgets do Moonglish que o sistema mostra agora (vazio sem o serviço de widgets). Chamada ao sistema. */
+    private fun widgetIds(): IntArray =
+        AppWidgetManager
+            .getInstance(context)
+            ?.getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
+            ?: IntArray(0)
+
+    /** Redesenha e devolve os ids dos widgets na tela, fora da thread de quem chamou ([ioDispatcher]). */
+    private suspend fun redraw(): IntArray = withContext(ioDispatcher) { draw() }
+
+    private suspend fun draw(): IntArray {
         val manager = AppWidgetManager.getInstance(context) ?: return IntArray(0)
-        val ids = manager.getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
+        val ids = widgetIds()
         if (ids.isEmpty()) {
             midnight.cancel()
             return ids
@@ -231,7 +280,7 @@ class WidgetUpdater(
 
     /** Sem eventos: nenhum id guardado (testes que não tratam deles). */
     private object NoWidgetIds : WidgetIdsStore {
-        override suspend fun read(): Set<Int> = emptySet()
+        override suspend fun read(): Set<Int>? = emptySet()
 
         override suspend fun write(ids: Set<Int>) = Unit
     }

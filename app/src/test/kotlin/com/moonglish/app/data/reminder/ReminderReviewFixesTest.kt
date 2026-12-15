@@ -8,6 +8,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.progress.DailyProgressSnapshot
+import com.moonglish.app.data.progress.GoalDay
 import com.moonglish.app.data.progress.ServerDay
 import com.moonglish.app.data.progress.StreakHarness
 import com.moonglish.app.data.reminder.ReminderHarness.MovableClock
@@ -28,6 +29,7 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -46,10 +48,13 @@ import java.time.ZoneId
  *
  * - I1: o sinal da meta leva o dia. A meta de hoje cumprida na sincronização tira o aviso mesmo depois da de
  *   ontem cumprida, no mesmo processo, com os mesmos números.
- * - I2: o histórico de 7 dias é podado na leitura e apagado ao desligar.
+ * - I2: o histórico de 7 dias é podado na leitura.
  * - I4: o estado de antes da 03a (com `nextVariation`) é lido pelo formato próprio do store.
  * - S1, S3 e S7: um só relógio dentro da trava, a falha ao tirar o aviso não encerra a coleta da meta, o dia
  *   cuja meia-noite não existe e a meta baixada.
+ *
+ * E o I1 da revisão seguinte (`2026-12-15-padroes-android-a7ceeb1-a8b2a9d.md`): desligar não apaga o histórico,
+ * que sai só pela janela de 7 dias, e quem desliga e religa não recebe o modelo nem o texto de ontem.
  *
  * Tudo com relógio falso, sem espera em tempo real.
  */
@@ -67,7 +72,7 @@ class ReminderReviewFixesTest {
         instant: Instant = at(today, "20:04", zone),
         stored: ReminderState = enabled,
         goalMet: suspend (LocalDate) -> Boolean = { false },
-        goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
+        goalMetToday: Flow<GoalDay> = emptyFlow(),
     ): Pair<ReminderHarness.Rig, Tray> {
         val tray = Tray()
         val rig =
@@ -95,7 +100,7 @@ class ReminderReviewFixesTest {
         val clock: MovableClock,
     ) {
         /** O que o app passa ao lembrete ([com.moonglish.app.di.AppContainer.createReminder]). */
-        val goalMetToday: Flow<Pair<LocalDate, Boolean>> get() = repository.todayGoalMet.filterNotNull()
+        val goalMetToday: Flow<GoalDay> get() = repository.todayGoalMet.filterNotNull()
 
         suspend fun goalMet(date: LocalDate): Boolean = DailyGoalRules.dayProgress(repository.current, date).dayMet
     }
@@ -137,7 +142,7 @@ class ReminderReviewFixesTest {
             // Ontem, meta 1 cumprida: o servidor contou 1 lição.
             val metYesterday = ApiResult.Success(StreakHarness.progress(day = yesterday, goal = 1, lessons = 1, met = true))
             val progress = progress(instant = at(yesterday, "21:00"), remote = StreakHarness.Remote(metYesterday))
-            assertEquals(yesterday to true, progress.repository.todayGoalMet.value)
+            assertEquals(GoalDay(yesterday, true), progress.repository.todayGoalMet.value)
             val numbersYesterday = progress.repository.today.value
 
             // O processo atravessa a meia-noite sem a meta recalcular o dia (nenhuma abertura): o aviso de hoje sai.
@@ -155,7 +160,7 @@ class ReminderReviewFixesTest {
 
             // Os números de hoje são os de ontem: sem o dia no sinal, nada chegaria ao lembrete.
             assertEquals(numbersYesterday, progress.repository.today.value)
-            assertEquals(today to true, progress.repository.todayGoalMet.value)
+            assertEquals(GoalDay(today, true), progress.repository.todayGoalMet.value)
             assertFalse("a meta de hoje cumprida na sincronização tira o aviso", tray.showing())
         }
 
@@ -199,21 +204,73 @@ class ReminderReviewFixesTest {
         )
     }
 
+    /** O lembrete ligado tocou às 20:00 de [date] e o aviso foi postado em [notifier]: o que saiu. */
+    private fun ReminderHarness.Rig.noticeOf(
+        date: LocalDate,
+        notifier: ReminderHarness.RecordingNotifier,
+    ): ReminderMessage {
+        moveTo(date, "20:04")
+        val before = notifier.posted.size
+        repository.handleAlarm(at(date, "20:00", zone())) {}
+        assertEquals("um aviso em $date", before + 1, notifier.posted.size)
+        return notifier.posted.last()
+    }
+
     @Test
-    fun turningTheReminderOffClearsTheHistory() {
-        val rig = rig(stored = enabled.copy(history = (1L..3L).map { sentOn(today.minusDays(it)) }))
+    fun turningTheReminderOffAndOnAgainDoesNotRepeatYesterdaysTemplateOrText() {
+        val notifier = ReminderHarness.RecordingNotifier()
+        val rig = rig(stored = enabled, notifier = notifier)
+        val yesterdays = rig.noticeOf(yesterday, notifier)
 
+        // Ontem à noite o aluno desliga o lembrete na S-20 e hoje cedo liga de novo.
+        rig.moveTo(yesterday, "21:00")
         rig.repository.disable()
-
         assertFalse(rig.store.stored.enabled)
-        assertTrue(
+        assertEquals(
+            "o histórico fica no aparelho",
+            listOf(yesterday.toString()),
             rig.store.stored.history
-                .isEmpty(),
+                .map { it.date },
         )
-        assertTrue(
-            rig.repository.state.value.history
-                .isEmpty(),
+        rig.moveTo(today, "08:00")
+        assertTrue(rig.repository.enable(LocalTime.of(20, 0), ReminderSource.SETTINGS))
+
+        val todays = rig.noticeOf(today, notifier)
+
+        assertNotEquals("outro modelo que o de ontem", yesterdays.template, todays.template)
+        assertNotEquals(
+            "outro texto que o de ontem",
+            ReminderChoice.textHash(yesterdays.title, yesterdays.body),
+            ReminderChoice.textHash(todays.title, todays.body),
         )
+        assertEquals(
+            listOf(yesterday.toString(), today.toString()),
+            rig.store.stored.history
+                .map { it.date },
+        )
+
+        // Prova do teste: com os mesmos dados e sem o histórico, o sorteio fixo daria hoje o aviso de ontem.
+        val control = ReminderHarness.RecordingNotifier()
+        val withoutHistory = rig(stored = enabled, notifier = control).noticeOf(today, control)
+        assertEquals(yesterdays, withoutHistory)
+    }
+
+    @Test
+    fun theHistoryOfAReminderTurnedOffLeavesByTheSevenDayWindow() {
+        // Desligado com 3 avisos guardados: eles ficam até saírem da janela de 7 dias, na leitura.
+        val rig = rig(stored = enabled.copy(history = (1L..3L).map { sentOn(today.minusDays(it)) }))
+        rig.repository.disable()
+        assertEquals(3, rig.store.stored.history.size)
+
+        // Cinco dias depois, o app abre de novo (outro processo): só o que está nos últimos 7 dias fica no arquivo.
+        val later = rig(stored = rig.store.stored, instant = at(today.plusDays(5), "18:00"))
+
+        assertEquals(
+            listOf(today.minusDays(1).toString()),
+            later.store.stored.history
+                .map { it.date },
+        )
+        assertFalse(later.store.stored.enabled)
     }
 
     // I4: o formato próprio do store
@@ -286,15 +343,15 @@ class ReminderReviewFixesTest {
                     if (cancels == 1) throw IllegalStateException("o sistema recusou")
                 }
             }
-        val signal = MutableStateFlow(today to false)
-        val rig = rig(stored = enabled, notifier = notifier, goalMet = { signal.value.second }, goalMetToday = signal)
+        val signal = MutableStateFlow(GoalDay(today, false))
+        val rig = rig(stored = enabled, notifier = notifier, goalMet = { signal.value.met }, goalMetToday = signal)
 
-        signal.value = today to true
+        signal.value = GoalDay(today, true)
         assertEquals("a primeira tentativa falhou", 1, notifier.cancels)
 
         // A meta muda de novo no mesmo dia (baixada e cumprida outra vez): a coleta seguiu viva.
-        signal.value = today to false
-        signal.value = today to true
+        signal.value = GoalDay(today, false)
+        signal.value = GoalDay(today, true)
         assertEquals(2, notifier.cancels)
 
         // E o escopo do lembrete também: o recebedor ainda termina.
@@ -346,7 +403,7 @@ class ReminderReviewFixesTest {
             val (rig, tray) = trayRig(goalMet = progress::goalMet, goalMetToday = progress.goalMetToday)
             rig.alarmOf(today)
             assertTrue(tray.showing())
-            assertEquals(today to false, progress.repository.todayGoalMet.value)
+            assertEquals(GoalDay(today, false), progress.repository.todayGoalMet.value)
 
             // Em Conta, a meta baixa para 1, já alcançada hoje (sem rede: vale no aparelho na hora).
             rig.moveTo(today, "20:30")
@@ -354,7 +411,7 @@ class ReminderReviewFixesTest {
             progress.repository.setDailyGoal(1)
             runCurrent()
 
-            assertEquals(today to true, progress.repository.todayGoalMet.value)
+            assertEquals(GoalDay(today, true), progress.repository.todayGoalMet.value)
             assertFalse("a meta baixada e cumprida tira o aviso", tray.showing())
         }
 }

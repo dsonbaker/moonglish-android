@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.os.Bundle
 import android.view.View
 import android.widget.Button
@@ -313,7 +314,11 @@ class WidgetLayoutTest {
 
         assertEquals("Fazer lição", button.text.toString())
         assertEquals(context.getColor(R.color.moonglish_on_primary), button.currentTextColor)
-        val background = button.background as GradientDrawable
+        // O retorno ao toque (ripple) por cima da mesma forma: sem máscara, ele fica dentro dos cantos do botão.
+        val ripple = button.background as RippleDrawable
+        assertEquals(1, ripple.numberOfLayers)
+        assertNull(ripple.findDrawableByLayerId(android.R.id.mask))
+        val background = ripple.getDrawable(0) as GradientDrawable
         assertEquals(context.getColor(R.color.moonglish_primary), background.color?.defaultColor)
         assertEquals(MoonglishRadius.button.value * density, background.cornerRadius)
         assertEquals((MoonglishSize.touchMin.value * density).toInt(), button.minHeight)

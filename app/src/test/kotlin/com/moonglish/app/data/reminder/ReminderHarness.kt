@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Looper
 import com.moonglish.app.analytics.ReminderEventSink
+import com.moonglish.app.data.progress.GoalDay
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -253,7 +254,7 @@ internal object ReminderHarness {
         events: ReminderEventSink? = null,
         zone: () -> ZoneId = { saoPaulo },
         goalMet: suspend (LocalDate) -> Boolean = { false },
-        goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
+        goalMetToday: Flow<GoalDay> = emptyFlow(),
         texts: ReminderTextRenderer = KeyTexts,
         dayProgress: suspend (LocalDate) -> ReminderDayProgress? = { null },
         random: Random = FirstCandidate,

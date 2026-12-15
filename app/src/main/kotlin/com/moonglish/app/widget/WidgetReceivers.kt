@@ -9,10 +9,11 @@ import android.os.Bundle
 import com.moonglish.app.MoonglishApplication
 
 /**
- * O widget da tela inicial (S-41) no sistema: adicionado, redimensionado (pequeno ou médio, pelo tamanho),
- * celular reiniciado ou app atualizado (o sistema pede a atualização) e hora ou fuso mudados (ações protegidas,
- * só o sistema envia) redesenham o widget e agendam a meia-noite no fuso de agora. Removido, sai o
- * `widget_removed`. O trabalho é do [WidgetUpdater] do processo.
+ * O widget da tela inicial (S-41) no sistema: adicionado, celular reiniciado ou app atualizado (o sistema pede a
+ * atualização), redimensionado antes do Android 12 (pequeno ou médio, pelo tamanho) e hora ou fuso mudados
+ * (ações protegidas, só o sistema envia) redesenham o widget e agendam a meia-noite no fuso de agora. Removido,
+ * sai o `widget_removed`. O trabalho é do [WidgetUpdater] do processo, que confere a remoção e o último widget
+ * fora da tela com o que o sistema mostra: o provedor é exportado e pode receber aviso forjado.
  */
 class MoonglishWidgetProvider : AppWidgetProvider() {
     override fun onReceive(
@@ -40,20 +41,14 @@ class MoonglishWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
-        refresh(context, goAsync())
+        work(context, goAsync()) { widget, done -> widget.onResized(done) }
     }
 
     override fun onDeleted(
         context: Context,
         appWidgetIds: IntArray,
     ) {
-        val pending = goAsync()
-        val widget = (context.applicationContext as? MoonglishApplication)?.widget
-        if (widget == null) {
-            pending?.finish()
-            return
-        }
-        widget.onDeleted(appWidgetIds) { pending?.finish() }
+        work(context, goAsync()) { widget, done -> widget.onDeleted(appWidgetIds, done) }
     }
 
     override fun onRestored(
@@ -61,17 +56,11 @@ class MoonglishWidgetProvider : AppWidgetProvider() {
         oldWidgetIds: IntArray,
         newWidgetIds: IntArray,
     ) {
-        val pending = goAsync()
-        val widget = (context.applicationContext as? MoonglishApplication)?.widget
-        if (widget == null) {
-            pending?.finish()
-            return
-        }
-        widget.onRestored(oldWidgetIds, newWidgetIds) { pending?.finish() }
+        work(context, goAsync()) { widget, done -> widget.onRestored(oldWidgetIds, newWidgetIds, done) }
     }
 
     override fun onDisabled(context: Context) {
-        (context.applicationContext as? MoonglishApplication)?.widget?.onAllRemoved()
+        work(context, goAsync()) { widget, done -> widget.onDisabled(done) }
     }
 
     companion object {
@@ -94,18 +83,25 @@ class WidgetMidnightReceiver : BroadcastReceiver() {
     }
 }
 
-/**
- * Pede o redesenho ao [WidgetUpdater] do processo e termina o recebedor quando ele acaba. [pending] é nulo
- * quando o método do provedor é chamado fora de um `onReceive` (testes).
- */
+/** Pede o redesenho ao [WidgetUpdater] do processo e termina o recebedor quando ele acaba. */
 private fun refresh(
     context: Context,
     pending: BroadcastReceiver.PendingResult?,
+) = work(context, pending) { widget, done -> widget.refresh(done) }
+
+/**
+ * Passa o trabalho ao [WidgetUpdater] do processo e termina o recebedor quando ele avisa (`done`), ou na hora sem
+ * o widget. [pending] é nulo quando o método do provedor é chamado fora de um `onReceive` (testes).
+ */
+private fun work(
+    context: Context,
+    pending: BroadcastReceiver.PendingResult?,
+    job: (widget: WidgetUpdater, done: () -> Unit) -> Unit,
 ) {
     val widget = (context.applicationContext as? MoonglishApplication)?.widget
     if (widget == null) {
         pending?.finish()
         return
     }
-    widget.refresh { pending?.finish() }
+    job(widget) { pending?.finish() }
 }

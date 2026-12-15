@@ -221,6 +221,12 @@ data class DailyGoalProgress(
     }
 }
 
+/** Se a meta do dia [date] (no fuso do celular) está cumprida ([met]). */
+data class GoalDay(
+    val date: LocalDate,
+    val met: Boolean,
+)
+
 /** Uma lição concluída no aparelho, no dia [localDate] do fuso do celular. */
 data class DayCompletion(
     /** `Idempotency-Key` da conclusão, o mesmo da fila. */

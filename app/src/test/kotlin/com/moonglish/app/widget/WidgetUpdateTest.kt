@@ -28,10 +28,13 @@ import com.moonglish.app.widget.WidgetHarness.lumi
 import com.moonglish.app.widget.WidgetHarness.shown
 import com.moonglish.app.widget.WidgetHarness.text
 import com.moonglish.app.widget.WidgetHarness.visibleTexts
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -114,6 +117,7 @@ class WidgetUpdateTest {
         stored: DailyProgressSnapshot,
         var placementDone: Boolean,
         responsiveLayouts: Boolean,
+        io: CoroutineDispatcher,
     ) {
         val store = MemoryStore(stored)
         var inputReads = 0
@@ -144,6 +148,7 @@ class WidgetUpdateTest {
                         progressOnDisk = { store.stored },
                     ),
                 scope = scope.backgroundScope,
+                ioDispatcher = io,
                 clock = clock,
                 zone = { zone },
                 responsiveLayouts = responsiveLayouts,
@@ -157,11 +162,13 @@ class WidgetUpdateTest {
         }
     }
 
+    /** O IO do teste roda na hora, no mesmo agendador ([io] troca, para ver o trabalho fora de quem chamou). */
     private fun TestScope.rig(
         stored: DailyProgressSnapshot = DailyProgressSnapshot(),
         placementDone: Boolean = true,
         responsiveLayouts: Boolean = true,
-    ) = Rig(this, stored, placementDone, responsiveLayouts)
+        io: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
+    ) = Rig(this, stored, placementDone, responsiveLayouts, io)
 
     private fun completion(
         lesson: String,
@@ -309,15 +316,14 @@ class WidgetUpdateTest {
             assertTrue(midnightAlarms().isEmpty())
 
             // Com o widget no estado inicial, que não depende do dia: também sem alarme.
-            WidgetHarness.addWidget(context)
+            val id = WidgetHarness.addWidget(context)
             assertTrue(midnightAlarms().isEmpty())
 
             // O último widget sai da tela: o alarme some.
             rig.placementDone = true
             rig.widget.refresh()
             assertEquals(1, midnightAlarms().size)
-            context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_DISABLED).setClass(context, MoonglishWidgetProvider::class.java))
-            idle()
+            WidgetHarness.removeWidget(context, id)
             assertTrue(midnightAlarms().isEmpty())
         }
 
@@ -456,6 +462,39 @@ class WidgetUpdateTest {
             assertEquals(listOf("Meta de hoje", "1 de 3 lições"), WidgetHarness.viewOf(context, id).visibleTexts())
             // No tamanho do médio, o launcher mostra o médio do mesmo RemoteViews, sem o app redesenhar.
             assertEquals(listOf("Meta de hoje", "1 de 3 lições", "5 dias", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+        }
+
+    @Test
+    fun fromAndroid12ResizingDoesNotWakeTheAppToRedraw() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = rig(DailyProgressSnapshot(dailyGoal = 3, completions = listOf(completion("l1")), streak = streakUntilYesterday(5)))
+            val id = WidgetHarness.addWidget(context)
+            val reads = rig.inputReads
+
+            // O launcher escolhe entre os dois desenhos que já estão no widget: o app não lê nem redesenha.
+            resize(id, widthDp = 336)
+            resize(id, widthDp = 160)
+
+            assertEquals(reads, rig.inputReads)
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições", "5 dias", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+        }
+
+    @Test
+    fun theRedrawTalksToTheSystemOnTheIoDispatcherNotOnTheCallersThread() =
+        runTest(UnconfinedTestDispatcher()) {
+            val io = StandardTestDispatcher(testScheduler)
+            val rig = rig(DailyProgressSnapshot(dailyGoal = 3, completions = listOf(completion("l1"))), io = io)
+
+            // O sistema pede o primeiro desenho; quem chamou (a thread principal) volta sem ler, desenhar nem agendar.
+            val id = WidgetHarness.addWidget(context)
+            assertEquals(0, rig.inputReads)
+            assertTrue(midnightAlarms().isEmpty())
+
+            // O trabalho roda no IO.
+            runCurrent()
+            assertEquals(1, rig.inputReads)
+            assertEquals("1 de 3 lições", WidgetHarness.viewOf(context, id).text(R.id.widget_goal))
+            assertEquals(at(today.plusDays(1), "00:00").toEpochMilli(), midnightAlarms().single().triggerAtMs)
         }
 
     @Test

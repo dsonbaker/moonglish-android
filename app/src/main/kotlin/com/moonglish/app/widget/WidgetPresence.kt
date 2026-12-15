@@ -17,8 +17,8 @@ import java.io.IOException
  * novo (`widget_added`); nunca vai em evento, log ou rede.
  */
 interface WidgetIdsStore {
-    /** Os ids guardados; vazio quando nada foi guardado ou o arquivo não pôde ser lido. */
-    suspend fun read(): Set<Int>
+    /** Os ids guardados: vazio quando nada foi guardado, nulo quando o arquivo não pôde ser lido. */
+    suspend fun read(): Set<Int>?
 
     suspend fun write(ids: Set<Int>)
 }
@@ -29,14 +29,14 @@ class DataStoreWidgetIdsStore(
 ) : WidgetIdsStore {
     private val key = stringSetPreferencesKey(KEY_IDS)
 
-    override suspend fun read(): Set<Int> =
+    override suspend fun read(): Set<Int>? =
         try {
             dataStore.data
                 .first()[key]
                 .orEmpty()
                 .mapNotNullTo(HashSet()) { it.toIntOrNull() }
         } catch (failure: IOException) {
-            emptySet()
+            null
         }
 
     override suspend fun write(ids: Set<Int>) {
@@ -58,10 +58,12 @@ class DataStoreWidgetIdsStore(
  * - `widget_added`: um id na tela que o app ainda não tinha visto ([onShown], a cada redesenho; o sistema pede o
  *   primeiro redesenho logo que o widget entra). O celular reiniciado ou o app atualizado redesenham os mesmos
  *   ids, que não contam de novo;
- * - `widget_removed`: o sistema avisou que o widget saiu ([onDeleted]);
+ * - `widget_removed`: um widget que o app conhecia saiu da tela ([onDeleted]);
  * - `widget_opened`: o toque no widget ou no botão abriu o app ([onOpened]).
  *
- * Um de cada vez ([lock]): o redesenho e a remoção podem chegar juntos.
+ * Sem a lista guardada (falha de leitura do [store]), nada sai e nada é gravado: contar tudo como novo
+ * repetiria `widget_added` de widgets já vistos. Um de cada vez ([lock]): o redesenho e a remoção podem chegar
+ * juntos.
  */
 class WidgetPresence(
     private val store: WidgetIdsStore,
@@ -73,7 +75,7 @@ class WidgetPresence(
     suspend fun onShown(ids: IntArray) {
         val added =
             lock.withLock {
-                val known = store.read()
+                val known = store.read() ?: return
                 val shown = ids.toSet()
                 if (shown != known) store.write(shown)
                 shown - known
@@ -81,14 +83,23 @@ class WidgetPresence(
         added.forEach { capture(WidgetEvents.WIDGET_ADDED) }
     }
 
-    /** O sistema tirou os widgets [ids] da tela inicial. */
-    suspend fun onDeleted(ids: IntArray) {
-        lock.withLock {
-            val known = store.read()
-            val left = known - ids.toSet()
-            if (left != known) store.write(left)
-        }
-        ids.forEach { capture(WidgetEvents.WIDGET_REMOVED) }
+    /**
+     * O aviso de que os widgets [ids] saíram da tela inicial, com os que o sistema ainda mostra ([onScreen]).
+     * Conta só os que o app conhecia e já não estão na tela: o provedor é exportado, e um aviso forjado com ids
+     * quaisquer (ou com um widget que segue na tela) não vira `widget_removed`.
+     */
+    suspend fun onDeleted(
+        ids: IntArray,
+        onScreen: IntArray,
+    ) {
+        val removed =
+            lock.withLock {
+                val known = store.read() ?: return
+                val gone = known.intersect(ids.toSet()) - onScreen.toSet()
+                if (gone.isNotEmpty()) store.write(known - gone)
+                gone
+            }
+        removed.forEach { capture(WidgetEvents.WIDGET_REMOVED) }
     }
 
     /**
@@ -100,7 +111,7 @@ class WidgetPresence(
         newIds: IntArray,
     ) {
         lock.withLock {
-            val known = store.read()
+            val known = store.read() ?: return
             val restored = known - oldIds.toSet() + newIds.toSet()
             if (restored != known) store.write(restored)
         }

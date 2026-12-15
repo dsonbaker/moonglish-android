@@ -104,6 +104,7 @@ class WidgetEventsConsentTest {
                 context = context,
                 inputs = { inputs },
                 scope = scope.backgroundScope,
+                ioDispatcher = UnconfinedTestDispatcher(scope.testScheduler),
                 clock = MovableClock(Instant.parse("2026-12-10T15:00:00Z")),
                 zone = { ZoneId.of("America/Sao_Paulo") },
                 presence = WidgetPresence(ids, ConsentAwareWidgetEvents(this.consent, controller)),
@@ -121,15 +122,8 @@ class WidgetEventsConsentTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
-    /** O sistema avisa o provedor que o widget [id] saiu da tela inicial. */
-    private fun remove(id: Int) {
-        context.sendBroadcast(
-            Intent(AppWidgetManager.ACTION_APPWIDGET_DELETED)
-                .setClass(context, MoonglishWidgetProvider::class.java)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
-        )
-        idle()
-    }
+    /** O aluno tira o widget [id] da tela inicial; o sistema avisa o provedor. */
+    private fun remove(id: Int) = WidgetHarness.removeWidget(context, id)
 
     /** Todos os gestos do aluno com o widget: adicionar, tocar e remover. */
     private fun addTapAndRemove(rig: Rig) {

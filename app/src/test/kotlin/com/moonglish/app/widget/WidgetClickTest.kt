@@ -41,6 +41,7 @@ import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
 import com.moonglish.app.widget.WidgetHarness.root
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -129,6 +130,7 @@ class WidgetClickTest {
                         )
                     },
                     scope = backgroundScope,
+                    ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                     clock = MovableClock(Instant.parse("2026-12-10T15:00:00Z")),
                     zone = { zone },
                 )
@@ -163,7 +165,7 @@ class WidgetClickTest {
                     consentViewModel = consentViewModel,
                     lessonViewModel = lessonViewModel,
                     reminderViewModel = reminderViewModel,
-                    reminderOpens = todayOpens,
+                    todayOpens = todayOpens,
                     notificationPermission = {},
                     openNotificationSettings = {},
                 )
@@ -235,7 +237,7 @@ class WidgetClickTest {
                     consentViewModel = consentViewModel,
                     lessonViewModel = lessonViewModel,
                     reminderViewModel = reminderViewModel,
-                    reminderOpens = todayOpens,
+                    todayOpens = todayOpens,
                     notificationPermission = {},
                     openNotificationSettings = {},
                 )
@@ -254,13 +256,14 @@ class WidgetClickTest {
     }
 
     /** O widget do app trocado por um com os eventos guardados aqui (sem consentimento envolvido: só o toque). */
-    private fun recordWidgetEvents(scope: kotlinx.coroutines.CoroutineScope): MutableList<String> {
+    private fun TestScope.recordWidgetEvents(): MutableList<String> {
         val events = mutableListOf<String>()
         (context as MoonglishApplication).widget =
             WidgetUpdater(
                 context = context,
                 inputs = { WidgetInputs.UNREADABLE },
-                scope = scope,
+                scope = backgroundScope,
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
                 presence = WidgetPresence(MemoryWidgetIds(), WidgetEventSink { events += it }),
             )
         return events
@@ -269,7 +272,7 @@ class WidgetClickTest {
     @Test
     fun mainActivityOpenedByTheWidgetBringsTodayAndSendsWidgetOpened() =
         runTest(UnconfinedTestDispatcher()) {
-            val events = recordWidgetEvents(backgroundScope)
+            val events = recordWidgetEvents()
             val fromWidget = WidgetLaunch.pendingIntent(context, WidgetState.Goal(1, 3, false))
             val intent = shadowOf(fromWidget).savedIntent
 
@@ -301,7 +304,7 @@ class WidgetClickTest {
     @Test
     fun mainActivityOpenedByTheWidgetBeforeThePlacementTestKeepsTheNormalOpening() =
         runTest(UnconfinedTestDispatcher()) {
-            val events = recordWidgetEvents(backgroundScope)
+            val events = recordWidgetEvents()
             val intent = shadowOf(WidgetLaunch.pendingIntent(context, WidgetState.Start)).savedIntent
 
             val controller = Robolectric.buildActivity(MainActivity::class.java, intent).create()
@@ -315,7 +318,7 @@ class WidgetClickTest {
     @Test
     fun aRecreatedActivityDoesNotCountTheSameTapAgain() =
         runTest(UnconfinedTestDispatcher()) {
-            val events = recordWidgetEvents(backgroundScope)
+            val events = recordWidgetEvents()
             val intent = shadowOf(WidgetLaunch.pendingIntent(context, WidgetState.Goal(1, 3, false))).savedIntent
             val controller = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
             assertEquals(1, events.size)

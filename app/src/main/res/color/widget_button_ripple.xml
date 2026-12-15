@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    O retorno ao toque do botão "Fazer lição" do widget (S-41): on-primary por cima do primary. O ripple do
+    sistema desenha com metade do alfa da cor, então 0.24 dá a camada de 12% do estado pressionado do Material 3.
+-->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:alpha="0.24" android:color="@color/moonglish_on_primary" />
+</selector>

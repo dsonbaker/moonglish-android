@@ -1,7 +1,10 @@
 package com.moonglish.app.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
+import android.os.Looper
 import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
@@ -34,6 +37,41 @@ internal object WidgetHarness {
 
     /** Põe um widget do Moonglish na tela inicial falsa; o sistema pede a primeira atualização ao provedor. */
     fun addWidget(context: Context): Int = widgets(context).createWidget(MoonglishWidgetProvider::class.java, R.layout.widget_small)
+
+    /** Os widgets do Moonglish na tela inicial falsa, como o sistema responde ao app. */
+    fun idsOnScreen(context: Context): Set<Int> =
+        AppWidgetManager
+            .getInstance(context)
+            .getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
+            .toSet()
+
+    /**
+     * O aluno tira o widget [id] da tela inicial falsa, como o sistema faz: o widget sai da lista de
+     * `getAppWidgetIds` e só depois o provedor recebe `APPWIDGET_DELETED` e, se era o último,
+     * `APPWIDGET_DISABLED`. O Robolectric não tem a remoção: o widget sai da tabela dele por reflexão.
+     */
+    fun removeWidget(
+        context: Context,
+        id: Int,
+    ) {
+        val shadow = widgets(context)
+        val infos =
+            shadow.javaClass
+                .getDeclaredField("widgetInfos")
+                .apply { isAccessible = true }
+                .get(shadow) as MutableMap<*, *>
+        val keys = infos.keys.iterator()
+        while (keys.hasNext()) if (keys.next() == id) keys.remove()
+        context.sendBroadcast(
+            Intent(AppWidgetManager.ACTION_APPWIDGET_DELETED)
+                .setClass(context, MoonglishWidgetProvider::class.java)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
+        )
+        if (idsOnScreen(context).isEmpty()) {
+            context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_DISABLED).setClass(context, MoonglishWidgetProvider::class.java))
+        }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
 
     /** O widget como o launcher o mostra agora. */
     fun viewOf(
@@ -163,13 +201,14 @@ internal object WidgetHarness {
     }
 }
 
-/** Os ids dos widgets já vistos, na memória. */
+/** Os ids dos widgets já vistos, na memória; com [unreadable], a leitura falha como a do arquivo. */
 class MemoryWidgetIds(
     var stored: Set<Int> = emptySet(),
 ) : WidgetIdsStore {
     var writes = 0
+    var unreadable = false
 
-    override suspend fun read(): Set<Int> = stored
+    override suspend fun read(): Set<Int>? = stored.takeUnless { unreadable }
 
     override suspend fun write(ids: Set<Int>) {
         writes++
