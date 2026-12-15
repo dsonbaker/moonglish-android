@@ -93,6 +93,21 @@ class FakeMoonglishApi : MoonglishApi {
         return appConfigResponse()
     }
 
+    /** Cada `deleteCurrentLearner`: o `Authorization` e o `Analytics-Distinct-Id` (nulo sem o cabeçalho). */
+    val deleteRequests = mutableListOf<Pair<String, String?>>()
+
+    /** Status de `deleteCurrentLearner`, um por chamada; o último se repete. */
+    val deleteStatuses = mutableListOf(204)
+
+    override suspend fun deleteCurrentLearner(
+        authorization: String,
+        analyticsDistinctId: String?,
+    ): Response<Unit> {
+        deleteRequests += authorization to analyticsDistinctId
+        val status = if (deleteStatuses.size > 1) deleteStatuses.removeAt(0) else deleteStatuses.single()
+        return if (status in 200..299) Response.success(status, Unit) else Response.error(status, "".toResponseBody())
+    }
+
     override suspend fun createAnonymousLearner(request: AnonymousLearnerRequest): Response<AnonymousLearnerSessionDto> {
         anonymousRequests += request
         anonymousError?.let { throw it }

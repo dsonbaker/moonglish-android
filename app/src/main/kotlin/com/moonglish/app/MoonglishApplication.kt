@@ -8,7 +8,13 @@ import com.moonglish.app.analytics.ConsentAwareReminderEvents
 import com.moonglish.app.analytics.ConsentAwareWidgetEvents
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.PostHogSdk
+import com.moonglish.app.analytics.PostHogStoredDistinctId
 import com.moonglish.app.analytics.bindAnalyticsToConsent
+import com.moonglish.app.data.account.AccountDeletion
+import com.moonglish.app.data.account.AccountDeletionMarker
+import com.moonglish.app.data.account.AndroidDeviceData
+import com.moonglish.app.data.account.LocalDataWipe
+import com.moonglish.app.data.account.LocalDataWiper
 import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.reminder.ReminderRepository
@@ -19,6 +25,9 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withTimeoutOrNull
 
 open class MoonglishApplication : Application() {
     /**
@@ -73,8 +82,35 @@ open class MoonglishApplication : Application() {
     lateinit var onboarding: OnboardingRepository
         private set
 
+    /**
+     * O pedido de exclusão da conta (S-27), com o id do PostHog lido do aparelho sem iniciar o SDK (E4). Criado no
+     * primeiro uso.
+     */
+    val accountDeletion: AccountDeletion by lazy {
+        container.createAccountDeletion(PostHogStoredDistinctId(this, analyticsSettings.apiKey))
+    }
+
+    /** A limpeza do celular depois do 204 da exclusão (S-27). Criada no primeiro uso. */
+    val localDataWipe: LocalDataWiper by lazy {
+        container.createLocalDataWipe(
+            stopBackgroundWork = ::stopBackgroundWork,
+            analytics = analytics,
+            redrawWidget = { widget.showFreshInstall() },
+        )
+    }
+
+    private val analyticsSettings by lazy {
+        AnalyticsSettings(apiKey = BuildConfig.POSTHOG_API_KEY, host = BuildConfig.POSTHOG_HOST)
+    }
+
+    /** A conta foi excluída antes desta subida do processo: a S-02 mostra "Conta e dados excluídos." uma vez (P6). */
+    private var accountDeletedNotice = false
+
     override fun onCreate() {
         super.onCreate()
+        // Conta excluída (S-27): antes de abrir qualquer arquivo, o celular é limpo de novo. Termina uma limpeza que o
+        // processo anterior não acabou e apaga o que tenha sido gravado entre ela e o fim dele.
+        accountDeletedNotice = LocalDataWipe.finishAfterProcessStart(AccountDeletionMarker.of(this), AndroidDeviceData(this))
         container =
             AppContainer(
                 context = this,
@@ -89,14 +125,7 @@ open class MoonglishApplication : Application() {
         // no "Aceitar" da S-40 ou no interruptor da Conta). Antes disso, nenhum contato com ele.
         analytics =
             ConsentGatedAnalyticsController(
-                PostHogSdk(
-                    context = this,
-                    settings =
-                        AnalyticsSettings(
-                            apiKey = BuildConfig.POSTHOG_API_KEY,
-                            host = BuildConfig.POSTHOG_HOST,
-                        ),
-                ),
+                PostHogSdk(context = this, settings = analyticsSettings),
             )
         appScope.bindAnalyticsToConsent(container.consentRepository, analytics)
         // A meta diária lê o que ficou guardado e conversa com o servidor na abertura do app e a cada volta da
@@ -131,6 +160,26 @@ open class MoonglishApplication : Application() {
             )
     }
 
+    /**
+     * Devolve se a S-02 tem de mostrar "Conta e dados excluídos." (P6) e esquece o aviso e a marca da exclusão: uma vez
+     * só, na primeira tela depois da exclusão.
+     */
+    fun takeAccountDeletedNotice(): Boolean {
+        if (!accountDeletedNotice) return false
+        accountDeletedNotice = false
+        AccountDeletionMarker.of(this).clear()
+        return true
+    }
+
+    /**
+     * Para todo o trabalho de fundo do processo antes da limpeza da conta excluída (S-27): filas de envio, meta diária,
+     * lembrete, widget e o vínculo da análise com a escolha. Depois disso, nada do que ainda pedir o escopo do processo
+     * roda, e o processo termina logo em seguida. Espera as tarefas pararem por até [STOP_TIMEOUT_MILLIS].
+     */
+    private suspend fun stopBackgroundWork() {
+        withTimeoutOrNull(STOP_TIMEOUT_MILLIS) { appScope.coroutineContext.job.cancelAndJoin() }
+    }
+
     /** A escala da fonte do celular no último desenho do widget (pequeno e médio têm um desenho para fonte grande). */
     private var widgetFontScale = 0f
 
@@ -155,5 +204,6 @@ open class MoonglishApplication : Application() {
 
     private companion object {
         const val LOG_TAG = "Moonglish"
+        const val STOP_TIMEOUT_MILLIS = 2_000L
     }
 }

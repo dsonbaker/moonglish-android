@@ -63,6 +63,9 @@ data class WidgetInputs(
     companion object {
         /** Nada pôde ser lido: o widget mostra o estado inicial, e abrir o app regrava os dados. */
         val UNREADABLE = WidgetInputs(placementDone = false, progress = null)
+
+        /** O aparelho de uma instalação nova: nada feito ainda (também depois da conta excluída, S-27). */
+        val FRESH_INSTALL = WidgetInputs(placementDone = false, progress = null)
     }
 }
 

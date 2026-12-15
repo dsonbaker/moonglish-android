@@ -11,6 +11,7 @@ import androidx.activity.viewModels
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.moonglish.app.data.reminder.ReminderLaunch
@@ -26,6 +27,12 @@ class MainActivity : ComponentActivity() {
      * próxima lição na tela.
      */
     private var todayOpens by mutableIntStateOf(0)
+
+    /**
+     * A conta acabou de ser excluída (S-27): a S-02 mostra "Conta e dados excluídos." uma vez (P6). Vem da marca da
+     * exclusão, lida na subida do processo, e não de um extra da intenção, que outro app poderia mandar.
+     */
+    private var accountDeletedNotice by mutableStateOf(false)
 
     /** A primeira abertura (Teste de nível): decide a primeira tela (L7) e conduz S-02, S-03 e S-04. */
     private val onboarding: OnboardingViewModel by viewModels { OnboardingViewModel.Factory }
@@ -44,15 +51,25 @@ class MainActivity : ComponentActivity() {
         (application as MoonglishApplication).opening.onActivityCreated()
         // Recriada (processo restaurado), a mesma intenção não conta como outro toque na notificação.
         if (savedInstanceState == null) onTodayRequest(intent)
+        accountDeletedNotice =
+            savedInstanceState?.getBoolean(KEY_ACCOUNT_DELETED_NOTICE)
+                ?: (application as MoonglishApplication).takeAccountDeletedNotice()
         setContent {
             MoonglishTheme {
                 MoonglishRoot(
                     privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
                     todayOpens = todayOpens,
                     onboardingViewModel = onboarding,
+                    accountDeletedNotice = accountDeletedNotice,
+                    onAccountDeletedNoticeShown = { accountDeletedNotice = false },
                 )
             }
         }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putBoolean(KEY_ACCOUNT_DELETED_NOTICE, accountDeletedNotice)
     }
 
     override fun onStart() {
@@ -94,5 +111,9 @@ class MainActivity : ComponentActivity() {
         val template = ReminderLaunch.templateFrom(intent) ?: return
         (application as MoonglishApplication).reminder.onNotificationOpened(template)
         todayOpens++
+    }
+
+    private companion object {
+        const val KEY_ACCOUNT_DELETED_NOTICE = "account_deleted_notice"
     }
 }

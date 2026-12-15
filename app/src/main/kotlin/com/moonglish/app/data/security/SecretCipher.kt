@@ -3,8 +3,10 @@ package com.moonglish.app.data.security
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import java.io.IOException
 import java.security.GeneralSecurityException
 import java.security.KeyStore
+import java.security.ProviderException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -74,12 +76,29 @@ class KeystoreSecretCipher(
         return generator.generateKey()
     }
 
-    private companion object {
-        const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        const val DEFAULT_KEY_ALIAS = "moonglish_learner_session"
-        const val TRANSFORMATION = "AES/GCM/NoPadding"
-        const val IV_LENGTH_BYTES = 12
-        const val TAG_LENGTH_BITS = 128
-        const val KEY_SIZE_BITS = 256
+    companion object {
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val DEFAULT_KEY_ALIAS = "moonglish_learner_session"
+
+        /**
+         * Apaga a chave [keyAlias] do Keystore (conta excluída, S-27): o que ela cifrou fica ilegível, e a próxima sessão
+         * nasce com uma chave nova. Sem Keystore (ou sem a chave), não faz nada.
+         */
+        fun deleteKey(keyAlias: String = DEFAULT_KEY_ALIAS) {
+            try {
+                KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }.deleteEntry(keyAlias)
+            } catch (unavailable: GeneralSecurityException) {
+                // Sem Keystore neste aparelho: não há chave para apagar.
+            } catch (unavailable: IOException) {
+                // Keystore ilegível: os dados cifrados já foram apagados com os arquivos.
+            } catch (unavailable: ProviderException) {
+                // Falha do Keystore em alguns aparelhos: idem.
+            }
+        }
+
+        private const val TRANSFORMATION = "AES/GCM/NoPadding"
+        private const val IV_LENGTH_BYTES = 12
+        private const val TAG_LENGTH_BITS = 128
+        private const val KEY_SIZE_BITS = 256
     }
 }

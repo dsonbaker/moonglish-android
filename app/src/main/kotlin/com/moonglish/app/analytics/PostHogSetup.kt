@@ -120,6 +120,10 @@ class PostHogSdk(
         instance?.let(PostHogEventQueue::discard)
     }
 
+    override fun reset() {
+        instance?.reset()
+    }
+
     override fun capture(
         event: String,
         properties: Map<String, Any>,

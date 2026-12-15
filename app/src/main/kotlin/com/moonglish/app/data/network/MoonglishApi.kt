@@ -2,6 +2,7 @@ package com.moonglish.app.data.network
 
 import retrofit2.Response
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.PATCH
@@ -11,7 +12,7 @@ import retrofit2.http.Path
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
  * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura), o teste de nível e o
- * "Sou iniciante" e a configuração do app.
+ * "Sou iniciante", a configuração do app e a exclusão do aluno.
  */
 interface MoonglishApi {
     /**
@@ -30,6 +31,18 @@ interface MoonglishApi {
     suspend fun createAnonymousLearner(
         @Body request: AnonymousLearnerRequest,
     ): Response<AnonymousLearnerSessionDto>
+
+    /**
+     * Exclui o aluno do token e tudo ligado a ele (`deleteCurrentLearner`, S-27), só depois da confirmação do aluno. Sem
+     * corpo. [analyticsDistinctId] é o id anônimo do PostHog (cabeçalho `Analytics-Distinct-Id`, P-D1 e E4); `null`
+     * não manda o cabeçalho. Vem com a resposta inteira porque só o 204 conta como exclusão feita (P9): quem chama
+     * trata o resto.
+     */
+    @DELETE("v1/learners/me")
+    suspend fun deleteCurrentLearner(
+        @Header("Authorization") authorization: String,
+        @Header("Analytics-Distinct-Id") analyticsDistinctId: String?,
+    ): Response<Unit>
 
     /** Lições em ordem fixa, com o estado para o aluno do token. */
     @GET("v1/lessons")

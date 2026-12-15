@@ -5,6 +5,7 @@ import com.moonglish.app.data.network.MoonglishApi
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import retrofit2.HttpException
+import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -51,9 +52,29 @@ class LearnerRepository(
      */
     suspend fun hasSessionFromBeforeThisProcess(): Boolean = mutex.withLock { sessionAtProcessStart ?: (readStore().session != null) }
 
-    /** Token válido para `Authorization: Bearer`. Com [forceRefresh], pede um novo à API. */
+    /**
+     * O aluno foi excluído no servidor neste processo (204 do `DELETE /v1/learners/me`, S-27). Daqui em diante nenhum
+     * pedido renova o token: renovar com o mesmo `installation_id` criaria outro aluno antes de o celular ser limpo.
+     */
+    @Volatile
+    var isDeleted: Boolean = false
+        private set
+
+    /**
+     * Marca o aluno como excluído ([isDeleted]). Quem chama é a exclusão, logo depois do 204; as filas que ainda tentarem
+     * enviar recebem [LearnerDeletedException] (uma falha de rede para elas) e o que estava nelas é apagado com o resto.
+     */
+    fun markDeleted() {
+        isDeleted = true
+    }
+
+    /**
+     * Token válido para `Authorization: Bearer`. Com [forceRefresh], pede um novo à API. Depois da exclusão
+     * ([isDeleted]), lança [LearnerDeletedException] sem pedir nada.
+     */
     suspend fun accessToken(forceRefresh: Boolean = false): String =
         mutex.withLock {
+            if (isDeleted) throw LearnerDeletedException()
             val stored = readStore()
             val session = stored.session
             if (!forceRefresh && session != null && session.isUsableAt(clock.instant())) {
@@ -112,3 +133,6 @@ class LearnerRepository(
         val EXPIRY_MARGIN: Duration = Duration.ofMinutes(1)
     }
 }
+
+/** O aluno deste aparelho já foi excluído no servidor: nenhum pedido sai mais com ele, nem a renovação do token. */
+class LearnerDeletedException : IOException("aluno excluído")

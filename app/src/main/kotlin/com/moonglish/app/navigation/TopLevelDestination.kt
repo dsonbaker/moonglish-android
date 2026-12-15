@@ -30,6 +30,10 @@ data object AboutRoute : NavKey
 @Serializable
 data object LicensesRoute : NavKey
 
+/** S-27 Excluir conta e dados, empilhada na aba Conta (telas da loja, ticket 04). */
+@Serializable
+data object DeleteAccountRoute : NavKey
+
 /** A licença de uma biblioteca da S-26, pela chave `grupo:artefato:versão`. */
 @Serializable
 data class LicenseRoute(

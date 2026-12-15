@@ -569,6 +569,10 @@
     <string name="account_about_title">Sobre</string>
     <string name="account_about_body">Versão, termos e licenças</string>
 
+    <!-- S-08 Conta: "Excluir conta e dados" num grupo só dela, no fim da lista (telas-da-loja/estados.md, seção 4). -->
+    <string name="account_delete_title">Excluir conta e dados</string>
+    <string name="account_delete_body">Apaga seu progresso e suas respostas</string>
+
     <!-- S-25 Sobre e S-26 Licenças (telas-da-loja/estados.md, seção 8). A Política usa account_privacy_link. -->
     <string name="about_title">Sobre</string>
     <string name="about_back_a11y">Voltar</string>
@@ -584,6 +588,30 @@
         <item quantity="one">O Moonglish usa %1$d biblioteca de código aberto. Toque numa para ler a licença.</item>
         <item quantity="other">O Moonglish usa %1$d bibliotecas de código aberto. Toque numa para ler a licença.</item>
     </plurals>
+
+    <!-- S-27 Excluir conta (telas-da-loja/estados.md, seção 9; textos.md). Confirmação por diálogo (P1 A). delete_done é
+         o snackbar da S-02 depois da exclusão (P6 A). O erro usa common_retry no botão. -->
+    <string name="delete_title">Excluir conta e dados</string>
+    <string name="delete_back_a11y">Voltar</string>
+    <string name="delete_intro">A exclusão apaga do celular e do servidor do Moonglish:</string>
+    <string name="delete_item_progress">Seu progresso: lições feitas, sequência e meta diária</string>
+    <string name="delete_item_answers">Suas respostas nas lições e no teste de nível</string>
+    <string name="delete_item_support">Suas mensagens para o suporte</string>
+    <string name="delete_item_device">O histórico deste aparelho, como o lembrete e as suas escolhas de privacidade</string>
+    <string name="delete_item_analytics">Os dados de uso enviados ao PostHog, se você aceitou a análise de uso</string>
+    <string name="delete_immediate">A exclusão é imediata e não tem volta. Não dá para recuperar nada depois.</string>
+    <string name="delete_restart">Se quiser usar o Moonglish de novo, você começa do zero, com um novo teste de nível.</string>
+    <string name="delete_reports">Os problemas que você reportou nas lições continuam com a equipe, sem nenhum vínculo com você.</string>
+    <string name="delete_button">Excluir conta e dados</string>
+    <string name="delete_confirm_title">Excluir conta e dados agora?</string>
+    <string name="delete_confirm_body">Tudo o que está na lista é apagado agora, sem volta.</string>
+    <string name="delete_confirm_action">Excluir</string>
+    <string name="delete_confirm_cancel">Cancelar</string>
+    <string name="delete_deleting">Excluindo</string>
+    <string name="delete_deleting_a11y">Excluindo sua conta e seus dados</string>
+    <string name="delete_error">Não deu para excluir a conta. Nada foi apagado. Toque em Tentar de novo.</string>
+    <string name="delete_offline">Sem internet. Nada foi apagado. Quando a conexão voltar, toque em Tentar de novo.</string>
+    <string name="delete_done">Conta e dados excluídos.</string>
 
     <!-- S-40 Consentimento de análise de uso (estados.md, seção 18.6; texto completo em telas-da-loja/textos.md, E1).
          Ordem da lista: lições, teste de nível, respostas, etapas, reportes, meta, lembrete, widget. -->

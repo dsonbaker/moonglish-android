@@ -49,6 +49,17 @@ interface AnalyticsSdk {
         event: String,
         properties: Map<String, Any>,
     )
+
+    /**
+     * Esquece o aparelho no SDK já iniciado (`reset()` do PostHog: id anônimo, sessão e propriedades guardadas), para a
+     * conta excluída (S-27). Padrão: nada, para os SDKs falsos dos testes que não tratam da exclusão.
+     */
+    fun reset() = Unit
+}
+
+/** O que a exclusão da conta pede à análise de uso no aparelho (S-27). */
+fun interface AnalyticsForget {
+    fun forget()
 }
 
 /**
@@ -71,7 +82,8 @@ interface AnalyticsSdk {
 class ConsentGatedAnalyticsController(
     private val sdk: AnalyticsSdk,
 ) : AnalyticsController,
-    AnalyticsEvents {
+    AnalyticsEvents,
+    AnalyticsForget {
     private var started = false
     private var enabled = false
     private val applied = CompletableDeferred<Unit>()
@@ -98,6 +110,21 @@ class ConsentGatedAnalyticsController(
             sdk.optOut()
             sdk.discardQueue()
         }
+    }
+
+    /**
+     * A conta foi excluída (S-27): com o SDK iniciado, barra a captura (`optOut()`, que também impede o `reset()` de
+     * buscar flags no PostHog), descarta a fila sem enviar e esquece o aparelho (`reset()`). Os arquivos do SDK são
+     * apagados depois, com o resto do aparelho. Sem o SDK iniciado (análise nunca aceita neste processo), não há nada
+     * na memória e o SDK continua sem contato com o PostHog.
+     */
+    @Synchronized
+    override fun forget() {
+        enabled = false
+        if (!started) return
+        sdk.optOut()
+        sdk.discardQueue()
+        sdk.reset()
     }
 
     @Synchronized

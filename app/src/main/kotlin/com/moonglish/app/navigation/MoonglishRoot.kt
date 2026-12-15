@@ -27,6 +27,9 @@ fun MoonglishRoot(
     todayOpens: Int = 0,
     onboardingViewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory),
     appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
+    /** A conta acabou de ser excluída: a S-02 mostra "Conta e dados excluídos." (P6) e avisa [onAccountDeletedNoticeShown]. */
+    accountDeletedNotice: Boolean = false,
+    onAccountDeletedNoticeShown: () -> Unit = {},
 ) {
     val state by onboardingViewModel.uiState.collectAsStateWithLifecycle()
     if (state == OnboardingUiState.Today) {
@@ -47,6 +50,8 @@ fun MoonglishRoot(
             privacyPolicyUrl = WebLinks.from(appConfig, privacyPolicyUrl).privacyPolicyUrlOr(privacyPolicyUrl),
             modifier = modifier,
             placementPlayer = placementPlayer,
+            accountDeletedNotice = accountDeletedNotice,
+            onAccountDeletedNoticeShown = onAccountDeletedNoticeShown,
         )
     }
 }

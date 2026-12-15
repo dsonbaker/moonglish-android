@@ -42,6 +42,9 @@ object AccountTestTags {
 
     /** A linha "Sobre" do grupo Ajuda e informações, que abre a S-25. */
     const val ABOUT = "account_about"
+
+    /** A linha "Excluir conta e dados", no grupo dela no fim da Conta, que abre a S-27. */
+    const val DELETE = "account_delete"
 }
 
 /**

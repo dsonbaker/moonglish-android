@@ -77,8 +77,9 @@ object AccountGoalTestTags {
 /**
  * S-08 Conta (estados.md do Progresso diário, seção 10; Q8; telas da loja, estados.md seção 4): o título, o grupo
  * "Prática diária" no topo com a "Meta diária", o grupo "Privacidade e dados" (S-22 dentro da Conta, P2 A) e o grupo
- * "Ajuda e informações" com "Sobre" ([onOpenAbout], S-25). O aviso "Conta chega em breve" saiu (P5 A). Ajuda entra no
- * ticket 03 e "Excluir conta e dados" no ticket 04, cada uma com a sua tela. "Notificações" (ticket 04 do Progresso
+ * "Ajuda e informações" com "Sobre" ([onOpenAbout], S-25) e, no fim, "Excluir conta e dados" num grupo só dela
+ * ([onOpenDeleteAccount], S-27), no mesmo estilo das outras linhas (`on-surface`): fácil de achar, sem parecer alarme.
+ * O aviso "Conta chega em breve" saiu (P5 A). Ajuda entra no ticket 03. "Notificações" (ticket 04 do Progresso
  * diário) mostra o estado do lembrete ([notifications]) e abre a S-20 ([onOpenNotifications]).
  *
  * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração, P-D2), a linha da Política some. Sem carregando, erro
@@ -99,6 +100,7 @@ fun AccountScreen(
     notifications: NotificationsValue = NotificationsValue.Off,
     onOpenNotifications: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
+    onOpenDeleteAccount: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -131,6 +133,7 @@ fun AccountScreen(
             onOpenPrivacyPolicy = onOpenPrivacyPolicy,
         )
         AccountInfoSection(onOpenAbout = onOpenAbout)
+        AccountDeleteSection(onOpenDeleteAccount = onOpenDeleteAccount)
         Spacer(Modifier.height(MoonglishSpacing.md))
     }
     if (sheetOpen) {
@@ -152,6 +155,20 @@ private fun AccountInfoSection(onOpenAbout: () -> Unit) {
             trailing = SettingsRowTrailing.CHEVRON,
             onClick = onOpenAbout,
             modifier = Modifier.testTag(AccountTestTags.ABOUT),
+        )
+    }
+}
+
+/** Grupo sem cabeçalho no fim da Conta (telas da loja, estados.md seção 4): só "Excluir conta e dados", que abre a S-27. */
+@Composable
+private fun AccountDeleteSection(onOpenDeleteAccount: () -> Unit) {
+    SettingsGroup(header = null) {
+        SettingsRow(
+            title = stringResource(R.string.account_delete_title),
+            supporting = stringResource(R.string.account_delete_body),
+            trailing = SettingsRowTrailing.CHEVRON,
+            onClick = onOpenDeleteAccount,
+            modifier = Modifier.testTag(AccountTestTags.DELETE),
         )
     }
 }

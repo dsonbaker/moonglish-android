@@ -4,6 +4,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
+import com.moonglish.app.data.account.AccountDeletionResult
 import com.moonglish.app.data.config.AppConfig
 import com.moonglish.app.data.consent.AnalyticsConsent
 import com.moonglish.app.data.consent.ConsentPreferences
@@ -12,6 +13,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.about.AppConfigViewModel
 import com.moonglish.app.feature.about.AppVersion
+import com.moonglish.app.feature.account.DeleteAccountViewModel
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.progress.ProgressViewModel
 import com.moonglish.app.feature.today.TodayViewModel
@@ -31,6 +33,13 @@ val STORE_TEST_VERSION = AppVersion(name = "0.1.0", code = 1)
 fun ComposeContentTestRule.setStoreApp(
     linkOpener: LinkOpener,
     appConfig: FakeAppConfigSource = FakeAppConfigSource(contractAppConfig()),
+    // A S-27 sem rede de verdade nem limpeza do celular: cada teste que exclui passa a dele.
+    deleteAccountViewModel: DeleteAccountViewModel =
+        DeleteAccountViewModel(
+            deletion = { AccountDeletionResult.Failed(offline = false) },
+            wipe = {},
+            restarter = {},
+        ),
 ) {
     val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
     val todayViewModel = TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor())
@@ -48,6 +57,7 @@ fun ComposeContentTestRule.setStoreApp(
                 lessonViewModel = lessonViewModel,
                 progressViewModel = progressViewModel,
                 appConfigViewModel = appConfigViewModel,
+                deleteAccountViewModel = deleteAccountViewModel,
                 appVersion = STORE_TEST_VERSION,
             )
         }

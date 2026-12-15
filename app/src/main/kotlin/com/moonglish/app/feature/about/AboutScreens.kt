@@ -234,17 +234,18 @@ fun LicenseScreen(
 /**
  * Destino empilhado na Conta (telas da loja, estados.md seção 3): barra em `surface` só com o voltar e o título no
  * começo do conteúdo, em `screen-title`, cabeçalho e título do painel, quebrando linha em vez de cortar. O conteúdo
- * rola inteiro.
+ * rola inteiro. Com [backEnabled] falso (a S-27 excluindo), o voltar fica travado.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun DestinationScaffold(
+internal fun DestinationScaffold(
     title: String,
     backLabel: String,
     onBack: () -> Unit,
     screenTag: String,
     backTag: String,
     modifier: Modifier = Modifier,
+    backEnabled: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -258,7 +259,11 @@ private fun DestinationScaffold(
             title = {},
             navigationIcon = {
                 // Alvo de 48 dp (size.touch-min), como os outros botões de ícone do app.
-                IconButton(onClick = onBack, modifier = Modifier.size(MoonglishSize.touchMin).testTag(backTag)) {
+                IconButton(
+                    onClick = onBack,
+                    enabled = backEnabled,
+                    modifier = Modifier.size(MoonglishSize.touchMin).testTag(backTag),
+                ) {
                     Icon(painter = painterResource(R.drawable.ic_arrow_back), contentDescription = backLabel)
                 }
             },

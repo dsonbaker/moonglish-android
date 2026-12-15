@@ -88,6 +88,8 @@ import com.moonglish.app.feature.about.LicenseScreen
 import com.moonglish.app.feature.about.LicensesScreen
 import com.moonglish.app.feature.about.LicensesViewModel
 import com.moonglish.app.feature.account.AccountScreen
+import com.moonglish.app.feature.account.DeleteAccountScreen
+import com.moonglish.app.feature.account.DeleteAccountViewModel
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.consent.ConsentSheet
@@ -164,6 +166,7 @@ fun MoonglishApp(
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
     progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
     appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
+    deleteAccountViewModel: DeleteAccountViewModel = viewModel(factory = DeleteAccountViewModel.Factory),
     appVersion: AppVersion = AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
     todayOpens: Int = 0,
     notificationRationale: () -> Boolean = rememberNotificationRationale(),
@@ -175,6 +178,12 @@ fun MoonglishApp(
 ) {
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
+    // O voltar da barra e o do sistema. Na S-27, o voltar fica travado enquanto a exclusão está em andamento, e sair
+    // dela esquece o erro (a próxima visita pede a confirmação de novo, estados.md seção 9).
+    val goBack: () -> Unit = {
+        val top = navigationState.backStacks.getValue(navigationState.currentDestination).lastOrNull()
+        if (top != DeleteAccountRoute || deleteAccountViewModel.onLeave()) navigator.goBack()
+    }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
@@ -414,6 +423,17 @@ fun MoonglishApp(
                     notifications = reminderState.notificationsValue,
                     onOpenNotifications = { navigator.navigate(NotificationsRoute) },
                     onOpenAbout = { navigator.navigate(AboutRoute) },
+                    onOpenDeleteAccount = { navigator.navigate(DeleteAccountRoute) },
+                )
+            }
+            entry(DeleteAccountRoute) {
+                val deleteState by deleteAccountViewModel.uiState.collectAsStateWithLifecycle()
+                DeleteAccountScreen(
+                    state = deleteState,
+                    onBack = goBack,
+                    onDeleteClick = deleteAccountViewModel::onDeleteClick,
+                    onConfirm = deleteAccountViewModel::onConfirm,
+                    onCancel = deleteAccountViewModel::onCancel,
                 )
             }
             entry(AboutRoute) {
@@ -501,7 +521,7 @@ fun MoonglishApp(
                 Box(Modifier.fillMaxSize().consumeWindowInsets(navigationSuiteInsets(layoutType))) {
                     NavDisplay(
                         entries = navigationState.toDecoratedEntries(entryProvider),
-                        onBack = navigator::goBack,
+                        onBack = goBack,
                         // Troca de aba por esmaecimento curto (motion.duration.short), sem deslizar.
                         transitionSpec = { tabFade() },
                         popTransitionSpec = { tabFade() },

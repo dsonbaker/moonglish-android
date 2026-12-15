@@ -4,9 +4,16 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
+import com.moonglish.app.analytics.AnalyticsDistinctIdSource
 import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.analytics.AnalyticsForget
 import com.moonglish.app.analytics.ReminderEventSink
 import com.moonglish.app.analytics.WidgetEventSink
+import com.moonglish.app.data.account.AccountDeletion
+import com.moonglish.app.data.account.AccountDeletionMarker
+import com.moonglish.app.data.account.AndroidDeviceData
+import com.moonglish.app.data.account.LocalDataWipe
+import com.moonglish.app.data.account.NetworkAccountDeletion
 import com.moonglish.app.data.attempts.AttemptQueue
 import com.moonglish.app.data.attempts.CorrectExercises
 import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
@@ -335,6 +342,64 @@ class AppContainer(
 
     /** A lista de licenças de código aberto gerada no build (S-26), lida dos assets fora da thread principal. */
     val ossLicenses: OssLicensesSource by lazy { AssetOssLicensesSource(appContext.assets, Dispatchers.IO) }
+
+    /**
+     * Todos os arquivos DataStore do app, para a exclusão da conta (S-27) esvaziar cada um. Um DataStore novo entra
+     * aqui; os arquivos de um que fique de fora são apagados mesmo assim pela limpeza de `files/`.
+     */
+    internal val localDataStores: List<DataStore<Preferences>>
+        get() =
+            with(appContext) {
+                listOf(
+                    learnerSessionDataStore,
+                    consentDataStore,
+                    attemptQueueDataStore,
+                    completionQueueDataStore,
+                    dailyProgressDataStore,
+                    reminderDataStore,
+                    inARowDataStore,
+                    answeredExercisesDataStore,
+                    swipeHintDataStore,
+                    shownNumbersDataStore,
+                    onboardingDataStore,
+                    appConfigDataStore,
+                    widgetDataStore,
+                )
+            }
+
+    /**
+     * O pedido de exclusão da conta (S-27): `DELETE /v1/learners/me` com o id do PostHog lido por [distinctId], sem
+     * iniciar o SDK (E4). Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
+     */
+    fun createAccountDeletion(distinctId: AnalyticsDistinctIdSource): AccountDeletion =
+        NetworkAccountDeletion(
+            api = api,
+            learner = learnerRepository,
+            json = NetworkModule.json,
+            distinctId = distinctId,
+            isOnline = connectivity::isOnline,
+            ioDispatcher = Dispatchers.IO,
+        )
+
+    /**
+     * A limpeza do celular depois da exclusão (S-27): para o trabalho de fundo ([stopBackgroundWork]), esquece o aparelho
+     * na análise de uso ([analytics]), esvazia os [localDataStores], apaga alarmes, avisos, arquivos e a chave do
+     * Keystore, e redesenha o widget como instalação nova ([redrawWidget]).
+     */
+    fun createLocalDataWipe(
+        stopBackgroundWork: suspend () -> Unit,
+        analytics: AnalyticsForget,
+        redrawWidget: suspend () -> Unit,
+    ): LocalDataWipe =
+        LocalDataWipe(
+            marker = AccountDeletionMarker.of(appContext),
+            stopBackgroundWork = stopBackgroundWork,
+            analytics = analytics,
+            dataStores = localDataStores,
+            device = AndroidDeviceData(appContext),
+            redrawWidget = redrawWidget,
+            ioDispatcher = Dispatchers.IO,
+        )
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

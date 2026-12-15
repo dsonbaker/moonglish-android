@@ -156,6 +156,18 @@ class WidgetUpdater(
         }
     }
 
+    /**
+     * A conta foi excluída (S-27): os widgets na tela mostram o estado de uma instalação nova ("Abra o Moonglish para
+     * começar"), sem ler nada do aparelho nem da memória (que ainda tem a meta do aluno excluído), e o alarme da
+     * meia-noite sai. Sem eventos e sem gravar os ids: o arquivo `widget` acabou de ser apagado. Espera o redesenho
+     * terminar, até [timeoutMillis].
+     */
+    suspend fun showFreshInstall() {
+        withTimeoutOrNull(timeoutMillis) {
+            lock.withLock { withContext(ioDispatcher) { draw(fixed = WidgetInputs.FRESH_INSTALL) } }
+        }
+    }
+
     /** Redesenha a cada mudança de [changes] depois do valor atual (o de agora já está na tela ou vem pela abertura). */
     fun watch(changes: Flow<*>): Job = scope.launch { changes.drop(1).collect { refresh() } }
 
@@ -247,7 +259,8 @@ class WidgetUpdater(
     /** Redesenha e devolve os ids dos widgets na tela, fora da thread de quem chamou ([ioDispatcher]). */
     private suspend fun redraw(): IntArray = withContext(ioDispatcher) { draw() }
 
-    private suspend fun draw(): IntArray {
+    /** Desenha com [fixed] no lugar dos dados do aparelho quando ele vem. */
+    private suspend fun draw(fixed: WidgetInputs? = null): IntArray {
         val manager = AppWidgetManager.getInstance(context) ?: return IntArray(0)
         val ids = widgetIds()
         if (ids.isEmpty()) {
@@ -256,7 +269,7 @@ class WidgetUpdater(
         }
         val read =
             try {
-                inputs.read()
+                fixed ?: inputs.read()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {

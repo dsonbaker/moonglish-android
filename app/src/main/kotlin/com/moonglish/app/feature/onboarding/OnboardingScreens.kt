@@ -222,7 +222,8 @@ interface OnboardingActions {
  * seguem o tema do sistema; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
  * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2). [placementTest] é o teste de escuta da S-03 e
  * [placementPlayer] o player do trecho dele (nulo nos testes). Na troca de tela, a S-03 que sai continua com o
- * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer).
+ * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer). Com [accountDeletedNotice], a S-02 mostra
+ * "Conta e dados excluídos." num snackbar (S-27, P6).
  */
 @Composable
 fun OnboardingFlow(
@@ -233,10 +234,22 @@ fun OnboardingFlow(
     modifier: Modifier = Modifier,
     placementPlayer: Player? = null,
     linkOpener: LinkOpener = rememberLinkOpener(),
+    accountDeletedNotice: Boolean = false,
+    onAccountDeletedNoticeShown: () -> Unit = {},
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
+    // Conta excluída (S-27, P6): "Conta e dados excluídos." uma vez, quando a S-02 aparece. No escopo da tela: avisar
+    // que foi mostrado muda a chave deste efeito, e o snackbar não pode ser cancelado junto.
+    val accountDeletedMessage = stringResource(R.string.delete_done)
+    val onWelcome = state is OnboardingUiState.Welcome
+    LaunchedEffect(accountDeletedNotice, onWelcome) {
+        if (accountDeletedNotice && onWelcome) {
+            scope.launch { snackbarHostState.showSnackbar(accountDeletedMessage) }
+            onAccountDeletedNoticeShown()
+        }
+    }
     val openPrivacyPolicy: () -> Unit = {
         if (linkOpener.open(privacyPolicyUrl) == LinkOpenResult.NO_APP && snackbarHostState.currentSnackbarData == null) {
             scope.launch { snackbarHostState.showSnackbar(noBrowserMessage) }
