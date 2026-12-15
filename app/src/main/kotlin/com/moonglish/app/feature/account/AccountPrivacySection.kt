@@ -36,14 +36,18 @@ import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
 
-/** Tags estáveis do grupo Privacidade da Conta. */
+/** Tags estáveis dos grupos da Conta. */
 object AccountTestTags {
     const val ANALYTICS_TOGGLE = "account_analytics_toggle"
+
+    /** A linha "Sobre" do grupo Ajuda e informações, que abre a S-25. */
+    const val ABOUT = "account_about"
 }
 
 /**
- * Grupo "Privacidade" da Conta (estados.md, seção 9): o interruptor "Análise de uso" (Q3) e o
- * link para a Política de privacidade (D6). Segue o tema do sistema.
+ * Grupo "Privacidade e dados" da Conta (estados.md, seção 9; telas da loja, S-22 dentro da Conta, P2 A): o
+ * interruptor "Análise de uso" (Q3) e o link para a Política de privacidade (D6). Segue o tema do sistema.
+ * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração do servidor, P-D2), a linha da Política some.
  *
  * O interruptor mostra a escolha guardada e muda na hora, sem diálogo. A linha inteira é o alvo
  * (`toggleable` com `Role.Switch`) e o `Switch` não recebe toque próprio, para o TalkBack ler um
@@ -53,7 +57,7 @@ object AccountTestTags {
 fun AccountPrivacySection(
     analyticsEnabled: Boolean,
     onAnalyticsToggle: (Boolean) -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
+    onOpenPrivacyPolicy: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -108,37 +112,45 @@ fun AccountPrivacySection(
                             onValueChange = onAnalyticsToggle,
                         ).testTag(AccountTestTags.ANALYTICS_TOGGLE),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            ListItem(
-                headlineContent = {
-                    // Link da Política em on-surface sublinhado (estados.md 2.12, DD-0003 item 6).
-                    Text(
-                        text = stringResource(R.string.account_privacy_link),
-                        style = MoonglishTypography.body,
-                        textDecoration = MoonglishComponentDefaults.LinkDecoration,
-                    )
-                },
-                trailingContent = {
-                    // O link abre no navegador do app; o ícone é só indicação visual.
-                    Icon(
-                        painter = painterResource(R.drawable.ic_open_in_new),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurface,
-                    )
-                },
-                colors =
-                    ListItemDefaults.colors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                        headlineColor = MaterialTheme.colorScheme.onSurface,
-                    ),
-                modifier =
-                    Modifier
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .clickable(role = Role.Button, onClick = onOpenPrivacyPolicy)
-                        .testTag(ComingSoonTestTags.PRIVACY_POLICY),
-            )
+            if (onOpenPrivacyPolicy != null) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                PrivacyPolicyRow(onOpenPrivacyPolicy)
+            }
         }
     }
+}
+
+/** A linha da Política de privacidade: abre a página no navegador do app (S-29). */
+@Composable
+private fun PrivacyPolicyRow(onOpenPrivacyPolicy: () -> Unit) {
+    ListItem(
+        headlineContent = {
+            // Link da Política em on-surface sublinhado (estados.md 2.12, DD-0003 item 6).
+            Text(
+                text = stringResource(R.string.account_privacy_link),
+                style = MoonglishTypography.body,
+                textDecoration = MoonglishComponentDefaults.LinkDecoration,
+            )
+        },
+        trailingContent = {
+            // O link abre no navegador do app; o ícone é só indicação visual.
+            Icon(
+                painter = painterResource(R.drawable.ic_open_in_new),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+        colors =
+            ListItemDefaults.colors(
+                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                headlineColor = MaterialTheme.colorScheme.onSurface,
+            ),
+        modifier =
+            Modifier
+                .heightIn(min = MoonglishSize.touchMin)
+                .clickable(role = Role.Button, onClick = onOpenPrivacyPolicy)
+                .testTag(ComingSoonTestTags.PRIVACY_POLICY),
+    )
 }
 
 @Preview(name = "Privacidade, claro, desligado", showBackground = true)

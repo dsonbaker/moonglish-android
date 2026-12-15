@@ -75,11 +75,18 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import androidx.window.core.layout.WindowSizeClass
+import com.moonglish.app.BuildConfig
 import com.moonglish.app.R
 import com.moonglish.app.data.reminder.ReminderSource
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.about.AboutScreen
+import com.moonglish.app.feature.about.AppConfigViewModel
+import com.moonglish.app.feature.about.AppVersion
+import com.moonglish.app.feature.about.LicenseScreen
+import com.moonglish.app.feature.about.LicensesScreen
+import com.moonglish.app.feature.about.LicensesViewModel
 import com.moonglish.app.feature.account.AccountScreen
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
 import com.moonglish.app.feature.comingsoon.comingSoonContentFor
@@ -104,6 +111,8 @@ import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
+import com.moonglish.app.links.WebLink
+import com.moonglish.app.links.WebLinks
 import com.moonglish.app.links.rememberLinkOpener
 import kotlinx.coroutines.launch
 
@@ -138,6 +147,11 @@ object MoonglishAppTestTags {
  *
  * Progresso (ticket 06): a S-07 lê os números pelo [progressViewModel], do mesmo repositório de Hoje; o bloco
  * da sequência abre a mesma S-16 de Hoje.
+ *
+ * Telas da loja (ticket 02): a Conta leva a Sobre (S-25), que leva às Licenças (S-26). As páginas web (Termos,
+ * Política, Pedido de remoção) vêm da configuração do app ([appConfigViewModel]): endereço `null` esconde o item
+ * (P-D2); configuração nunca recebida mostra o item, e o toque avisa que não deu para abrir e busca de novo. A
+ * Política usa [privacyPolicyUrl] (do build) só até a primeira configuração chegar.
  */
 @Composable
 fun MoonglishApp(
@@ -149,6 +163,8 @@ fun MoonglishApp(
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
     progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
+    appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
+    appVersion: AppVersion = AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
     todayOpens: Int = 0,
     notificationRationale: () -> Boolean = rememberNotificationRationale(),
     notificationPermission: NotificationPermissionRequester =
@@ -162,14 +178,37 @@ fun MoonglishApp(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
+    val webNoBrowserMessage = stringResource(R.string.web_no_browser)
+    val webUnavailableMessage = stringResource(R.string.web_unavailable)
     val saveErrorMessage = stringResource(R.string.account_analytics_save_error)
-    val openPrivacyPolicy: () -> Unit = {
-        val result = linkOpener.open(privacyPolicyUrl)
-        // Um aviso por vez: tocar de novo enquanto ele aparece não empilha outro.
-        if (result == LinkOpenResult.NO_APP && snackbarHostState.currentSnackbarData == null) {
-            scope.launch { snackbarHostState.showSnackbar(noBrowserMessage) }
+    val appConfig by appConfigViewModel.config.collectAsStateWithLifecycle()
+    val webLinks = remember(appConfig, privacyPolicyUrl) { WebLinks.from(appConfig, privacyPolicyUrl) }
+    // Um aviso por vez: tocar de novo enquanto ele aparece não empilha outro.
+    val showOnce: (String) -> Unit = { message ->
+        if (snackbarHostState.currentSnackbarData == null) scope.launch { snackbarHostState.showSnackbar(message) }
+    }
+    // Navegador no app (S-29). Sem navegador, o aviso [noBrowser]; o app segue aberto e o fechar do Custom Tabs volta
+    // para a tela de onde saiu.
+    val openUrl: (String, String) -> Unit = { url, noBrowser ->
+        if (linkOpener.open(url) == LinkOpenResult.NO_APP) showOnce(noBrowser)
+    }
+    // A ação de um item de página web: null esconde o item (P-D2).
+    val webAction: (WebLink, String) -> (() -> Unit)? = { link, noBrowser ->
+        when (link) {
+            WebLink.Hidden -> null
+            WebLink.NotLoaded -> {
+                {
+                    showOnce(webUnavailableMessage)
+                    appConfigViewModel.refresh()
+                }
+            }
+            is WebLink.Ready -> {
+                { openUrl(link.url, noBrowser) }
+            }
         }
     }
+    // A S-40 sempre leva o link da Política: o do servidor ou, sem ele, o do build.
+    val openPrivacyPolicy: () -> Unit = { openUrl(webLinks.privacyPolicyUrlOr(privacyPolicyUrl), noBrowserMessage) }
     val layoutType = navigationSuiteTypeFor(currentWindowAdaptiveInfo().windowSizeClass)
 
     val todayState by todayViewModel.uiState.collectAsStateWithLifecycle()
@@ -371,11 +410,45 @@ fun MoonglishApp(
                     onDailyGoalChange = todayViewModel::setDailyGoal,
                     analyticsEnabled = consentState.analyticsEnabled,
                     onAnalyticsToggle = consentViewModel::onAnalyticsToggle,
-                    onOpenPrivacyPolicy = openPrivacyPolicy,
-                    onSeeTodayLessons = { navigator.selectTab(TopLevelDestination.TODAY) },
+                    onOpenPrivacyPolicy = webAction(webLinks.privacyPolicy, noBrowserMessage),
                     notifications = reminderState.notificationsValue,
                     onOpenNotifications = { navigator.navigate(NotificationsRoute) },
+                    onOpenAbout = { navigator.navigate(AboutRoute) },
                 )
+            }
+            entry(AboutRoute) {
+                AboutScreen(
+                    version = appVersion,
+                    onBack = navigator::goBack,
+                    onOpenTerms = webAction(webLinks.terms, webNoBrowserMessage),
+                    onOpenPrivacyPolicy = webAction(webLinks.privacyPolicy, noBrowserMessage),
+                    onOpenContentRemoval = webAction(webLinks.contentRemoval, webNoBrowserMessage),
+                    onOpenLicenses = { navigator.navigate(LicensesRoute) },
+                )
+            }
+            entry(LicensesRoute) {
+                val licensesViewModel: LicensesViewModel = viewModel(factory = LicensesViewModel.Factory)
+                val libraries by licensesViewModel.libraries.collectAsStateWithLifecycle()
+                LicensesScreen(
+                    libraries = libraries,
+                    onBack = navigator::goBack,
+                    onOpenLibrary = { navigator.navigate(LicenseRoute(it.coordinates)) },
+                )
+            }
+            entry<LicenseRoute> { route ->
+                val licensesViewModel: LicensesViewModel = viewModel(factory = LicensesViewModel.Factory)
+                val libraries by licensesViewModel.libraries.collectAsStateWithLifecycle()
+                val library = libraries?.firstOrNull { it.coordinates == route.coordinates }
+                if (library != null) {
+                    LicenseScreen(
+                        library = library,
+                        onBack = navigator::goBack,
+                        onOpenUrl = { openUrl(it, webNoBrowserMessage) },
+                    )
+                } else if (libraries != null) {
+                    // Restaurada depois de uma atualização que tirou a biblioteca da lista: volta para a S-26.
+                    LaunchedEffect(route) { navigator.goBack() }
+                }
             }
             entry(NotificationsRoute) {
                 NotificationsScreen(

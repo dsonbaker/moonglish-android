@@ -22,6 +22,20 @@ data object AccountRoute : NavKey
 @Serializable
 data object NotificationsRoute : NavKey
 
+/** S-25 Sobre, empilhada na aba Conta (telas da loja, ticket 02). */
+@Serializable
+data object AboutRoute : NavKey
+
+/** S-26 Licenças de código aberto, empilhada sobre Sobre. */
+@Serializable
+data object LicensesRoute : NavKey
+
+/** A licença de uma biblioteca da S-26, pela chave `grupo:artefato:versão`. */
+@Serializable
+data class LicenseRoute(
+    val coordinates: String,
+) : NavKey
+
 /**
  * As 4 abas da barra (S-05 a S-08), na ordem em que aparecem. Hoje abre por padrão.
  *

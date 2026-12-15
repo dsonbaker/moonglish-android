@@ -177,7 +177,8 @@ class MoonglishAppTest {
 
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
 
-        composeRule.onNodeWithText(text(R.string.account_soon_title)).assertIsDisplayed()
+        // Telas da loja, P5 A: o aviso "Conta chega em breve" saiu da Conta.
+        composeRule.onNodeWithTag(ComingSoonTestTags.TODAY_ACTION).assertDoesNotExist()
         composeRule
             .onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY)
             .performScrollTo()
@@ -198,7 +199,7 @@ class MoonglishAppTest {
 
         composeRule.onNodeWithText(text(R.string.account_privacy_no_browser)).assertIsDisplayed()
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).assertIsSelected()
-        composeRule.onNodeWithText(text(R.string.account_soon_title)).assertIsDisplayed()
+        composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).assertExists()
     }
 
     @Test

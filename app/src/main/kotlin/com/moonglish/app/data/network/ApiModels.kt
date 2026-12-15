@@ -487,3 +487,28 @@ data class PlacementAnswerRequestDto(
 ) {
     override fun toString(): String = "PlacementAnswerRequestDto(<oculto>)"
 }
+
+/** `MinAppVersion`: versão mínima por plataforma. O app Android compara [android] com o próprio `versionCode` (ticket 05). */
+@Serializable
+data class MinAppVersionDto(
+    val android: Int,
+    val ios: String,
+)
+
+/**
+ * `AppConfig` (`getAppConfig`, sem token): versão mínima, endereços das páginas web e e-mail de suporte. Cada
+ * endereço e o e-mail podem vir `null` (P-D2): o item que depende dele some da tela. Os campos são obrigatórios no
+ * contrato, mas chegam como opcionais aqui: um campo ausente vale como `null`, nunca derruba a leitura.
+ */
+@Serializable
+data class AppConfigDto(
+    @SerialName("min_app_version") val minAppVersion: MinAppVersionDto,
+    @SerialName("privacy_policy_url") val privacyPolicyUrl: String? = null,
+    @SerialName("terms_url") val termsUrl: String? = null,
+    @SerialName("faq_url") val faqUrl: String? = null,
+    @SerialName("content_removal_url") val contentRemovalUrl: String? = null,
+    @SerialName("account_deletion_url") val accountDeletionUrl: String? = null,
+    @SerialName("support_email") val supportEmail: String? = null,
+) {
+    override fun toString(): String = "AppConfigDto(minAppVersion=$minAppVersion, <endereços e e-mail ocultos>)"
+}

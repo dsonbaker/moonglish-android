@@ -2,7 +2,6 @@ package com.moonglish.app.feature.comingsoon
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -36,28 +35,25 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.account.AccountPrivacySection
 import com.moonglish.app.navigation.TopLevelDestination
 
 /** Tags estáveis para os testes de UI. */
 object ComingSoonTestTags {
     const val TODAY_ACTION = "coming_soon_today_action"
 
-    /** Linha da Política de privacidade no grupo Privacidade da Conta (mesmo id do ticket 02). */
+    /** Linha da Política de privacidade no grupo Privacidade e dados da Conta (mesmo id do ticket 02). */
     const val PRIVACY_POLICY = "coming_soon_privacy_policy"
 }
 
 /**
  * Aba ainda sem conteúdo: título da aba e aviso "chega em breve" centralizado (estados.md, seção
- * 9). A tela é estática e não chama a API, então não tem carregando, erro nem offline. Na Conta,
- * [footer] traz o grupo Privacidade abaixo do aviso.
+ * 9). A tela é estática e não chama a API, então não tem carregando, erro nem offline.
  */
 @Composable
 fun ComingSoonScreen(
     content: ComingSoonContent,
     onSeeTodayLessons: () -> Unit,
     modifier: Modifier = Modifier,
-    footer: (@Composable () -> Unit)? = null,
 ) {
     BoxWithConstraints(
         modifier =
@@ -89,16 +85,13 @@ fun ComingSoonScreen(
                 modifier = Modifier.fillMaxWidth(),
             )
             Spacer(Modifier.weight(1f))
-            if (footer != null) {
-                Box(Modifier.padding(bottom = MoonglishSpacing.md)) { footer() }
-            }
         }
     }
 }
 
-/** O aviso "chega em breve": ícone, título, apoio e, quando cabe, "Ver lições de hoje". Também no fim da Conta. */
+/** O aviso "chega em breve": ícone, título, apoio e, quando cabe, "Ver lições de hoje". */
 @Composable
-internal fun ComingSoonNotice(
+private fun ComingSoonNotice(
     content: ComingSoonContent,
     onSeeTodayLessons: () -> Unit,
     modifier: Modifier = Modifier,
@@ -143,26 +136,9 @@ internal fun ComingSoonNotice(
     }
 }
 
-@Preview(name = "Conta, claro", showBackground = true)
-@Preview(name = "Conta, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Preview(name = "Conta, fonte 200%", fontScale = 2f, showBackground = true)
-@Composable
-private fun ComingSoonAccountPreview() {
-    MoonglishTheme {
-        Surface {
-            ComingSoonScreen(
-                content = comingSoonContentFor(TopLevelDestination.ACCOUNT),
-                onSeeTodayLessons = {},
-                footer = {
-                    AccountPrivacySection(analyticsEnabled = false, onAnalyticsToggle = {}, onOpenPrivacyPolicy = {})
-                },
-            )
-        }
-    }
-}
-
 @Preview(name = "Amigos, claro", showBackground = true)
 @Preview(name = "Amigos, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Preview(name = "Amigos, fonte 200%", fontScale = 2f, showBackground = true)
 @Composable
 private fun ComingSoonFriendsPreview() {
     MoonglishTheme {

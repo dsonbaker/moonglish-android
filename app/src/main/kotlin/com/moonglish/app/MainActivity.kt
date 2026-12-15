@@ -55,6 +55,13 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        // A configuração do app (telas da loja) na abertura e a cada volta do segundo plano. Sem rede, fica a última
+        // recebida; nada espera por ela.
+        (application as MoonglishApplication).container.appConfig.refreshInBackground()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

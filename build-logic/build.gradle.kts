@@ -1,9 +1,12 @@
-// Lógica de build do Moonglish: o gerador de tema a partir dos tokens de design do hub (decisão T3).
+// Lógica de build do Moonglish: o gerador de tema a partir dos tokens de design do hub (decisão T3) e a lista
+// de licenças de código aberto gerada no build (S-26, telas da loja).
 plugins {
     `kotlin-dsl`
 }
 
 dependencies {
+    // Só a API pública do AGP, para pôr o arquivo gerado nos assets de cada variante; quem traz o AGP é o app.
+    compileOnly(libs.android.gradle.api)
     testImplementation(libs.junit)
 }
 
@@ -12,6 +15,10 @@ gradlePlugin {
         register("designTokens") {
             id = "moonglish.design-tokens"
             implementationClass = "com.moonglish.buildlogic.tokens.DesignTokensPlugin"
+        }
+        register("ossLicenses") {
+            id = "moonglish.oss-licenses"
+            implementationClass = "com.moonglish.buildlogic.licenses.OssLicensesPlugin"
         }
     }
 }

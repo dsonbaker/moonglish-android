@@ -7,6 +7,8 @@ plugins {
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ktlint)
     alias(libs.plugins.moonglish.design.tokens)
+    // Lista de licenças de código aberto (S-26) gerada no build, nos assets de cada variante.
+    alias(libs.plugins.moonglish.oss.licenses)
 }
 
 // Configuração local não versionada: local.properties (ou -P na linha de comando, ou variável de

@@ -10,10 +10,10 @@ import org.junit.Test
 
 class ComingSoonContentTest {
     @Test
-    fun onlyAccountShowsPrivacyGroup() {
-        val withLink = comingSoonDestinations.filter { comingSoonContentFor(it).showPrivacyPolicy }
-
-        assertEquals(listOf(TopLevelDestination.ACCOUNT), withLink)
+    fun accountIsTheS08NotAComingSoonNotice() {
+        // Telas da loja, P5 A: o aviso "Conta chega em breve" saiu; a aba mostra os grupos da S-08.
+        assertFalse(TopLevelDestination.ACCOUNT in comingSoonDestinations)
+        assertThrows(IllegalArgumentException::class.java) { comingSoonContentFor(TopLevelDestination.ACCOUNT) }
     }
 
     @Test
@@ -32,7 +32,7 @@ class ComingSoonContentTest {
     @Test
     fun todayActionAppearsOnEveryComingSoonTab() {
         assertEquals(
-            listOf(TopLevelDestination.FRIENDS, TopLevelDestination.ACCOUNT),
+            listOf(TopLevelDestination.FRIENDS),
             comingSoonDestinations,
         )
         comingSoonDestinations.forEach {
@@ -44,8 +44,6 @@ class ComingSoonContentTest {
     fun usesCopyKeysFromDesignStates() {
         assertEquals(R.string.friends_soon_title, comingSoonContentFor(TopLevelDestination.FRIENDS).titleRes)
         assertEquals(R.string.friends_soon_body, comingSoonContentFor(TopLevelDestination.FRIENDS).bodyRes)
-        assertEquals(R.string.account_soon_title, comingSoonContentFor(TopLevelDestination.ACCOUNT).titleRes)
-        assertEquals(R.string.account_soon_body, comingSoonContentFor(TopLevelDestination.ACCOUNT).bodyRes)
     }
 
     @Test

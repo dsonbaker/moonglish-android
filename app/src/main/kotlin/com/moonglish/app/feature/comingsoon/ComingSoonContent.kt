@@ -13,16 +13,14 @@ data class ComingSoonContent(
     @param:StringRes val bodyRes: Int,
     /** "Ver lições de hoje": caminho de volta para o feed. */
     val showTodayAction: Boolean,
-    /** Grupo Privacidade (interruptor "Análise de uso" e Política de privacidade): só na Conta. */
-    val showPrivacyPolicy: Boolean,
 )
 
 /**
  * Abas ainda sem conteúdo. Hoje não entra: desde o ticket 03 é o feed vertical (S-05). Progresso também não:
- * desde o ticket 06 do Progresso diário é a S-07 com os números.
+ * desde o ticket 06 do Progresso diário é a S-07 com os números. A Conta saiu nas telas da loja (P5 A).
  */
 val comingSoonDestinations: List<TopLevelDestination> =
-    listOf(TopLevelDestination.FRIENDS, TopLevelDestination.ACCOUNT)
+    listOf(TopLevelDestination.FRIENDS)
 
 fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
     when (destination) {
@@ -34,16 +32,7 @@ fun comingSoonContentFor(destination: TopLevelDestination): ComingSoonContent =
                 titleRes = R.string.friends_soon_title,
                 bodyRes = R.string.friends_soon_body,
                 showTodayAction = true,
-                showPrivacyPolicy = false,
             )
         TopLevelDestination.PROGRESS -> throw IllegalArgumentException("Progresso é a S-07, não um aviso")
-        TopLevelDestination.ACCOUNT ->
-            ComingSoonContent(
-                screenTitleRes = R.string.tab_account,
-                iconRes = R.drawable.ic_tab_account_outlined,
-                titleRes = R.string.account_soon_title,
-                bodyRes = R.string.account_soon_body,
-                showTodayAction = true,
-                showPrivacyPolicy = true,
-            )
+        TopLevelDestination.ACCOUNT -> throw IllegalArgumentException("Conta é a S-08 com os grupos, não um aviso")
     }

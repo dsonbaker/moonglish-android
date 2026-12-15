@@ -14,6 +14,10 @@ import com.moonglish.app.data.attempts.NetworkAttemptSender
 import com.moonglish.app.data.completions.DataStoreCompletionQueueStore
 import com.moonglish.app.data.completions.LessonCompletionQueue
 import com.moonglish.app.data.completions.NetworkCompletionSender
+import com.moonglish.app.data.config.AppConfigRepository
+import com.moonglish.app.data.config.AppConfigSource
+import com.moonglish.app.data.config.DataStoreAppConfigStore
+import com.moonglish.app.data.config.NetworkAppConfigRemote
 import com.moonglish.app.data.consent.ConsentPromptGate
 import com.moonglish.app.data.consent.ConsentRepository
 import com.moonglish.app.data.consent.DataStoreConsentRepository
@@ -21,6 +25,8 @@ import com.moonglish.app.data.learner.DataStoreLearnerSessionStore
 import com.moonglish.app.data.learner.LearnerRepository
 import com.moonglish.app.data.lessons.LessonsRepository
 import com.moonglish.app.data.lessons.NetworkLessonsRepository
+import com.moonglish.app.data.licenses.AssetOssLicensesSource
+import com.moonglish.app.data.licenses.OssLicensesSource
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
@@ -110,6 +116,10 @@ private val Context.shownNumbersDataStore: DataStore<Preferences> by preferences
 
 private val Context.onboardingDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreOnboardingStore.FILE_NAME,
+)
+
+private val Context.appConfigDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreAppConfigStore.FILE_NAME,
 )
 
 private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -310,6 +320,21 @@ class AppContainer(
     val placementRepository: PlacementRepository by lazy {
         PlacementRepository(api = api, learner = learnerRepository, json = NetworkModule.json, isOnline = connectivity::isOnline)
     }
+
+    /**
+     * Configuração do app (`GET /v1/app-config`, telas da loja): a última recebida fica no arquivo `app_config` e vale
+     * sem rede. As telas leem por [AppConfigSource.config]; a busca sai na abertura e na volta do segundo plano.
+     */
+    val appConfig: AppConfigSource by lazy {
+        AppConfigRepository(
+            remote = NetworkAppConfigRemote(api = api, json = NetworkModule.json),
+            store = DataStoreAppConfigStore(appContext.appConfigDataStore, NetworkModule.json),
+            scope = appScope,
+        )
+    }
+
+    /** A lista de licenças de código aberto gerada no build (S-26), lida dos assets fora da thread principal. */
+    val ossLicenses: OssLicensesSource by lazy { AssetOssLicensesSource(appContext.assets, Dispatchers.IO) }
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

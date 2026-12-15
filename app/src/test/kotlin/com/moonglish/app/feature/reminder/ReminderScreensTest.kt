@@ -510,7 +510,6 @@ class ReminderScreensTest {
                     analyticsEnabled = false,
                     onAnalyticsToggle = {},
                     onOpenPrivacyPolicy = {},
-                    onSeeTodayLessons = {},
                     notifications = value,
                     onOpenNotifications = { opened++ },
                 )

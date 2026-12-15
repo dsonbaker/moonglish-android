@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -56,8 +58,6 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.comingsoon.ComingSoonNotice
-import com.moonglish.app.feature.comingsoon.comingSoonContentFor
 import com.moonglish.app.feature.reminder.NotificationsValue
 import com.moonglish.app.feature.reminder.ReminderTestTags
 import com.moonglish.app.feature.reminder.notificationsValueText
@@ -75,10 +75,14 @@ object AccountGoalTestTags {
 }
 
 /**
- * S-08 Conta (estados.md do Progresso diário, seção 10; Q8): o título, o grupo "Prática diária" no topo
- * com a "Meta diária", o grupo "Privacidade" sem mudança e, no fim da lista, o aviso "Conta chega em
- * breve" com o mesmo texto. "Notificações" (ticket 04) mostra o estado do lembrete ([notifications]) e
- * abre a S-20 ([onOpenNotifications]).
+ * S-08 Conta (estados.md do Progresso diário, seção 10; Q8; telas da loja, estados.md seção 4): o título, o grupo
+ * "Prática diária" no topo com a "Meta diária", o grupo "Privacidade e dados" (S-22 dentro da Conta, P2 A) e o grupo
+ * "Ajuda e informações" com "Sobre" ([onOpenAbout], S-25). O aviso "Conta chega em breve" saiu (P5 A). Ajuda entra no
+ * ticket 03 e "Excluir conta e dados" no ticket 04, cada uma com a sua tela. "Notificações" (ticket 04 do Progresso
+ * diário) mostra o estado do lembrete ([notifications]) e abre a S-20 ([onOpenNotifications]).
+ *
+ * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração, P-D2), a linha da Política some. Sem carregando, erro
+ * nem offline nos itens novos: as telas de destino tratam a falta de rede.
  *
  * A Meta diária mostra o valor guardado no aparelho (aluno novo: 3); a linha abre um sheet com as 3
  * opções, e tocar numa aplica na hora e fecha ([onDailyGoalChange]), sem confirmação. Sem carregando nem
@@ -90,11 +94,11 @@ fun AccountScreen(
     onDailyGoalChange: (Int) -> Unit,
     analyticsEnabled: Boolean,
     onAnalyticsToggle: (Boolean) -> Unit,
-    onOpenPrivacyPolicy: () -> Unit,
-    onSeeTodayLessons: () -> Unit,
+    onOpenPrivacyPolicy: (() -> Unit)?,
     modifier: Modifier = Modifier,
     notifications: NotificationsValue = NotificationsValue.Off,
     onOpenNotifications: () -> Unit = {},
+    onOpenAbout: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -106,9 +110,8 @@ fun AccountScreen(
                 .padding(horizontal = MoonglishSpacing.md),
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
     ) {
-        val content = comingSoonContentFor(TopLevelDestination.ACCOUNT)
         Text(
-            text = stringResource(content.screenTitleRes),
+            text = stringResource(TopLevelDestination.ACCOUNT.labelRes),
             style = MoonglishTypography.screenTitle,
             color = MaterialTheme.colorScheme.onSurface,
             modifier =
@@ -127,17 +130,28 @@ fun AccountScreen(
             onAnalyticsToggle = onAnalyticsToggle,
             onOpenPrivacyPolicy = onOpenPrivacyPolicy,
         )
-        ComingSoonNotice(
-            content = content,
-            onSeeTodayLessons = onSeeTodayLessons,
-            modifier = Modifier.fillMaxWidth(),
-        )
+        AccountInfoSection(onOpenAbout = onOpenAbout)
+        Spacer(Modifier.height(MoonglishSpacing.md))
     }
     if (sheetOpen) {
         DailyGoalSheet(
             selected = dailyGoal,
             onSelect = onDailyGoalChange,
             onDismiss = { sheetOpen = false },
+        )
+    }
+}
+
+/** Grupo "Ajuda e informações" (telas da loja): por ora só "Sobre"; "Ajuda" entra no ticket 03. */
+@Composable
+private fun AccountInfoSection(onOpenAbout: () -> Unit) {
+    SettingsGroup(header = stringResource(R.string.account_info_section)) {
+        SettingsRow(
+            title = stringResource(R.string.account_about_title),
+            supporting = stringResource(R.string.account_about_body),
+            trailing = SettingsRowTrailing.CHEVRON,
+            onClick = onOpenAbout,
+            modifier = Modifier.testTag(AccountTestTags.ABOUT),
         )
     }
 }
@@ -309,7 +323,6 @@ private fun AccountScreenPreview() {
                 analyticsEnabled = false,
                 onAnalyticsToggle = {},
                 onOpenPrivacyPolicy = {},
-                onSeeTodayLessons = {},
             )
         }
     }

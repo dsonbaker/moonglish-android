@@ -1,5 +1,12 @@
 dependencyResolutionManagement {
     repositories {
+        // google() para a API do AGP (com.android.tools.build:gradle-api), usada só na compilação.
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
         mavenCentral()
     }
     versionCatalogs {

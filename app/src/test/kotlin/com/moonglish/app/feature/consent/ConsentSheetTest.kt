@@ -70,10 +70,64 @@ class ConsentSheetTest {
             R.string.analytics_consent_item_answers,
             R.string.analytics_consent_item_stages,
             R.string.analytics_consent_item_reports,
+            // Telas da loja, E1: meta do dia, lembrete e widget, depois do que acontece dentro da lição.
+            R.string.analytics_consent_item_goal,
+            R.string.analytics_consent_item_reminder,
+            R.string.analytics_consent_item_widget,
             R.string.analytics_consent_private,
             R.string.analytics_consent_why,
             R.string.analytics_consent_choice,
         ).forEach { composeRule.onNodeWithText(text(it)).performScrollTo().assertIsDisplayed() }
+    }
+
+    @Test
+    fun itemsFollowTheE1OrderAndAreReadAsAListOfEight() {
+        // telas-da-loja/textos.md, "Ordem da lista na S-40": primeiro dentro da lição, depois fora dela.
+        assertEquals(
+            listOf(
+                R.string.analytics_consent_item_lessons,
+                R.string.analytics_consent_item_placement,
+                R.string.analytics_consent_item_answers,
+                R.string.analytics_consent_item_stages,
+                R.string.analytics_consent_item_reports,
+                R.string.analytics_consent_item_goal,
+                R.string.analytics_consent_item_reminder,
+                R.string.analytics_consent_item_widget,
+            ),
+            consentItems,
+        )
+        setContent()
+
+        val list =
+            composeRule
+                .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.CollectionInfo))
+                .fetchSemanticsNode()
+        assertEquals(8, list.config[SemanticsProperties.CollectionInfo].rowCount)
+        // Cada item é um elemento só, na posição dele, com o texto novo.
+        consentItems.forEachIndexed { index, item ->
+            val node = composeRule.onNodeWithText(text(item)).performScrollTo().fetchSemanticsNode()
+            assertEquals(index, node.config[SemanticsProperties.CollectionItemInfo].rowIndex)
+        }
+    }
+
+    @Test
+    fun newTextNamesTheGoalTheReminderAndTheWidget() {
+        // E1: o texto cita tudo o que o app envia, inclusive fora da lição.
+        assertTrue(text(R.string.analytics_consent_item_goal).contains("meta do dia"))
+        assertTrue(text(R.string.analytics_consent_item_reminder).contains("lembrete"))
+        assertTrue(text(R.string.analytics_consent_item_widget).contains("widget"))
+        assertTrue(text(R.string.analytics_consent_item_answers).contains("Repetir e 0,75x"))
+        listOf("meta do dia", "lembrete", "widget").forEach { assertTrue(text(R.string.account_analytics_body).contains(it)) }
+    }
+
+    @Test
+    fun withLargeFontTheEightItemsScrollAndTheButtonsStayVisible() {
+        setContent(fontScale = 2f)
+
+        // O texto rola; os botões ficam fixos embaixo dele, sem corte.
+        composeRule.onNodeWithText(text(R.string.analytics_consent_item_widget)).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag(ConsentTestTags.ACCEPT).assertIsDisplayed()
+        composeRule.onNodeWithTag(ConsentTestTags.DECLINE).assertIsDisplayed()
     }
 
     @Test

@@ -11,9 +11,16 @@ import retrofit2.http.Path
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
  * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura), o teste de nível e o
- * "Sou iniciante".
+ * "Sou iniciante" e a configuração do app.
  */
 interface MoonglishApi {
+    /**
+     * Configuração do app (`getAppConfig`, telas da loja): versão mínima, endereços das páginas web e e-mail de
+     * suporte. Sem token: vale antes de o aluno existir.
+     */
+    @GET("v1/app-config")
+    suspend fun getAppConfig(): AppConfigDto
+
     /**
      * Cria (201) ou recupera (200) o aluno anônimo do aparelho. Sem autenticação. Vem com a resposta inteira
      * porque o status conta: 201 é o aluno que acabou de nascer, e a abertura vai direto à S-02 (L7). Quem

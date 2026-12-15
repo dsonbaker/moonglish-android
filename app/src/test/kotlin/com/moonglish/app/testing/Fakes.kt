@@ -24,6 +24,7 @@ import com.moonglish.app.data.network.AnonymousLearnerRequest
 import com.moonglish.app.data.network.AnonymousLearnerSessionDto
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
+import com.moonglish.app.data.network.AppConfigDto
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.ContentReportDto
 import com.moonglish.app.data.network.ContentReportRequestDto
@@ -81,6 +82,15 @@ class FakeMoonglishApi : MoonglishApi {
     /** O servidor já conhece [installationId] (aluno de antes): a renovação dele responde 200. */
     fun knowInstallation(installationId: String) {
         knownInstallations += installationId
+    }
+
+    /** Resposta de `getAppConfig`; sem valor, a chamada falha como 500. */
+    var appConfigResponse: () -> AppConfigDto = { throw httpError(500) }
+    var appConfigCalls = 0
+
+    override suspend fun getAppConfig(): AppConfigDto {
+        appConfigCalls++
+        return appConfigResponse()
     }
 
     override suspend fun createAnonymousLearner(request: AnonymousLearnerRequest): Response<AnonymousLearnerSessionDto> {

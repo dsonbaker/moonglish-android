@@ -391,11 +391,10 @@
     <string name="progress_stale_offline">Sem internet. Estes são os números do aparelho. Eles se ajustam quando a conexão voltar.</string>
     <string name="streak_close">Fechar</string>
 
-    <!-- S-06 e S-08: aviso "chega em breve" (estados.md, seção 7). Progresso saiu da casca no ticket 06. -->
+    <!-- S-06: aviso "chega em breve" (estados.md, seção 7). Progresso saiu da casca no ticket 06; a Conta, nas telas
+         da loja (P5 A). -->
     <string name="friends_soon_title">Amigos chega em breve</string>
     <string name="friends_soon_body">Aqui você vai ver os amigos que convidar e o ranking da semana.</string>
-    <string name="account_soon_title">Conta chega em breve</string>
-    <string name="account_soon_body">Aqui vão ficar seus dados, a assinatura e as configurações.</string>
     <string name="soon_action_today">Ver lições de hoje</string>
 
     <!-- S-07 Progresso (progresso-diario/estados.md, seção 9; textos em progresso-diario/textos.md). Os avisos de
@@ -557,24 +556,50 @@
     <string name="reminder_generic_check_meaning_title">Confira se entendeu certo</string>
     <string name="reminder_generic_check_meaning_body">A legenda traduzida vem por último.</string>
 
-    <!-- S-08 Conta: grupo Privacidade com o interruptor "Análise de uso" (Q3) e o link da Política (D6) -->
-    <string name="account_privacy_section">Privacidade</string>
+    <!-- S-08 Conta: grupo Privacidade e dados (S-22, P2 A) com o interruptor "Análise de uso" (Q3) e o link da Política
+         (D6). Apoio do interruptor com o texto completo do consentimento (telas-da-loja, E1). -->
+    <string name="account_privacy_section">Privacidade e dados</string>
     <string name="account_analytics_title">Análise de uso</string>
-    <string name="account_analytics_body">Envia ao PostHog dados de uso das lições, sem seu nome e sem seu e-mail. Desligado, nada é enviado.</string>
+    <string name="account_analytics_body">Envia ao PostHog o uso das lições, do teste de nível, da meta do dia, do lembrete e do widget. Sem seu nome e sem seu e-mail. Desligado, nada é enviado.</string>
     <string name="account_analytics_save_error">Não deu para salvar a escolha. Tente de novo.</string>
     <string name="account_privacy_link">Política de privacidade</string>
 
-    <!-- S-40 Consentimento de análise de uso (estados.md, seção 18.6) -->
+    <!-- S-08 Conta: grupo Ajuda e informações (telas-da-loja/estados.md, seção 4). Ajuda entra no ticket 03. -->
+    <string name="account_info_section">Ajuda e informações</string>
+    <string name="account_about_title">Sobre</string>
+    <string name="account_about_body">Versão, termos e licenças</string>
+
+    <!-- S-25 Sobre e S-26 Licenças (telas-da-loja/estados.md, seção 8). A Política usa account_privacy_link. -->
+    <string name="about_title">Sobre</string>
+    <string name="about_back_a11y">Voltar</string>
+    <string name="about_version_title">Versão do app</string>
+    <string name="about_version_value" translatable="false">%1$s (%2$d)</string>
+    <string name="about_terms">Termos de uso</string>
+    <string name="about_takedown">Pedido de remoção de conteúdo</string>
+    <string name="about_takedown_body">Para quem tem direitos sobre um trecho usado nas lições</string>
+    <string name="about_licenses">Licenças de código aberto</string>
+    <string name="licenses_title">Licenças de código aberto</string>
+    <string name="licenses_back_a11y">Voltar</string>
+    <plurals name="licenses_intro">
+        <item quantity="one">O Moonglish usa %1$d biblioteca de código aberto. Toque numa para ler a licença.</item>
+        <item quantity="other">O Moonglish usa %1$d bibliotecas de código aberto. Toque numa para ler a licença.</item>
+    </plurals>
+
+    <!-- S-40 Consentimento de análise de uso (estados.md, seção 18.6; texto completo em telas-da-loja/textos.md, E1).
+         Ordem da lista: lições, teste de nível, respostas, etapas, reportes, meta, lembrete, widget. -->
     <string name="analytics_consent_title">Enviar dados de uso para melhorar o app?</string>
     <string name="analytics_consent_intro">Se você aceitar, o Moonglish envia ao PostHog, um serviço de análise de apps:</string>
     <string name="analytics_consent_item_lessons">As lições que você abre, conclui ou deixa no meio</string>
     <!-- Teste de nível, decisão L5: os eventos do teste (docs/design/teste-de-nivel/textos.md). -->
     <string name="analytics_consent_item_placement">O início do teste de nível, o nível que ele dá, se ele acaba antes do 8º trecho e se você escolhe começar do A1. Suas respostas no teste não entram.</string>
-    <string name="analytics_consent_item_answers">Se você acertou ou errou cada exercício</string>
-    <string name="analytics_consent_item_stages">As etapas de legenda que você usa</string>
+    <string name="analytics_consent_item_answers">Se você acertou ou errou cada exercício e as ajudas que usou, como Repetir e 0,75x. O que você escreve ou escolhe não entra.</string>
+    <string name="analytics_consent_item_stages">As etapas de legenda que você usa e quando liga ou desliga a repetição sem parar</string>
     <string name="analytics_consent_item_reports">A categoria dos problemas que você reporta</string>
+    <string name="analytics_consent_item_goal">Quando você cumpre a meta do dia, com a meta, as lições do dia e a sequência. Também quando um congelamento é usado ou a sequência recomeça.</string>
+    <string name="analytics_consent_item_reminder">Quando você liga ou desliga o lembrete, o horário dele em faixa de meia hora e por quantos dias ficou ligado. Também se a permissão foi negada, quando o aviso aparece e quando você toca nele.</string>
+    <string name="analytics_consent_item_widget">Quando você põe ou tira o widget da tela inicial e quando abre o app por ele</string>
     <string name="analytics_consent_private">Os dados vão com um código aleatório, sem seu nome e sem seu e-mail.</string>
-    <string name="analytics_consent_why">A equipe usa esses dados para ver onde as lições ficam difíceis e melhorar o app.</string>
+    <string name="analytics_consent_why">A equipe usa esses dados para ver onde as lições ficam difíceis e se a meta, o lembrete e o widget ajudam você a praticar.</string>
     <string name="analytics_consent_choice">Se tocar em Agora não, o app funciona do mesmo jeito. Você pode mudar a escolha quando quiser em Conta.</string>
     <string name="analytics_consent_policy">Ler a Política de privacidade</string>
     <string name="analytics_consent_accept">Aceitar</string>
@@ -631,6 +656,9 @@
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>
+    <!-- S-29, comuns à S-25 (e à S-23 no ticket 03): sem navegador, e endereço que ainda não veio do servidor. -->
+    <string name="web_no_browser">Não há navegador para abrir a página. Ative ou instale um navegador e tente de novo.</string>
+    <string name="web_unavailable">Não deu para abrir a página agora. Confira a conexão e tente de novo.</string>
 
     <!-- Teste de nível: S-02 Boas-vindas (docs/design/teste-de-nivel/textos.md e estados.md, seção 7) -->
     <string name="welcome_problem">“Entendo lendo, mas não entendo ouvindo.”</string>

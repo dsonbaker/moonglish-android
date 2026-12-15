@@ -70,7 +70,7 @@ internal const val CONSENT_CONTENT_TRAVERSAL_INDEX = -1f
 /** A partir desta escala de fonte, os dois botões empilham em largura total (seção 18.7). */
 private const val STACKED_BUTTONS_FONT_SCALE = 1.5f
 
-private val consentItems =
+internal val consentItems =
     listOf(
         R.string.analytics_consent_item_lessons,
         // Os eventos do teste de nível (decisão L5), entre as lições e as respostas.
@@ -78,6 +78,10 @@ private val consentItems =
         R.string.analytics_consent_item_answers,
         R.string.analytics_consent_item_stages,
         R.string.analytics_consent_item_reports,
+        // Telas da loja, E1: primeiro o que acontece dentro da lição, depois o que acontece fora dela.
+        R.string.analytics_consent_item_goal,
+        R.string.analytics_consent_item_reminder,
+        R.string.analytics_consent_item_widget,
     )
 
 /**

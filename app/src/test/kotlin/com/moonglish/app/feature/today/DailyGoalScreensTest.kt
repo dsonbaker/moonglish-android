@@ -42,6 +42,7 @@ import com.moonglish.app.data.progress.GoalStopPage
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.account.AccountGoalTestTags
 import com.moonglish.app.feature.account.AccountScreen
+import com.moonglish.app.feature.account.AccountTestTags
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
 import com.moonglish.app.feature.lesson.AnswerOutcome
 import com.moonglish.app.feature.lesson.ClipStatus
@@ -545,7 +546,6 @@ class DailyGoalScreensTest {
                         analyticsEnabled = false,
                         onAnalyticsToggle = {},
                         onOpenPrivacyPolicy = {},
-                        onSeeTodayLessons = {},
                     )
                 }
             }
@@ -553,21 +553,22 @@ class DailyGoalScreensTest {
 
         val row = composeRule.onNodeWithTag(AccountGoalTestTags.GOAL_ROW)
         row.assert(hasText(text(R.string.account_goal_title)) and hasText(plural(R.plurals.account_goal_value, 3, 3)))
-        // Q8: Prática diária no topo, Privacidade depois e o aviso "chega em breve" no fim.
+        // Q8: Prática diária no topo, Privacidade e dados depois e, no fim, Ajuda e informações (telas da loja; o
+        // aviso "chega em breve" saiu, P5 A).
         val rowTop = row.fetchSemanticsNode().boundsInRoot.top
         val privacyTop =
             composeRule
                 .onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY)
                 .fetchSemanticsNode()
                 .boundsInRoot.top
-        val noticeTop =
+        val aboutTop =
             composeRule
-                .onNode(hasText(text(R.string.account_soon_title)))
+                .onNodeWithTag(AccountTestTags.ABOUT)
                 .performScrollTo()
                 .fetchSemanticsNode()
                 .boundsInRoot.top
         assertTrue(rowTop < privacyTop)
-        assertTrue(privacyTop < noticeTop)
+        assertTrue(privacyTop < aboutTop)
 
         row.performScrollTo().performClick()
         composeRule.onNodeWithTag(AccountGoalTestTags.GOAL_SHEET).assertExists()
