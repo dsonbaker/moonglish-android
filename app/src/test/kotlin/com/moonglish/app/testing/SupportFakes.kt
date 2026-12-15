@@ -22,13 +22,13 @@ class FakeSupportSender : SupportMessageSender {
     }
 }
 
-/** O rascunho da S-24 em memória, gravado na hora; [saved] é o que está "no disco" (`null` = vazio). */
+/** O rascunho da S-24 em memória; [saved] é o que está guardado (`null` = vazio) e [clears] conta os apagamentos. */
 class FakeSupportDrafts(
     var saved: SupportDraft? = null,
 ) : SupportDraftKeeper {
     var clears = 0
 
-    override suspend fun read(): SupportDraft? = saved
+    override fun read(): SupportDraft? = saved
 
     override fun keep(draft: SupportDraft) {
         saved = draft.takeUnless { it.isEmpty }

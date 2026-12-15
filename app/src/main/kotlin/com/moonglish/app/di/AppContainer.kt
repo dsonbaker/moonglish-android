@@ -60,9 +60,7 @@ import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
-import com.moonglish.app.data.support.DataStoreSupportDraftStore
 import com.moonglish.app.data.support.NetworkSupportMessageSender
-import com.moonglish.app.data.support.SupportDraftKeeper
 import com.moonglish.app.data.support.SupportDrafts
 import com.moonglish.app.data.support.SupportMessageSender
 import com.moonglish.app.feature.lesson.DailyInARowCounter
@@ -136,10 +134,6 @@ private val Context.appConfigDataStore: DataStore<Preferences> by preferencesDat
 
 private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreWidgetIdsStore.FILE_NAME,
-)
-
-private val Context.supportDraftDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = DataStoreSupportDraftStore.FILE_NAME,
 )
 
 /**
@@ -373,7 +367,6 @@ class AppContainer(
                     onboardingDataStore,
                     appConfigDataStore,
                     widgetDataStore,
-                    supportDraftDataStore,
                 )
             }
 
@@ -392,9 +385,10 @@ class AppContainer(
         )
 
     /**
-     * A limpeza do celular depois da exclusão (S-27): para o trabalho de fundo ([stopBackgroundWork]), esquece o aparelho
-     * na análise de uso ([analytics]), esvazia os [localDataStores], apaga alarmes, avisos, arquivos e a chave do
-     * Keystore, e redesenha o widget como instalação nova ([redrawWidget]).
+     * A limpeza do celular depois da exclusão (S-27): para o trabalho de fundo ([stopBackgroundWork]), apaga o rascunho
+     * da S-24 da memória ([supportDrafts]), esquece o aparelho na análise de uso ([analytics]), esvazia os
+     * [localDataStores], apaga alarmes, avisos, arquivos e a chave do Keystore, e redesenha o widget como instalação nova
+     * ([redrawWidget]).
      */
     fun createLocalDataWipe(
         stopBackgroundWork: suspend () -> Unit,
@@ -404,6 +398,7 @@ class AppContainer(
         LocalDataWipe(
             marker = AccountDeletionMarker.of(appContext),
             stopBackgroundWork = stopBackgroundWork,
+            forgetSupportDraft = supportDrafts::clear,
             analytics = analytics,
             dataStores = localDataStores,
             device = AndroidDeviceData(appContext),
@@ -420,12 +415,11 @@ class AppContainer(
     }
 
     /**
-     * O rascunho da S-24 (P7 A), no arquivo `support_draft` (fora do backup, esvaziado na exclusão da conta). Grava no
-     * [appScope], para a saída da tela não cortar a última gravação.
+     * O rascunho da S-24 (P7 A, F1), só na memória deste processo e no estado salvo da Activity (a
+     * [com.moonglish.app.MainActivity] liga um ao outro): volta com o app aberto e depois de o sistema encerrar o
+     * processo; some quando o aluno fecha o app, depois do 201 e na exclusão da conta. Nenhum arquivo.
      */
-    val supportDrafts: SupportDraftKeeper by lazy {
-        SupportDrafts(store = DataStoreSupportDraftStore(appContext.supportDraftDataStore), scope = appScope)
-    }
+    val supportDrafts: SupportDrafts by lazy { SupportDrafts() }
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

@@ -1,123 +1,100 @@
 package com.moonglish.app.data.support
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.launch
-import java.io.IOException
+import android.os.Bundle
+import androidx.core.os.bundleOf
+import androidx.savedstate.SavedStateRegistry
 
 /**
  * O rascunho da S-24 (P7 A): o assunto, a mensagem e o e-mail como o aluno deixou. Texto e e-mail são dado pessoal: ficam
- * só no aparelho (o arquivo está fora do backup, `data_extraction_rules.xml`), nunca vão para log, evento ou `toString`.
+ * na memória do app e no estado salvo da Activity, nunca em arquivo, log, evento ou `toString`.
  */
 data class SupportDraft(
     val subject: SupportSubject,
     val body: String,
     val replyEmail: String,
 ) {
-    /** Sem mensagem e sem e-mail não há o que guardar: o arquivo fica vazio. */
+    /** Sem mensagem e sem e-mail não há o que guardar. */
     val isEmpty: Boolean get() = body.isEmpty() && replyEmail.isEmpty()
 
     override fun toString(): String = "SupportDraft(subject=$subject, body=<oculto>, replyEmail=<oculto>)"
 }
 
-/** Onde o rascunho fica no aparelho. `null` em [write] apaga. */
-interface SupportDraftStore {
-    suspend fun read(): SupportDraft?
-
-    suspend fun write(draft: SupportDraft?)
-}
-
-/** O arquivo DataStore `support_draft`, que a exclusão da conta esvazia como os outros (LocalDataWipe). */
-class DataStoreSupportDraftStore(
-    private val dataStore: DataStore<Preferences>,
-) : SupportDraftStore {
-    override suspend fun read(): SupportDraft? {
-        val preferences = dataStore.data.first()
-        val subject = SupportSubject.fromApiValue(preferences[SUBJECT]) ?: return null
-        val draft = SupportDraft(subject = subject, body = preferences[BODY].orEmpty(), replyEmail = preferences[EMAIL].orEmpty())
-        return draft.takeUnless { it.isEmpty }
-    }
-
-    override suspend fun write(draft: SupportDraft?) {
-        dataStore.edit { preferences ->
-            preferences.clear()
-            if (draft != null && !draft.isEmpty) {
-                preferences[SUBJECT] = draft.subject.apiValue
-                preferences[BODY] = draft.body
-                preferences[EMAIL] = draft.replyEmail
-            }
-        }
-    }
-
-    companion object {
-        const val FILE_NAME = "support_draft"
-
-        private val SUBJECT = stringPreferencesKey("subject")
-        private val BODY = stringPreferencesKey("body")
-        private val EMAIL = stringPreferencesKey("reply_email")
-    }
-}
-
-/** O rascunho para a S-24: guardar não espera o disco, e ler devolve o último guardado. */
+/** O rascunho para a S-24: ler devolve o último guardado. */
 interface SupportDraftKeeper {
-    suspend fun read(): SupportDraft?
+    fun read(): SupportDraft?
 
-    /** Guarda [draft] (vazio apaga). Não espera: a gravação segue mesmo que a tela saia. */
+    /** Guarda [draft] (vazio apaga). */
     fun keep(draft: SupportDraft)
 
-    /** Apaga o rascunho (depois do envio). */
+    /** Apaga o rascunho (depois do envio e na exclusão da conta). */
     fun clear()
 }
 
 /**
- * O rascunho da S-24 (P7 A, spec H2 "Sair com texto"): cada mudança do aluno é guardada no [store] na hora, sem diálogo,
- * e por isso sobrevive a sair da tela, a fechar o app e ao sistema encerrar o processo em segundo plano. Uma gravação
- * por vez, sempre a mais recente (as do meio são puladas), no [scope] do processo: a saída da tela não corta a última.
- * Uma falha de disco perde só aquele rascunho; o texto continua na tela.
+ * O rascunho da S-24 enquanto o app está aberto (P7 A e F1 da spec de telas da loja; estados.md, S-24 "Comportamento"):
+ * cada mudança do aluno fica aqui, na memória do processo, sem diálogo, e volta quando a S-24 abre de novo.
+ *
+ * Nada vai para o disco. Para sobreviver ao sistema encerrar o processo em segundo plano, o rascunho entra no estado
+ * salvo da Activity ([bindTo]), o mesmo pacote que o sistema guarda para a tela voltar como estava. Por isso:
+ * - sair da S-24 e voltar com o app aberto: o rascunho está na memória;
+ * - o sistema encerrou o processo em segundo plano: a Activity volta com o estado salvo e o rascunho volta com ela;
+ * - o aluno fechou o app (a Activity abre sem estado salvo): o rascunho some, mesmo com o processo ainda vivo.
  */
-class SupportDrafts(
-    private val store: SupportDraftStore,
-    scope: CoroutineScope,
-) : SupportDraftKeeper {
-    /** O que falta gravar; `Pending(null)` é apagar. Nulo enquanto nada mudou neste processo. */
-    private data class Pending(
-        val draft: SupportDraft?,
-    )
+class SupportDrafts : SupportDraftKeeper {
+    private var current: SupportDraft? = null
 
-    private val latest = MutableStateFlow<Pending?>(null)
+    /** Já houve uma Activity neste processo: o que está na memória é mais novo que qualquer estado salvo. */
+    private var bound = false
 
-    init {
-        scope.launch {
-            latest.filterNotNull().collect { pending ->
-                try {
-                    store.write(pending.draft)
-                } catch (unwritable: IOException) {
-                    // O texto continua na tela; a próxima mudança tenta de novo.
-                }
-            }
-        }
-    }
-
-    override suspend fun read(): SupportDraft? {
-        latest.value?.let { return it.draft }
-        return try {
-            store.read()
-        } catch (unreadable: IOException) {
-            null
-        }
-    }
+    override fun read(): SupportDraft? = current
 
     override fun keep(draft: SupportDraft) {
-        latest.value = Pending(draft.takeUnless { it.isEmpty })
+        current = draft.takeUnless { it.isEmpty }
     }
 
     override fun clear() {
-        latest.value = Pending(null)
+        current = null
+    }
+
+    /**
+     * Liga o rascunho ao estado salvo da Activity. Chamado no `onCreate` dela, depois do `super.onCreate` e antes de a
+     * tela ler o rascunho:
+     * - sem estado salvo, é uma abertura nova (o aluno fechou o app): o rascunho some;
+     * - com estado salvo, na primeira Activity do processo, o sistema recriou o processo: o rascunho volta do estado;
+     * - com estado salvo numa Activity recriada no mesmo processo (rotação, por exemplo), fica o da memória, que pode
+     *   ter mudado depois do salvamento (um 201 que chegou no meio).
+     */
+    fun bindTo(registry: SavedStateRegistry) {
+        val restored = registry.consumeRestoredStateForKey(STATE_KEY)
+        current =
+            when {
+                restored == null -> null
+                !bound -> fromState(restored)
+                else -> current
+            }
+        bound = true
+        registry.registerSavedStateProvider(STATE_KEY) { toState(current) }
+    }
+
+    private companion object {
+        const val STATE_KEY = "com.moonglish.app.SupportDrafts"
+        const val SUBJECT = "subject"
+        const val BODY = "body"
+        const val EMAIL = "reply_email"
+
+        /** Sempre um pacote, também vazio: na volta, ele diz que houve estado salvo (e não uma abertura nova). */
+        fun toState(draft: SupportDraft?): Bundle =
+            if (draft == null) {
+                Bundle()
+            } else {
+                bundleOf(SUBJECT to draft.subject.apiValue, BODY to draft.body, EMAIL to draft.replyEmail)
+            }
+
+        fun fromState(state: Bundle): SupportDraft? {
+            val subject = SupportSubject.fromApiValue(state.getString(SUBJECT)) ?: return null
+            val draft =
+                SupportDraft(subject = subject, body = state.getString(BODY).orEmpty(), replyEmail = state.getString(EMAIL).orEmpty())
+            return draft.takeUnless { it.isEmpty }
+        }
     }
 }

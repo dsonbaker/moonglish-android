@@ -116,18 +116,20 @@ class AndroidDeviceData(
  *    ([finishAfterProcessStart]);
  * 2. o trabalho de fundo para ([stopBackgroundWork]): filas de envio, meta diária, lembrete e widget não gravam mais
  *    nada nem pedem nada ao servidor;
- * 3. a análise de uso esquece o aparelho ([analytics]: opt-out, fila descartada sem enviar e `reset()` do PostHog);
- * 4. todos os DataStores ([dataStores]) esvaziados: aluno e `installation_id`, configuração do app (`app_config`),
- *    escolha de análise, filas, meta diária, sequência, lembrete, widget, abertura e o rascunho do suporte
- *    (`support_draft`, com o texto e o e-mail da S-24);
- * 5. o aparelho ([device]): alarmes, avisos, arquivos (inclusive os do PostHog e os caches) e a chave do Keystore;
- * 6. o widget redesenhado como numa instalação nova ([redrawWidget]: "Abra o Moonglish para começar").
+ * 3. o rascunho da S-24 sai da memória ([forgetSupportDraft]), com o texto e o e-mail: nada dele vai mais para o estado
+ *    salvo da Activity;
+ * 4. a análise de uso esquece o aparelho ([analytics]: opt-out, fila descartada sem enviar e `reset()` do PostHog);
+ * 5. todos os DataStores ([dataStores]) esvaziados: aluno e `installation_id`, configuração do app (`app_config`),
+ *    escolha de análise, filas, meta diária, sequência, lembrete, widget e abertura;
+ * 6. o aparelho ([device]): alarmes, avisos, arquivos (inclusive os do PostHog e os caches) e a chave do Keystore;
+ * 7. o widget redesenhado como numa instalação nova ([redrawWidget]: "Abra o Moonglish para começar").
  *
  * Quem chama abre a S-02 depois, num processo novo, sem nada da memória deste.
  */
 class LocalDataWipe(
     private val marker: AccountDeletionMarker,
     private val stopBackgroundWork: suspend () -> Unit,
+    private val forgetSupportDraft: () -> Unit,
     private val analytics: AnalyticsForget,
     private val dataStores: List<DataStore<Preferences>>,
     private val device: DeviceData,
@@ -137,6 +139,7 @@ class LocalDataWipe(
     override suspend fun wipe() {
         withContext(ioDispatcher) { marker.write() }
         stopBackgroundWork()
+        forgetSupportDraft()
         analytics.forget()
         dataStores.forEach { store ->
             try {

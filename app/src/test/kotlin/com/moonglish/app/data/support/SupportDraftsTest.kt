@@ -1,165 +1,244 @@
 package com.moonglish.app.data.support
 
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
+import android.os.Bundle
+import android.os.Parcel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleRegistry
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.data.account.AccountDeletionMarker
 import com.moonglish.app.data.account.DeviceData
 import com.moonglish.app.data.account.LocalDataWipe
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
+import com.moonglish.app.feature.support.SupportOrigin
+import com.moonglish.app.feature.support.SupportStatus
+import com.moonglish.app.feature.support.SupportUiState
+import com.moonglish.app.feature.support.SupportViewModel
+import com.moonglish.app.testing.FakeSupportSender
+import com.moonglish.app.testing.MainDispatcherRule
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.withTimeout
-import org.junit.After
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
 import java.io.File
 
 /**
- * O rascunho da S-24 no arquivo DataStore `support_draft` (P7 A, spec H2 "Sair com texto"): cada mudança vai para o
- * disco sem diálogo e volta num processo novo (o sistema encerrou o app em segundo plano); o rascunho vazio e o envio
- * com 201 esvaziam o arquivo; a exclusão da conta (LocalDataWipe) também.
+ * O rascunho da S-24 só com o app aberto (P7 A; F1 da spec de telas da loja; estados.md, S-24 "Comportamento"):
+ * - sair da S-24 e voltar no mesmo processo: o rascunho volta;
+ * - o sistema encerra o processo em segundo plano: o rascunho volta pelo estado salvo da Activity, num processo novo;
+ * - o aluno fecha o app (abertura nova, sem estado salvo): o formulário abre vazio;
+ * - o 201 e a exclusão da conta apagam o rascunho da memória e do estado salvo.
+ *
+ * Cada [Process] é um processo do app (um [SupportDrafts] novo, como o do AppContainer) e cada [Activity] é uma
+ * MainActivity com o registro de estado salvo de verdade do AndroidX. O estado salvo passa por um `Parcel`, como no
+ * caminho até o sistema e de volta.
  */
+@RunWith(AndroidJUnit4::class)
 class SupportDraftsTest {
+    @get:Rule
+    val mainRule = MainDispatcherRule()
+
     @get:Rule
     val folder = TemporaryFolder()
 
-    private val file: File by lazy { File(folder.root, "datastore/${DataStoreSupportDraftStore.FILE_NAME}.preferences_pb") }
+    private val sender = FakeSupportSender()
 
-    /** Um "processo": o DataStore aberto no arquivo e o escopo do app, cancelados juntos quando o processo morre. */
-    private inner class Process {
-        val scope = CoroutineScope(SupervisorJob())
-        val dataStore: DataStore<Preferences> = PreferenceDataStoreFactory.create(scope = scope) { file }
-        val store = DataStoreSupportDraftStore(dataStore)
-        val drafts = SupportDrafts(store = store, scope = scope)
+    /** Um processo do app: o rascunho em memória, um por processo. */
+    private class Process {
+        val drafts = SupportDrafts()
 
-        suspend fun kill() = scope.coroutineContext.job.cancelAndJoin()
+        /** A Activity sobe neste processo, com o [saved] que o sistema devolveu (`null` = abertura nova). */
+        fun open(saved: Bundle? = null): Activity = Activity(saved).also { drafts.bindTo(it.savedStateRegistry) }
     }
 
-    private val processes = mutableListOf<Process>()
+    /** O dono do estado salvo, como a MainActivity: restaura no onCreate e salva quando o sistema pede. */
+    private class Activity(
+        saved: Bundle?,
+    ) : SavedStateRegistryOwner {
+        private val controller = SavedStateRegistryController.create(this)
+        private val lifecycleRegistry = LifecycleRegistry(this)
 
-    private fun process(): Process = Process().also { processes += it }
+        override val lifecycle: Lifecycle get() = lifecycleRegistry
+        override val savedStateRegistry: SavedStateRegistry get() = controller.savedStateRegistry
 
-    @After
-    fun tearDown() =
-        runBlocking {
-            processes.forEach { it.kill() }
+        init {
+            controller.performAttach()
+            controller.performRestore(saved)
+            lifecycleRegistry.currentState = Lifecycle.State.CREATED
         }
 
-    /** Espera a gravação em segundo plano chegar ao disco. */
-    private suspend fun DataStoreSupportDraftStore.awaitStored(expected: SupportDraft?) {
-        withTimeout(5_000) {
-            while (read() != expected) delay(10)
+        /** O `onSaveInstanceState`: o pacote vai para o sistema e volta (passando por um `Parcel`). */
+        fun saveInstanceState(): Bundle {
+            val out = Bundle()
+            controller.performSave(out)
+            val parcel = Parcel.obtain()
+            return try {
+                parcel.writeBundle(out)
+                parcel.setDataPosition(0)
+                requireNotNull(parcel.readBundle(SupportDraftsTest::class.java.classLoader))
+            } finally {
+                parcel.recycle()
+            }
         }
     }
 
+    private fun viewModel(drafts: SupportDraftKeeper) = SupportViewModel(sender = sender, drafts = drafts)
+
     @Test
-    fun theDraftIsWrittenAndComesBackInANewProcess() =
-        runBlocking<Unit> {
-            val first = process()
-            first.drafts.keep(SupportDraft(SupportSubject.OTHER, "O áudio", "ana@"))
-            first.drafts.keep(SupportDraft(SupportSubject.MY_DATA, "O áudio da lição 12", "ana@exemplo.com"))
-            first.store.awaitStored(SupportDraft(SupportSubject.MY_DATA, "O áudio da lição 12", "ana@exemplo.com"))
+    fun leavingTheSupportScreenAndComingBackInTheSameProcessBringsTheDraftBack() =
+        runTest(mainRule.testDispatcher) {
+            val process = Process()
+            process.open()
+            val vm = viewModel(process.drafts)
+            vm.open(SupportOrigin.HELP)
+            vm.onMessageChange(MESSAGE)
+            vm.onEmailChange(EMAIL)
 
-            // O sistema encerra o processo; o próximo abre o mesmo arquivo.
-            first.kill()
-            val next = process()
+            // Sair sem diálogo e voltar: a mesma tela mostra o texto.
+            assertTrue(vm.onLeave())
+            vm.open(SupportOrigin.HELP)
+            assertEquals(MESSAGE, vm.uiState.message)
+            assertEquals(EMAIL, vm.uiState.email)
 
-            assertEquals(SupportDraft(SupportSubject.MY_DATA, "O áudio da lição 12", "ana@exemplo.com"), next.drafts.read())
+            // Um ViewModel novo no mesmo processo (a Activity recriada, por exemplo) também acha o rascunho.
+            val next = viewModel(process.drafts)
+            assertEquals(SupportUiState(subject = SupportSubject.HELP, message = MESSAGE, email = EMAIL), next.uiState)
         }
 
     @Test
-    fun readGivesTheLastKeptDraftEvenBeforeTheDiskHasIt() =
-        runBlocking<Unit> {
-            val drafts = process().drafts
+    fun afterTheSystemKillsTheProcessInTheBackgroundTheDraftComesBackFromTheSavedState() =
+        runTest(mainRule.testDispatcher) {
+            val first = Process()
+            val activity = first.open()
+            val vm = viewModel(first.drafts)
+            vm.open(SupportOrigin.MY_DATA)
+            vm.onMessageChange(MESSAGE)
+            vm.onEmailChange(EMAIL)
 
-            drafts.keep(SupportDraft(SupportSubject.HELP, "A", ""))
+            // O app vai para o segundo plano (estado salvo) e o sistema encerra o processo.
+            val saved = activity.saveInstanceState()
 
-            assertEquals(SupportDraft(SupportSubject.HELP, "A", ""), drafts.read())
+            // O processo novo não tem nada na memória; a Activity volta com o estado salvo.
+            val second = Process()
+            assertNull(second.drafts.read())
+            second.open(saved)
+
+            assertEquals(SupportDraft(SupportSubject.MY_DATA, MESSAGE, EMAIL), second.drafts.read())
+            val restored = viewModel(second.drafts)
+            assertEquals(SupportUiState(subject = SupportSubject.MY_DATA, message = MESSAGE, email = EMAIL), restored.uiState)
         }
 
     @Test
-    fun anEmptyDraftEmptiesTheFile() =
-        runBlocking<Unit> {
-            val process = process()
-            process.drafts.keep(SupportDraft(SupportSubject.HELP, "A", ""))
-            process.store.awaitStored(SupportDraft(SupportSubject.HELP, "A", ""))
+    fun aFreshStartWithoutSavedStateShowsAnEmptyForm() =
+        runTest(mainRule.testDispatcher) {
+            // O aluno fecha o app e o processo continua vivo: a próxima abertura vem sem estado salvo.
+            val process = Process()
+            process.open()
+            process.drafts.keep(SupportDraft(SupportSubject.OTHER, MESSAGE, EMAIL))
 
-            process.drafts.keep(SupportDraft(SupportSubject.OTHER, "", ""))
-            process.store.awaitStored(null)
+            process.open(saved = null)
 
-            assertTrue(
-                process.dataStore.data
-                    .first()
-                    .asMap()
-                    .isEmpty(),
-            )
             assertNull(process.drafts.read())
+            assertEquals(SupportUiState(), viewModel(process.drafts).uiState)
+
+            // O processo também acabou: abertura nova, num processo novo, também vazia.
+            val next = Process()
+            next.open(saved = null)
+            assertEquals(SupportUiState(), viewModel(next.drafts).uiState)
         }
 
     @Test
-    fun clearAfterTheSendEmptiesTheFileAndANewProcessFindsNothing() =
-        runBlocking<Unit> {
-            val first = process()
-            first.drafts.keep(SupportDraft(SupportSubject.HELP, "texto", "ana@exemplo.com"))
-            first.store.awaitStored(SupportDraft(SupportSubject.HELP, "texto", "ana@exemplo.com"))
+    fun aRecreatedActivityInTheSameProcessKeepsWhatIsInMemory() =
+        runTest(mainRule.testDispatcher) {
+            val process = Process()
+            val activity = process.open()
+            process.drafts.keep(SupportDraft(SupportSubject.HELP, MESSAGE, ""))
 
-            first.drafts.clear()
-            first.store.awaitStored(null)
-            first.kill()
+            // Rotação: o estado é salvo e, antes de a Activity nova subir, o 201 chega e apaga o rascunho.
+            val saved = activity.saveInstanceState()
+            process.drafts.clear()
+            process.open(saved)
 
-            assertNull(process().drafts.read())
+            assertNull("o estado salvo não traz de volta o rascunho enviado", process.drafts.read())
         }
 
     @Test
-    fun theAccountDeletionWipeEmptiesTheDraft() =
-        runBlocking<Unit> {
-            val process = process()
-            process.drafts.keep(SupportDraft(SupportSubject.MY_DATA, "Quero uma cópia", "ana@exemplo.com"))
-            process.store.awaitStored(SupportDraft(SupportSubject.MY_DATA, "Quero uma cópia", "ana@exemplo.com"))
+    fun theDraftIsClearedAfterThe201AndTheSavedStateNoLongerHasIt() =
+        runTest(mainRule.testDispatcher) {
+            val first = Process()
+            val activity = first.open()
+            val vm = viewModel(first.drafts)
+            vm.open(SupportOrigin.HELP)
+            vm.onMessageChange(MESSAGE)
+            vm.onEmailChange(EMAIL)
+
+            vm.onSend()
+            runCurrent()
+
+            assertEquals(SupportStatus.Sent(SupportSubject.HELP, EMAIL), vm.uiState.status)
+            assertNull(first.drafts.read())
+            val second = Process()
+            second.open(activity.saveInstanceState())
+            assertNull(second.drafts.read())
+            assertEquals(SupportUiState(), viewModel(second.drafts).uiState)
+        }
+
+    @Test
+    fun theAccountDeletionClearsTheDraftFromMemoryAndFromTheSavedState() =
+        runTest(mainRule.testDispatcher) {
+            val first = Process()
+            val activity = first.open()
+            first.drafts.keep(SupportDraft(SupportSubject.MY_DATA, "Quero uma cópia", EMAIL))
 
             LocalDataWipe(
                 marker = AccountDeletionMarker(File(folder.root, "marca")),
                 stopBackgroundWork = {},
+                forgetSupportDraft = first.drafts::clear,
                 analytics = {},
-                dataStores = listOf(process.dataStore),
+                dataStores = emptyList(),
                 device =
                     object : DeviceData {
                         override fun erase(keep: File) = Unit
                     },
                 redrawWidget = {},
-                ioDispatcher = UnconfinedTestDispatcher(),
+                ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             ).wipe()
 
-            assertTrue(
-                process.dataStore.data
-                    .first()
-                    .asMap()
-                    .isEmpty(),
-            )
-            assertNull(process.store.read())
+            assertNull(first.drafts.read())
+            // O sistema encerra o processo antes do recomeço: o estado salvo não traz o rascunho de volta.
+            val second = Process()
+            second.open(activity.saveInstanceState())
+            assertNull(second.drafts.read())
         }
 
     @Test
-    fun aFileWithAnUnknownSubjectReadsAsNoDraft() =
-        runBlocking<Unit> {
-            val process = process()
-            process.dataStore.edit {
-                it[stringPreferencesKey("subject")] = "billing"
-                it[stringPreferencesKey("body")] = "texto"
-            }
+    fun anEmptyDraftIsNotKept() {
+        val drafts = SupportDrafts()
+        drafts.keep(SupportDraft(SupportSubject.HELP, "A", ""))
 
-            assertNull(process.drafts.read())
-        }
+        drafts.keep(SupportDraft(SupportSubject.OTHER, "", ""))
+
+        assertNull(drafts.read())
+    }
+
+    @Test
+    fun theDraftTextAndEmailNeverShowInToString() {
+        val printed = SupportDraft(SupportSubject.HELP, MESSAGE, EMAIL).toString()
+
+        assertFalse(printed, MESSAGE in printed)
+        assertFalse(printed, EMAIL in printed)
+    }
+
+    private companion object {
+        const val MESSAGE = "O áudio da lição 12 não toca."
+        const val EMAIL = "ana.souza@exemplo.com"
+    }
 }

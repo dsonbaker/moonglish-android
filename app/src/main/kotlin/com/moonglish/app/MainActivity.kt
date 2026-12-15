@@ -63,6 +63,9 @@ class MainActivity : ComponentActivity() {
         // status segue o conteúdo (MoonglishApp).
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
+        // O rascunho da S-24 (P7 A, F1) vai junto com o estado salvo desta Activity e volta com ele quando o sistema
+        // recria o processo; numa abertura nova (o aluno fechou o app), some. Antes do setContent, que o lê.
+        (application as MoonglishApplication).container.supportDrafts.bindTo(savedStateRegistry)
         // A abertura do app (uma vez por processo): a meta diária e as filas de envio começam aqui, não na
         // subida do processo, que também acontece sem tela pelo alarme do lembrete (04f).
         (application as MoonglishApplication).opening.onActivityCreated()

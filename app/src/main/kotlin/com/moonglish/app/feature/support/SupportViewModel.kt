@@ -105,8 +105,9 @@ data class SupportUiState(
  * - O botão nunca fica desativado antes do envio: [onSend] confere os campos no toque (mensagem vazia, e-mail inválido e,
  *   em Meus dados, e-mail vazio), aponta o primeiro com erro e não envia. O erro de um campo some quando o aluno o muda.
  * - O limite da mensagem (2000) e o do e-mail (254) contam pontos de código, como o servidor: o campo não aceita mais.
- * - Cada mudança vai para o rascunho na hora, sem diálogo ([drafts]); ele volta depois de sair da tela, de fechar o app
- *   ou de o sistema encerrar o processo, e só é apagado depois do 201.
+ * - Cada mudança vai para o rascunho na hora, sem diálogo ([drafts]), lido quando o ViewModel nasce. Ele volta depois de
+ *   sair da tela com o app aberto e depois de o sistema encerrar o processo em segundo plano (estado salvo); some quando o
+ *   aluno fecha o app, depois do 201 e na exclusão da conta. Nada dele vai para o disco.
  * - Erro, sem rede e 429 mantêm o assunto, o texto e o e-mail. O 422 marca o campo que o servidor apontou.
  *
  * O estado é estado do Compose, não um Flow: os campos de texto leem e escrevem nele sem atraso de um quadro, como pede a
@@ -116,33 +117,16 @@ class SupportViewModel(
     private val sender: SupportMessageSender,
     private val drafts: SupportDraftKeeper,
 ) : ViewModel() {
-    var uiState: SupportUiState by mutableStateOf(SupportUiState())
+    var uiState: SupportUiState by mutableStateOf(
+        drafts.read()?.let { draft -> SupportUiState(subject = draft.subject, message = draft.body, email = draft.replyEmail) }
+            ?: SupportUiState(),
+    )
         private set
-
-    /** O aluno mudou o texto antes de o rascunho ser lido: o rascunho não passa por cima. */
-    private var textEdited = false
-
-    /** O assunto veio da origem ([open]) ou do aluno: o do rascunho não passa por cima. */
-    private var subjectChosen = false
-
-    init {
-        viewModelScope.launch {
-            val draft = drafts.read() ?: return@launch
-            val state = uiState
-            uiState =
-                state.copy(
-                    subject = if (subjectChosen) state.subject else draft.subject,
-                    message = if (textEdited) state.message else draft.body,
-                    email = if (textEdited) state.email else draft.replyEmail,
-                )
-        }
-    }
 
     /** O aluno abriu a S-24 por [origin]. */
     fun open(origin: SupportOrigin) {
         val state = uiState
         if (state.sending) return
-        subjectChosen = true
         uiState =
             if (state.status is SupportStatus.Sent) {
                 SupportUiState(subject = origin.subject)
@@ -161,7 +145,6 @@ class SupportViewModel(
     fun onSubjectChange(subject: SupportSubject) {
         val state = uiState
         if (!state.editable) return
-        subjectChosen = true
         // Sair de Meus dados tira o pedido de e-mail; um e-mail inválido continua apontado.
         val emailError = state.emailError.takeUnless { it == SupportFieldError.EMAIL_REQUIRED && !subject.emailRequired }
         uiState = state.copy(subject = subject, emailError = emailError)
@@ -171,7 +154,6 @@ class SupportViewModel(
     fun onMessageChange(text: String) {
         val state = uiState
         if (!state.editable) return
-        textEdited = true
         uiState = state.copy(message = SupportMessageRules.limit(text, SupportMessageRules.BODY_MAX_CODE_POINTS), messageError = null)
         keepDraft()
     }
@@ -179,7 +161,6 @@ class SupportViewModel(
     fun onEmailChange(text: String) {
         val state = uiState
         if (!state.editable) return
-        textEdited = true
         uiState = state.copy(email = SupportMessageRules.limit(text, SupportMessageRules.EMAIL_MAX_CODE_POINTS), emailError = null)
         keepDraft()
     }

@@ -339,7 +339,8 @@ class SupportViewModelTest {
         runTest(mainRule.testDispatcher) {
             drafts.saved = SupportDraft(SupportSubject.OTHER, MESSAGE, EMAIL)
 
-            // Um ViewModel novo, como no processo que o sistema recria: a tela restaurada mostra o rascunho.
+            // Um ViewModel novo, como no processo que o sistema recria (o rascunho voltou do estado salvo da Activity):
+            // a tela restaurada mostra o rascunho.
             val vm = viewModel()
             runCurrent()
 
@@ -360,20 +361,6 @@ class SupportViewModelTest {
             assertEquals(SupportSubject.MY_DATA, vm.uiState.subject)
             assertEquals(MESSAGE, vm.uiState.message)
             assertEquals(EMAIL, vm.uiState.email)
-        }
-
-    @Test
-    fun textTypedBeforeTheDraftIsReadIsNotReplaced() =
-        runTest(mainRule.testDispatcher) {
-            drafts.saved = SupportDraft(SupportSubject.OTHER, "antigo", "")
-            val vm = viewModel()
-            vm.open(SupportOrigin.HELP)
-            vm.onMessageChange("novo")
-
-            runCurrent()
-
-            assertEquals("novo", vm.uiState.message)
-            assertEquals(SupportSubject.HELP, vm.uiState.subject)
         }
 
     @Test
