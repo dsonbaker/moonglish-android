@@ -5,7 +5,6 @@ import android.view.TextureView
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -137,7 +136,6 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
-import com.moonglish.app.designsystem.theme.MoonglishComponentMetrics
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
@@ -1442,11 +1440,7 @@ private fun PlacementPanel(
                     // "Responder" e "Sou iniciante" sem espaço entre eles: a base de 4 dp do botão já separa os dois
                     // e o painel do pior caso continua cabendo sem rolar no A26 (V7; decisão do PM na 04b2).
                     Column {
-                        if (item.sent) {
-                            AnswerSent()
-                        } else {
-                            AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
-                        }
+                        AnswerButton(item = item, busy = state.confirming || state.saving, onClick = actions::onPlacementAnswer)
                         BeginnerLink(
                             saving = state.saving,
                             enabled = !item.sending,
@@ -1566,6 +1560,11 @@ private fun BeginnerFailureBanner(
  * "Responder", ativo só com uma alternativa escolhida (desativado, o leitor diz por quê). Enviando, o estado
  * carregando do botão principal: o indicador e "Carregando o próximo trecho", anunciado; nada sobre acerto. Depois de
  * uma falha ao enviar, "Tentar de novo" reenvia a mesma resposta; trocar a alternativa volta a "Responder".
+ *
+ * Na pausa depois da resposta aceita (R4.2), o mesmo nó vira "Resposta enviada" (o estado feito do botão): o mesmo
+ * texto, a mesma cor e nenhum ícone para qualquer resposta, porque o teste nunca diz se ela estava certa (D-05). Ocupa
+ * a altura do botão, para nada no painel se mexer, entra por esmaecimento de 200 ms e não é alvo de toque. Como é o
+ * nó que tinha "Responder" e só troca de texto, com `liveRegion`, o TalkBack anuncia a troca.
  */
 @Composable
 private fun AnswerButton(
@@ -1581,41 +1580,13 @@ private fun AnswerButton(
         enabled = chosen && item.answerable && !busy,
         loading = item.sending,
         loadingText = stringResource(R.string.placement_loading_next),
+        doneText = if (item.sent) stringResource(R.string.placement_answer_sent) else null,
         modifier =
             Modifier
                 .fillMaxWidth()
                 .semantics { if (!item.sending && !chosen) stateDescription = hint }
-                .testTag(OnboardingTestTags.PLACEMENT_ANSWER),
+                .testTag(if (item.sent) OnboardingTestTags.PLACEMENT_ANSWER_SENT else OnboardingTestTags.PLACEMENT_ANSWER),
     )
-}
-
-/**
- * "Resposta enviada" no lugar de "Responder", na pausa depois da resposta aceita (R4.2): o mesmo texto, a mesma cor e
- * nenhum ícone para qualquer resposta, porque o teste nunca diz se ela estava certa (D-05). Ocupa a altura do botão,
- * para nada no painel se mexer, entra por esmaecimento de 200 ms com a curva de entrada e é anunciado como mensagem
- * de status. Não é alvo de toque.
- */
-@Composable
-private fun AnswerSent() {
-    val alpha = remember { Animatable(0f) }
-    LaunchedEffect(alpha) { alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
-    Box(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = MoonglishComponentMetrics.TotalMinHeight)
-                .graphicsLayer { this.alpha = alpha.value }
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                .testTag(OnboardingTestTags.PLACEMENT_ANSWER_SENT),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = stringResource(R.string.placement_answer_sent),
-            style = MoonglishTypography.itemTitle,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-        )
-    }
 }
 
 /**

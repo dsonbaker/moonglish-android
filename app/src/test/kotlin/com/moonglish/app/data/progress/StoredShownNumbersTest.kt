@@ -35,9 +35,6 @@ import com.moonglish.app.testing.FakeLessonsRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emitAll
@@ -45,11 +42,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,7 +56,6 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
-import java.util.concurrent.Executors
 
 /**
  * O último número mostrado guardado no aparelho ([StoredShownNumbers], 06b) e lido por Flow no ViewModel (06e): a
@@ -77,18 +73,6 @@ class StoredShownNumbersTest {
     val folder = TemporaryFolder()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
-
-    /** O disco dos testes de tela: uma thread só, fora da principal, como o `appScope` do app. */
-    private val diskThread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
-
-    /** O processo do app nos testes de tela: a leitura e a gravação rodam em [diskThread]. */
-    private val process = CoroutineScope(SupervisorJob() + diskThread)
-
-    @After
-    fun closeTheApp() {
-        process.cancel()
-        diskThread.close()
-    }
 
     private fun file() = folder.root.resolve("${StoredShownNumbers.FILE_NAME}.preferences_pb")
 
@@ -215,15 +199,21 @@ class StoredShownNumbersTest {
 
     // --- A tela que abre antes da leitura ---
 
-    /** O aparelho com a sequência [stored] guardada em [key], com a leitura parada. */
-    private fun gatedDevice(
+    /**
+     * O aparelho com a sequência [stored] guardada em [key], com a leitura parada no disco. O processo do app é o
+     * `backgroundScope` do teste: a leitura e a gravação só andam quando o teste anda o dispatcher dele.
+     */
+    private suspend fun TestScope.gatedDevice(
         key: String,
         stored: Int,
     ): Pair<GatedDisk, StoredShownNumbers> {
-        val seeded = disk(process)
-        runBlocking { seeded.edit { it[intPreferencesKey(key)] = stored } }
+        val seeded = disk(backgroundScope)
+        seeded.edit { it[intPreferencesKey(key)] = stored }
         val gated = GatedDisk(seeded)
-        return gated to StoredShownNumbers(gated, process)
+        val shown = StoredShownNumbers(gated, backgroundScope)
+        runCurrent()
+        assertEquals("a leitura espera o disco", LastShown.READING, shown.lastShownNow(key))
+        return gated to shown
     }
 
     private fun sheetDays(count: Int): String = context.resources.getQuantityString(R.plurals.streak_days, pluralQuantity(count), count)
@@ -272,20 +262,19 @@ class StoredShownNumbersTest {
         }
     }
 
-    /** Espera a leitura terminar e o ViewModel passar adiante, sem andar o relógio das animações. */
-    private fun finishReading(
+    /** O disco responde, a leitura termina e o ViewModel passa adiante, sem andar o relógio das animações. */
+    private fun TestScope.finishReading(
         gated: GatedDisk,
         shown: StoredShownNumbers,
         read: () -> Boolean,
     ) {
+        assertFalse("o ViewModel ainda espera a leitura", read())
         gated.gate.complete(Unit)
-        runBlocking { shown.loaded?.join() }
+        // A leitura roda no backgroundScope: runCurrent anda o trabalho de fundo também (advanceUntilIdle só o da frente).
+        runCurrent()
+        assertTrue("a leitura terminou", shown.loaded?.isCompleted == true)
         // O relógio das animações fica parado: só a fila da thread principal anda, para o ViewModel receber a leitura.
-        repeat(READ_TRIES) {
-            if (read()) return
-            shadowOf(Looper.getMainLooper()).idle()
-            Thread.sleep(READ_PAUSE_MILLIS)
-        }
+        shadowOf(Looper.getMainLooper()).idle()
         assertTrue("o ViewModel recebeu a leitura", read())
     }
 
@@ -296,78 +285,77 @@ class StoredShownNumbersTest {
             .mapNotNull { it.config.getOrElseNullable(ProgressShownText) { null } }
 
     @Test
-    fun theSequenceOpenedBeforeTheReadingWaitsAndAnimatesFromTheStoredNumber() {
-        val (gated, shown) = gatedDevice(ShownNumbers.STREAK_SHEET, stored = 4)
-        val viewModel = TodayViewModel(FakeLessonsRepository(), FakeConnectivityMonitor(online = true), shownNumbers = shown)
-        composeRule.mainClock.autoAdvance = false
-        showSheet(viewModel, days = 5)
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(300)
-        assertEquals(LastShown.READING, viewModel.streakSheetShown.value)
-        assertNull("antes da leitura, nada decidido nem marcado", shown.last(ShownNumbers.STREAK_SHEET))
+    fun theSequenceOpenedBeforeTheReadingWaitsAndAnimatesFromTheStoredNumber() =
+        runTest {
+            val (gated, shown) = gatedDevice(ShownNumbers.STREAK_SHEET, stored = 4)
+            val viewModel = TodayViewModel(FakeLessonsRepository(), FakeConnectivityMonitor(online = true), shownNumbers = shown)
+            composeRule.mainClock.autoAdvance = false
+            showSheet(viewModel, days = 5)
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(300)
+            assertEquals(LastShown.READING, viewModel.streakSheetShown.value)
+            assertNull("antes da leitura, nada decidido nem marcado", shown.last(ShownNumbers.STREAK_SHEET))
 
-        finishReading(gated, shown) { viewModel.streakSheetShown.value.loaded }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(100)
-        composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(4)))
-        composeRule.mainClock.advanceTimeBy(1_000)
-        composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(5)))
-        assertEquals("guarda o número mostrado", 5, shown.last(ShownNumbers.STREAK_SHEET))
-        runBlocking { shown.lastWrite?.join() }
-        assertEquals(5, runBlocking { gated.data.first() }[intPreferencesKey(ShownNumbers.STREAK_SHEET)])
-    }
-
-    @Test
-    fun theSequenceOpenedBeforeTheReadingDoesNotAnimateWhatDidNotChange() {
-        val (gated, shown) = gatedDevice(ShownNumbers.STREAK_SHEET, stored = 5)
-        val viewModel = TodayViewModel(FakeLessonsRepository(), FakeConnectivityMonitor(online = true), shownNumbers = shown)
-        composeRule.mainClock.autoAdvance = false
-        showSheet(viewModel, days = 5)
-        composeRule.mainClock.advanceTimeByFrame()
-        finishReading(gated, shown) { viewModel.streakSheetShown.value.loaded }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(5)))
-        assertEquals(5, shown.last(ShownNumbers.STREAK_SHEET))
-    }
+            finishReading(gated, shown) { viewModel.streakSheetShown.value.loaded }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100)
+            composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(4)))
+            composeRule.mainClock.advanceTimeBy(1_000)
+            composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(5)))
+            assertEquals("guarda o número mostrado", 5, shown.last(ShownNumbers.STREAK_SHEET))
+            shown.lastWrite?.join()
+            assertEquals(5, gated.data.first()[intPreferencesKey(ShownNumbers.STREAK_SHEET)])
+        }
 
     @Test
-    fun theProgressOpenedBeforeTheReadingWaitsAndAnimatesFromTheStoredNumber() {
-        val (gated, shown) = gatedDevice(ShownNumbers.PROGRESS_STREAK, stored = 4)
-        val totals = ProgressTotals(xpWeek = 140, xpTotal = 1240, lessonsCompleted = 23, reductionsUnderstood = 15)
-        val source = FakeDailyProgressSource(streak = StreakSummary(current = 5, longest = 12, freezes = 1), totals = totals)
-        val viewModel = ProgressViewModel(source, shownNumbers = shown)
-        composeRule.mainClock.autoAdvance = false
-        showProgress(viewModel)
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(300)
-        assertTrue(viewModel.uiState.value is ProgressUiState.Numbers)
-        assertNull("antes da leitura, nada decidido nem marcado", shown.last(ShownNumbers.PROGRESS_STREAK))
-
-        finishReading(gated, shown) { viewModel.streakShown.value.loaded }
-        composeRule.mainClock.advanceTimeByFrame()
-        composeRule.mainClock.advanceTimeBy(100)
-        assertTrue("no começo, o número guardado", progressDaysOnScreen().contains(progressDays(4)))
-        composeRule.mainClock.advanceTimeBy(1_000)
-        assertEquals(listOf(progressDays(5)), progressDaysOnScreen())
-        assertEquals(5, shown.last(ShownNumbers.PROGRESS_STREAK))
-    }
+    fun theSequenceOpenedBeforeTheReadingDoesNotAnimateWhatDidNotChange() =
+        runTest {
+            val (gated, shown) = gatedDevice(ShownNumbers.STREAK_SHEET, stored = 5)
+            val viewModel = TodayViewModel(FakeLessonsRepository(), FakeConnectivityMonitor(online = true), shownNumbers = shown)
+            composeRule.mainClock.autoAdvance = false
+            showSheet(viewModel, days = 5)
+            composeRule.mainClock.advanceTimeByFrame()
+            finishReading(gated, shown) { viewModel.streakSheetShown.value.loaded }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.onNodeWithTag(StreakTestTags.SHEET_DAYS).assert(hasText(sheetDays(5)))
+            assertEquals(5, shown.last(ShownNumbers.STREAK_SHEET))
+        }
 
     @Test
-    fun theProgressOpenedBeforeTheReadingDoesNotAnimateWhatDidNotChange() {
-        val (gated, shown) = gatedDevice(ShownNumbers.PROGRESS_STREAK, stored = 5)
-        val totals = ProgressTotals(xpWeek = 140, xpTotal = 1240, lessonsCompleted = 23, reductionsUnderstood = 15)
-        val source = FakeDailyProgressSource(streak = StreakSummary(current = 5, longest = 12, freezes = 1), totals = totals)
-        val viewModel = ProgressViewModel(source, shownNumbers = shown)
-        composeRule.mainClock.autoAdvance = false
-        showProgress(viewModel)
-        composeRule.mainClock.advanceTimeByFrame()
-        finishReading(gated, shown) { viewModel.streakShown.value.loaded }
-        composeRule.mainClock.advanceTimeByFrame()
-        assertEquals(listOf(progressDays(5)), progressDaysOnScreen())
-    }
+    fun theProgressOpenedBeforeTheReadingWaitsAndAnimatesFromTheStoredNumber() =
+        runTest {
+            val (gated, shown) = gatedDevice(ShownNumbers.PROGRESS_STREAK, stored = 4)
+            val totals = ProgressTotals(xpWeek = 140, xpTotal = 1240, lessonsCompleted = 23, reductionsUnderstood = 15)
+            val source = FakeDailyProgressSource(streak = StreakSummary(current = 5, longest = 12, freezes = 1), totals = totals)
+            val viewModel = ProgressViewModel(source, shownNumbers = shown)
+            composeRule.mainClock.autoAdvance = false
+            showProgress(viewModel)
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(300)
+            assertTrue(viewModel.uiState.value is ProgressUiState.Numbers)
+            assertNull("antes da leitura, nada decidido nem marcado", shown.last(ShownNumbers.PROGRESS_STREAK))
 
-    private companion object {
-        const val READ_TRIES = 500
-        const val READ_PAUSE_MILLIS = 10L
-    }
+            finishReading(gated, shown) { viewModel.streakShown.value.loaded }
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.mainClock.advanceTimeBy(100)
+            assertTrue("no começo, o número guardado", progressDaysOnScreen().contains(progressDays(4)))
+            composeRule.mainClock.advanceTimeBy(1_000)
+            assertEquals(listOf(progressDays(5)), progressDaysOnScreen())
+            assertEquals(5, shown.last(ShownNumbers.PROGRESS_STREAK))
+        }
+
+    @Test
+    fun theProgressOpenedBeforeTheReadingDoesNotAnimateWhatDidNotChange() =
+        runTest {
+            val (gated, shown) = gatedDevice(ShownNumbers.PROGRESS_STREAK, stored = 5)
+            val totals = ProgressTotals(xpWeek = 140, xpTotal = 1240, lessonsCompleted = 23, reductionsUnderstood = 15)
+            val source = FakeDailyProgressSource(streak = StreakSummary(current = 5, longest = 12, freezes = 1), totals = totals)
+            val viewModel = ProgressViewModel(source, shownNumbers = shown)
+            composeRule.mainClock.autoAdvance = false
+            showProgress(viewModel)
+            composeRule.mainClock.advanceTimeByFrame()
+            finishReading(gated, shown) { viewModel.streakShown.value.loaded }
+            composeRule.mainClock.advanceTimeByFrame()
+            assertEquals(listOf(progressDays(5)), progressDaysOnScreen())
+        }
 }

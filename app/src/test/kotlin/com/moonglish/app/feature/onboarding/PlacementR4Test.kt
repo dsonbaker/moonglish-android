@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -208,6 +209,9 @@ class PlacementR4Test {
         emit(ClipPlayerEvent.Ended(PlacementServer.clipId(position)))
     }
 
+    /** O nó de "Responder" no painel, como o leitor de tela o vê. */
+    private fun answerNodeId(): Int = composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER).fetchSemanticsNode().id
+
     /** Escolhe a alternativa [index] e toca em "Responder"; o relógio da tela para a partir daqui. */
     private fun answer(index: Int) {
         composeRule.onNodeWithTag(OnboardingTestTags.placementOption(index)).performClick()
@@ -234,6 +238,7 @@ class PlacementR4Test {
         index: Int,
     ): Pause {
         rig.player.firstFramePages.value = setOf(0)
+        val answerNode = answerNodeId()
         answer(index)
         val start = frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
         val texts = commonTexts(position)
@@ -246,6 +251,11 @@ class PlacementR4Test {
                 .onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER_SENT)
                 .assert(hasText(text(R.string.placement_answer_sent)))
                 .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            assertEquals(
+                "o nó que tinha \"Responder\" é o que diz \"Resposta enviada\"",
+                answerNode,
+                composeRule.onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER_SENT).fetchSemanticsNode().id,
+            )
             assertFalse("sem Responder na pausa", exists(OnboardingTestTags.PLACEMENT_ANSWER))
             assertNoVerdict()
             frame()
@@ -334,6 +344,33 @@ class PlacementR4Test {
         assertEquals("a mesma tela para a certa e a errada", right.texts, wrong.texts)
         assertTrue("com \"Resposta enviada\"", text(R.string.placement_answer_sent) in right.texts)
         assertTrue("o deslize segue em 350 ms: $slide", slide <= MoonglishMotion.MEDIUM_MILLIS + SWAP_SLACK_MILLIS)
+    }
+
+    @Test
+    fun theNodeThatSaidAnswerNowSaysAnswerSentAsAStatusMessage() {
+        open(reducedMotion = false)
+        listen(1)
+        rig.player.firstFramePages.value = setOf(0)
+        val before =
+            composeRule
+                .onNodeWithTag(OnboardingTestTags.PLACEMENT_ANSWER)
+                .assert(hasText(text(R.string.placement_answer)))
+                .fetchSemanticsNode()
+        answer(0)
+        frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
+
+        // O TalkBack anuncia a troca de texto num nó com liveRegion; um nó novo no lugar do botão ele pode não ler.
+        val after =
+            composeRule
+                .onNode(hasText(text(R.string.placement_answer_sent)))
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+                .fetchSemanticsNode()
+        assertEquals("o mesmo nó, com outro texto", before.id, after.id)
+        assertTrue(
+            "\"Responder\" saiu da tela",
+            composeRule.onAllNodes(hasText(text(R.string.placement_answer)), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        assertFalse("não é alvo de toque", after.config.contains(SemanticsActions.OnClick))
     }
 
     @Test

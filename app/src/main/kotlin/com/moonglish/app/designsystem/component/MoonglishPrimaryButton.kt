@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -81,6 +82,10 @@ object MoonglishComponentTestTags {
  *   ser ele, anunciado como mensagem de status); não afunda nem responde ao toque.
  * - [reducedMotion] ("Remover animações"): a face não se move; com o dedo em cima, troca para
  *   `primary-edge` e volta ao soltar. O indicador de carregando fica parado.
+ * - Feito ([doneText] não nulo): a ação já aconteceu. Sem face nem base, só [doneText] em `on-surface`, centralizado
+ *   na mesma altura, entrando por esmaecimento de 200 ms com a curva de entrada; não é alvo de toque e é anunciado
+ *   como mensagem de status. Continua sendo o mesmo nó do botão, que só troca de texto: o leitor de tela anuncia a
+ *   troca, o que não faz com segurança com um nó novo que entra no lugar do botão.
  *
  * Ocupa 56 dp de altura mínima (face de 52 e base de 4), e o alvo de toque cobre os dois. A largura é a
  * que o [modifier] der (na maioria das telas, `fillMaxWidth()`); o texto quebra e a face cresce, sem
@@ -94,6 +99,7 @@ fun MoonglishPrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     loadingText: String = text,
+    doneText: String? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val colors = MaterialTheme.colorScheme
@@ -101,7 +107,8 @@ fun MoonglishPrimaryButton(
     val interactions = remember { MutableInteractionSource() }
     val pressed by interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
-    val active = enabled && !loading
+    val done = doneText != null
+    val active = enabled && !loading && !done
     val sink = remember { Animatable(0f) }
     LaunchedEffect(interactions, active, reducedMotion) {
         if (!active || reducedMotion) {
@@ -139,51 +146,86 @@ fun MoonglishPrimaryButton(
     val content = if (disabledLook) colors.onSurfaceVariant else colors.onPrimary
     val shape = RoundedCornerShape(MoonglishRadius.button)
     val edgeHeight = MoonglishComponentMetrics.Edge
+    // O mesmo nó nos dois estados (só os modificadores mudam), para o leitor de tela anunciar a troca de texto.
     Box(
         modifier =
-            modifier
-                .focusRing(focused = focused, color = colors.onSurface, cornerRadius = MoonglishRadius.button)
-                .clickable(
-                    interactionSource = interactions,
-                    indication = null,
-                    enabled = active,
-                    role = Role.Button,
-                    onClick = onClick,
-                ).semantics { if (loading) liveRegion = LiveRegionMode.Polite },
+            modifier.then(
+                if (done) {
+                    Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
+                } else {
+                    Modifier
+                        .focusRing(focused = focused, color = colors.onSurface, cornerRadius = MoonglishRadius.button)
+                        .clickable(
+                            interactionSource = interactions,
+                            indication = null,
+                            enabled = active,
+                            role = Role.Button,
+                            onClick = onClick,
+                        ).semantics { if (loading) liveRegion = LiveRegionMode.Polite }
+                },
+            ),
         propagateMinConstraints = true,
     ) {
-        Box(
-            Modifier
-                .matchParentSize()
-                .padding(top = edgeHeight)
-                .clip(shape)
-                .background(edge)
-                .testTag(MoonglishComponentTestTags.BUTTON_EDGE),
-        )
-        Box(
-            modifier =
+        if (doneText != null) {
+            DoneText(text = doneText, color = colors.onSurface)
+        } else {
+            Box(
                 Modifier
-                    .padding(bottom = edgeHeight)
-                    .offset { IntOffset(0, (sink.value * edgeHeight.toPx()).roundToInt()) }
-                    .heightIn(min = MoonglishComponentMetrics.FaceMinHeight)
-                    .testTag(MoonglishComponentTestTags.BUTTON_FACE)
+                    .matchParentSize()
+                    .padding(top = edgeHeight)
                     .clip(shape)
-                    .background(face)
-                    .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (loading) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-                ) {
-                    LoadingIndicator(color = content, still = reducedMotion)
-                    ButtonText(text = loadingText, color = content)
+                    .background(edge)
+                    .testTag(MoonglishComponentTestTags.BUTTON_EDGE),
+            )
+            Box(
+                modifier =
+                    Modifier
+                        .padding(bottom = edgeHeight)
+                        .offset { IntOffset(0, (sink.value * edgeHeight.toPx()).roundToInt()) }
+                        .heightIn(min = MoonglishComponentMetrics.FaceMinHeight)
+                        .testTag(MoonglishComponentTestTags.BUTTON_FACE)
+                        .clip(shape)
+                        .background(face)
+                        .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (loading) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                    ) {
+                        LoadingIndicator(color = content, still = reducedMotion)
+                        ButtonText(text = loadingText, color = content)
+                    }
+                } else {
+                    ButtonText(text = text, color = content)
                 }
-            } else {
-                ButtonText(text = text, color = content)
             }
         }
+    }
+}
+
+/** O texto do estado feito: a altura toda do botão, centralizado, entrando por esmaecimento de 200 ms. */
+@Composable
+private fun DoneText(
+    text: String,
+    color: Color,
+) {
+    val alpha = remember { Animatable(0f) }
+    LaunchedEffect(alpha) { alpha.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+    Box(
+        modifier =
+            Modifier
+                .heightIn(min = MoonglishComponentMetrics.TotalMinHeight)
+                .graphicsLayer { this.alpha = alpha.value },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = text,
+            style = MoonglishTypography.itemTitle,
+            color = color,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -250,6 +292,12 @@ private fun MoonglishPrimaryButtonPreview() {
                 loading = true,
                 onClick = {},
                 reducedMotion = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.placement_answer),
+                doneText = stringResource(R.string.placement_answer_sent),
+                onClick = {},
                 modifier = Modifier.fillMaxWidth(),
             )
         }
