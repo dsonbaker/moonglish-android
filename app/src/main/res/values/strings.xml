@@ -550,7 +550,7 @@
     <string name="reminder_generic_shortening_body">Ouça como isso soa numa cena real.</string>
     <string name="reminder_generic_before_series_title">Antes da série, uma cena</string>
     <string name="reminder_generic_before_series_body">Uma cena curta e uma pergunta sobre ela.</string>
-    <string name="reminder_generic_question_title">Ouça primeiro, responda depois</string>
+    <string name="reminder_generic_question_title">Ouça antes de responder</string>
     <string name="reminder_generic_question_body">Uma pergunta sobre o que foi dito.</string>
     <string name="reminder_generic_stages_title">Três legendas, uma cena</string>
     <string name="reminder_generic_stages_body">Sem legenda, em inglês e em português.</string>

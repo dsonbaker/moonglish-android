@@ -176,7 +176,7 @@ class ReminderLookAndEventsTest {
                 "As palavras que escaparam" to "A legenda em inglês mostra cada palavra.",
                 "Inglês falado encurta palavras" to "Ouça como isso soa numa cena real.",
                 "Antes da série, uma cena" to "Uma cena curta e uma pergunta sobre ela.",
-                "Ouça primeiro, responda depois" to "Uma pergunta sobre o que foi dito.",
+                "Ouça antes de responder" to "Uma pergunta sobre o que foi dito.",
                 "Três legendas, uma cena" to "Sem legenda, em inglês e em português.",
                 "Confira se entendeu certo" to "A legenda traduzida vem por último.",
             )
