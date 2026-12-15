@@ -8,6 +8,8 @@ import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.ReminderEventSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -15,6 +17,7 @@ import org.junit.Assert.assertTrue
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -72,9 +75,21 @@ internal object ReminderHarness {
     class RecordingNotifier : ReminderNotifier {
         val posted = mutableListOf<ReminderMessage>()
 
-        override fun post(message: ReminderMessage): Boolean {
+        /** O prazo na bandeja de cada aviso postado, na ordem de [posted]. */
+        val timeouts = mutableListOf<Duration>()
+        var cancels = 0
+
+        override fun post(
+            message: ReminderMessage,
+            timeout: Duration,
+        ): Boolean {
             posted += message
+            timeouts += timeout
             return true
+        }
+
+        override fun cancel() {
+            cancels++
         }
     }
 
@@ -208,6 +223,7 @@ internal object ReminderHarness {
         events: ReminderEventSink? = null,
         zone: () -> ZoneId = { saoPaulo },
         goalMet: suspend (LocalDate) -> Boolean = { false },
+        goalMetToday: Flow<Boolean> = emptyFlow(),
     ): Rig {
         val clock = MovableClock(instant)
         val store = MemoryStore(stored)
@@ -221,6 +237,7 @@ internal object ReminderHarness {
                 events = events ?: recording,
                 goalMet = goalMet,
                 scope = CoroutineScope(Dispatchers.Unconfined),
+                goalMetToday = goalMetToday,
                 clock = clock,
                 zone = zone,
             )

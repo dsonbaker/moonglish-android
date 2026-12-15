@@ -14,6 +14,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.moonglish.app.MainActivity
 import com.moonglish.app.R
+import java.time.Duration
 import java.time.Instant
 
 /** Agenda e cancela o alarme do lembrete no celular. */
@@ -33,10 +34,19 @@ interface NotificationAccess {
     fun needsRequest(): Boolean
 }
 
-/** Mostra a notificação do lembrete. */
-fun interface ReminderNotifier {
-    /** `true` quando a notificação saiu. */
-    fun post(message: ReminderMessage): Boolean
+/** Mostra e tira da bandeja a notificação do lembrete. */
+interface ReminderNotifier {
+    /**
+     * `true` quando a notificação saiu. Sem toque, o sistema a tira da bandeja depois de [timeout]: a
+     * meia-noite do fuso do celular, calculada na hora de postar ([ReminderRules.untilEndOfDay]).
+     */
+    fun post(
+        message: ReminderMessage,
+        timeout: Duration,
+    ): Boolean
+
+    /** Tira da bandeja o aviso do lembrete, pelo id; sem efeito quando ele não está lá. */
+    fun cancel()
 }
 
 /**
@@ -72,7 +82,8 @@ class AlarmReminderScheduler(
 
 /**
  * A notificação do lembrete no canal "Lembrete diário" ([CHANNEL_ID]): título e corpo da variação da vez,
- * toque abre Hoje ([MainActivity] com a variação, para `reminder_opened`) e some da barra.
+ * toque abre Hoje ([MainActivity] com a variação, para `reminder_opened`) e some da barra. Sem toque, some
+ * sozinha no prazo de [post] (`setTimeoutAfter`, Android 8+) ou quando [cancel] a tira (meta cumprida).
  */
 class SystemReminderNotifier(
     context: Context,
@@ -94,7 +105,10 @@ class SystemReminderNotifier(
         sdkInt >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
 
-    override fun post(message: ReminderMessage): Boolean {
+    override fun post(
+        message: ReminderMessage,
+        timeout: Duration,
+    ): Boolean {
         if (!allowed()) return false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -112,6 +126,7 @@ class SystemReminderNotifier(
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
+                .setTimeoutAfter(timeout.toMillis().coerceAtLeast(MIN_TIMEOUT_MILLIS))
                 .setContentIntent(ReminderLaunch.pendingIntent(context, message.variation))
                 .build()
         return try {
@@ -120,6 +135,10 @@ class SystemReminderNotifier(
         } catch (refused: SecurityException) {
             false
         }
+    }
+
+    override fun cancel() {
+        notifications.cancel(NOTIFICATION_ID)
     }
 
     /** O canal "Lembrete diário" (Android 8+), criado uma vez; o aluno o vê nos ajustes do celular. */
@@ -138,6 +157,9 @@ class SystemReminderNotifier(
     companion object {
         const val CHANNEL_ID = "daily_reminder"
         const val NOTIFICATION_ID = 4_001
+
+        /** Prazo zero ou negativo deixaria o aviso para sempre na bandeja (zero desliga o timeout). */
+        private const val MIN_TIMEOUT_MILLIS = 1L
     }
 }
 

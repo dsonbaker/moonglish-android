@@ -52,6 +52,7 @@ import com.moonglish.app.feature.lesson.InARowCounter
 import com.moonglish.app.feature.lesson.SwipeHintCounter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.map
 
 /** Configuração da API vinda do build (BuildConfig), nunca fixa no código. */
 data class ApiSettings(
@@ -219,8 +220,10 @@ class AppContainer(
 
     /**
      * Lembrete diário (ticket 04): agendado no celular pelo `AlarmManager`, sem rede; não sai no dia em que
-     * a meta já foi cumprida, pelo que [dailyProgress] tem na memória ou guardou no aparelho. [events] só
-     * envia com consentimento. Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
+     * a meta já foi cumprida, pelo que [dailyProgress] tem na memória ou guardou no aparelho. O aviso na
+     * bandeja sai quando a meta de hoje em [dailyProgress] passa a cumprida, venha de uma lição concluída, da
+     * sincronização ou da meta mudada (lembrete novo, H3). [events] só envia com consentimento. Criado uma
+     * vez, pelo [com.moonglish.app.MoonglishApplication].
      */
     fun createReminder(
         events: ReminderEventSink,
@@ -237,6 +240,7 @@ class AppContainer(
                     DailyGoalRules.dayProgress(dailyProgressStore.read(), date).dayMet
             },
             scope = appScope,
+            goalMetToday = dailyProgress.today.map { it.dayMet },
         )
 
     /**

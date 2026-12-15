@@ -1,6 +1,7 @@
 package com.moonglish.app.data.reminder
 
 import kotlinx.serialization.Serializable
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -19,7 +20,8 @@ import java.util.Locale
  *   inclusive (Q5, L8). Não aparece com o lembrete ligado.
  * - Quem recusou ("Agora não" no card ou a S-21 fechada sem ativar) vê a oferta no máximo mais 1 vez, na
  *   página "Meta do dia cumprida" de outro dia; a permissão do sistema negada encerra as ofertas (Q7).
- * - No máximo 1 notificação por dia, nunca no dia em que a meta já foi cumprida (H6).
+ * - No máximo 1 notificação por dia, nunca no dia em que a meta já foi cumprida (H6). Na bandeja, ela fica
+ *   até a meia-noite do fuso do celular ([untilEndOfDay]) ou até a meta do dia ser cumprida (lembrete novo, H3).
  * - Variações 1, 2, 3, 4 e de novo 1, avançando só quando uma notificação sai (L7); sem o dado da próxima
  *   lição, a 2 usa a versão `_generic`.
  */
@@ -250,6 +252,20 @@ object ReminderRules {
         val useToday = todayAt.isAfter(now) && lastSentOn != today.toString()
         val day = if (useToday) today else today.plusDays(1)
         return day.atTime(time).atZone(zone).toInstant()
+    }
+
+    /**
+     * Quanto falta, a partir de [now], para a meia-noite que fecha o dia do aluno no fuso [zone] do celular
+     * (o mesmo do "Dia do aluno"): o prazo do aviso na bandeja (H3). Com horário de verão, vale o começo do
+     * dia seguinte pelas regras do fuso (quando a meia-noite não existe, a primeira hora que existe).
+     */
+    fun untilEndOfDay(
+        now: Instant,
+        zone: ZoneId,
+    ): Duration {
+        val tomorrow = now.atZone(zone).toLocalDate().plusDays(1)
+        val endOfDay = tomorrow.atStartOfDay(zone).toInstant()
+        return Duration.between(now, endOfDay)
     }
 
     /** A variação que usa o dado da próxima lição (a redução foco). */

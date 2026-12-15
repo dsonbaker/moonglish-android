@@ -5,9 +5,13 @@ import com.moonglish.app.analytics.ReminderEvents
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -28,6 +32,10 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   ([reschedule]). Nada vai à rede: o lembrete sai sem internet.
  * - O alarme ([onAlarm]) manda no máximo 1 notificação por dia e nenhuma no dia em que a meta já foi
  *   cumprida ([goalMet], o progresso guardado no aparelho); em todo caso agenda o dia seguinte.
+ * - O aviso na bandeja perde o sentido (lembrete novo, H3 e R1.5): sai quando a meta de hoje é cumprida, por
+ *   qualquer caminho ([goalMetToday]: lição concluída no app, sincronização, meta mudada), e sozinho na
+ *   meia-noite do fuso do celular (o prazo vai com ele, [ReminderRules.untilEndOfDay]). Um aviso de outro
+ *   dia que ainda esteja lá (hora ou fuso mudados) sai na abertura e no reagendamento.
  * - Eventos ([events]) só com o consentimento e sem dado pessoal.
  *
  * O dia é a data no fuso do celular ([zone], lido a cada vez, e [clock]). Tudo que grava roda em [scope].
@@ -40,6 +48,11 @@ class ReminderRepository(
     private val events: ReminderEventSink,
     private val goalMet: suspend (LocalDate) -> Boolean,
     private val scope: CoroutineScope,
+    /**
+     * Se a meta de hoje está cumprida, a cada mudança do progresso do dia (o mesmo que [goalMet] lê). Quando
+     * passa a `true`, o aviso do lembrete sai da bandeja.
+     */
+    private val goalMetToday: Flow<Boolean> = emptyFlow(),
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /**
@@ -56,6 +69,9 @@ class ReminderRepository(
     private val loaded = CompletableDeferred<Unit>()
     private val writeLock = Mutex()
 
+    /** Postar o aviso e tirá-lo da bandeja não se cruzam: a meta cumprida no meio do alarme ainda tira o aviso. */
+    private val noticeLock = Mutex()
+
     /** O que mudou antes de o arquivo ser lido: vale por cima do guardado. */
     private val beforeLoad = mutableListOf<(ReminderState) -> ReminderState>()
 
@@ -67,10 +83,14 @@ class ReminderRepository(
         scope.launch {
             try {
                 load()
+                dismissOtherDay()
                 reschedule()
             } finally {
                 startDone.complete(Unit)
             }
+        }
+        scope.launch {
+            goalMetToday.distinctUntilChanged().filter { it }.collect { dismissIfGoalMet() }
         }
     }
 
@@ -237,6 +257,7 @@ class ReminderRepository(
         forReceiver(done) {
             start()
             loaded.await()
+            dismissOtherDay()
             reschedule()
         }
     }
@@ -277,21 +298,48 @@ class ReminderRepository(
             reschedule()
             return
         }
-        val met =
-            try {
-                goalMet(today)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                // Sem saber, o aviso não sai: melhor nenhum do que um no dia já cumprido.
-                true
+        noticeLock.withLock {
+            // Lido de novo dentro da trava: um aviso que saiu enquanto ela esperava conta para o 1 por dia.
+            val state = _state.value
+            // Sem saber, o aviso não sai: melhor nenhum do que um no dia já cumprido.
+            val met = goalMetOrUnknown(today)
+            val decision = ReminderRules.decide(state, today, scheduledDate, met, access.allowed())
+            val timeout = ReminderRules.untilEndOfDay(clock.instant(), zone())
+            if (decision == AlarmDecision.SEND && notifier.post(ReminderRules.message(state), timeout)) {
+                update { ReminderRules.sent(it, today) }
             }
-        val decision = ReminderRules.decide(current, today, scheduledDate, met, access.allowed())
-        if (decision == AlarmDecision.SEND && notifier.post(ReminderRules.message(current))) {
-            update { ReminderRules.sent(it, today) }
         }
         reschedule()
     }
+
+    /** A meta de hoje foi cumprida ([goalMetToday]): o aviso do lembrete sai da bandeja, se estiver lá. */
+    private suspend fun dismissIfGoalMet() {
+        noticeLock.withLock {
+            // Conferido no mesmo progresso que o alarme lê; na dúvida, o aviso sai.
+            if (goalMetOrUnknown(today())) notifier.cancel()
+        }
+    }
+
+    /**
+     * O aviso que saiu num dia que não é hoje no fuso de agora (hora ou fuso mudados depois dele) já passou
+     * da meia-noite do aluno: sai da bandeja. Sem efeito quando o sistema já o tirou.
+     */
+    private suspend fun dismissOtherDay() {
+        noticeLock.withLock {
+            val sentOn = _state.value.lastSentOn ?: return
+            if (sentOn != today().toString()) notifier.cancel()
+        }
+    }
+
+    /** A meta de [date] cumprida; `true` quando a leitura falha (o aviso não sai, ou sai da bandeja). */
+    private suspend fun goalMetOrUnknown(date: LocalDate): Boolean =
+        try {
+            goalMet(date)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            true
+        }
 
     /** O horário do próximo lembrete às [time], hoje ou amanhã, a partir de agora: o do alarme único (L29). */
     private fun nextAt(
