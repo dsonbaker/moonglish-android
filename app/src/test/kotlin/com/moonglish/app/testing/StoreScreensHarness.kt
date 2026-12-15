@@ -16,7 +16,10 @@ import com.moonglish.app.feature.about.AppVersion
 import com.moonglish.app.feature.account.DeleteAccountViewModel
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.progress.ProgressViewModel
+import com.moonglish.app.feature.support.SupportViewModel
 import com.moonglish.app.feature.today.TodayViewModel
+import com.moonglish.app.links.EmailOpenResult
+import com.moonglish.app.links.EmailOpener
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.navigation.MoonglishApp
 
@@ -28,7 +31,8 @@ val STORE_TEST_VERSION = AppVersion(name = "0.1.0", code = 1)
 
 /**
  * A casca com a S-40 já respondida, a configuração do app em [appConfig] e os links por [linkOpener]: para chegar à
- * Conta, a Sobre e às Licenças pelos toques do aluno.
+ * Conta, a Sobre e às Licenças pelos toques do aluno. A Ajuda e a S-24 usam [supportViewModel] (envio e rascunho em
+ * memória) e [emailOpener].
  */
 fun ComposeContentTestRule.setStoreApp(
     linkOpener: LinkOpener,
@@ -40,6 +44,8 @@ fun ComposeContentTestRule.setStoreApp(
             wipe = {},
             restarter = {},
         ),
+    supportViewModel: SupportViewModel = SupportViewModel(sender = FakeSupportSender(), drafts = FakeSupportDrafts()),
+    emailOpener: EmailOpener = EmailOpener { EmailOpenResult.OPENED },
 ) {
     val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
     val todayViewModel = TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor())
@@ -58,6 +64,8 @@ fun ComposeContentTestRule.setStoreApp(
                 progressViewModel = progressViewModel,
                 appConfigViewModel = appConfigViewModel,
                 deleteAccountViewModel = deleteAccountViewModel,
+                supportViewModel = supportViewModel,
+                emailOpener = emailOpener,
                 appVersion = STORE_TEST_VERSION,
             )
         }

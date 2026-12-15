@@ -40,6 +40,12 @@ import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
 object AccountTestTags {
     const val ANALYTICS_TOGGLE = "account_analytics_toggle"
 
+    /** A linha "Pedir cópia ou correção dos meus dados" do grupo Privacidade e dados, que abre a S-24 com Meus dados. */
+    const val DATA_REQUEST = "account_data_request"
+
+    /** A linha "Ajuda" do grupo Ajuda e informações, que abre a S-23. */
+    const val HELP = "account_help"
+
     /** A linha "Sobre" do grupo Ajuda e informações, que abre a S-25. */
     const val ABOUT = "account_about"
 
@@ -49,7 +55,8 @@ object AccountTestTags {
 
 /**
  * Grupo "Privacidade e dados" da Conta (estados.md, seção 9; telas da loja, S-22 dentro da Conta, P2 A): o
- * interruptor "Análise de uso" (Q3) e o link para a Política de privacidade (D6). Segue o tema do sistema.
+ * interruptor "Análise de uso" (Q3), "Pedir cópia ou correção dos meus dados" ([onOpenDataRequest], S-24 com o assunto
+ * Meus dados e o prazo de 15 dias, spec H3) e o link para a Política de privacidade (D6). Segue o tema do sistema.
  * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração do servidor, P-D2), a linha da Política some.
  *
  * O interruptor mostra a escolha guardada e muda na hora, sem diálogo. A linha inteira é o alvo
@@ -62,6 +69,7 @@ fun AccountPrivacySection(
     onAnalyticsToggle: (Boolean) -> Unit,
     onOpenPrivacyPolicy: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onOpenDataRequest: () -> Unit = {},
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
         Text(
@@ -114,6 +122,14 @@ fun AccountPrivacySection(
                             role = Role.Switch,
                             onValueChange = onAnalyticsToggle,
                         ).testTag(AccountTestTags.ANALYTICS_TOGGLE),
+            )
+            SettingsDivider()
+            SettingsRow(
+                title = stringResource(R.string.account_data_request_title),
+                supporting = stringResource(R.string.account_data_request_body),
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenDataRequest,
+                modifier = Modifier.testTag(AccountTestTags.DATA_REQUEST),
             )
             if (onOpenPrivacyPolicy != null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline)

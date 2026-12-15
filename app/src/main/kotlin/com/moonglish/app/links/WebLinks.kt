@@ -21,7 +21,7 @@ sealed interface WebLink {
 }
 
 /**
- * As páginas web que Conta e Sobre abrem na S-29. A Política tem um endereço do build ([fallbackPrivacyPolicyUrl])
+ * As páginas web que Conta, Sobre e Ajuda abrem na S-29. A Política tem um endereço do build ([fallbackPrivacyPolicyUrl])
  * para a primeira abertura sem configuração: o link dela já existia antes da configuração do servidor (D6). Com a
  * configuração recebida, vale só o servidor, e `null` esconde o item.
  */
@@ -29,6 +29,7 @@ data class WebLinks(
     val privacyPolicy: WebLink,
     val terms: WebLink,
     val contentRemoval: WebLink,
+    val faq: WebLink,
 ) {
     /** O endereço da Política para o consentimento (S-40), que sempre leva o link: o do servidor ou o do build. */
     fun privacyPolicyUrlOr(fallback: String): String = (privacyPolicy as? WebLink.Ready)?.url ?: fallback
@@ -43,12 +44,18 @@ data class WebLinks(
                     fallbackPrivacyPolicyUrl
                         .takeIf { it.startsWith("https://", ignoreCase = true) }
                         ?.let(WebLink::Ready) ?: WebLink.NotLoaded
-                return WebLinks(privacyPolicy = privacy, terms = WebLink.NotLoaded, contentRemoval = WebLink.NotLoaded)
+                return WebLinks(
+                    privacyPolicy = privacy,
+                    terms = WebLink.NotLoaded,
+                    contentRemoval = WebLink.NotLoaded,
+                    faq = WebLink.NotLoaded,
+                )
             }
             return WebLinks(
                 privacyPolicy = config.privacyPolicyUrl.toLink(),
                 terms = config.termsUrl.toLink(),
                 contentRemoval = config.contentRemovalUrl.toLink(),
+                faq = config.faqUrl.toLink(),
             )
         }
 

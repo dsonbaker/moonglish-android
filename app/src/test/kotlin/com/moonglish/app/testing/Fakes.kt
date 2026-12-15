@@ -41,6 +41,8 @@ import com.moonglish.app.data.network.PlacementDto
 import com.moonglish.app.data.network.PlaybackDto
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.network.SupportMessageDto
+import com.moonglish.app.data.network.SupportMessageRequestDto
 import com.moonglish.app.data.reports.ContentReport
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
@@ -98,6 +100,17 @@ class FakeMoonglishApi : MoonglishApi {
 
     /** Status de `deleteCurrentLearner`, um por chamada; o último se repete. */
     val deleteStatuses = mutableListOf(204)
+
+    /** Cada `createSupportMessage`, com o corpo do pedido. */
+    val supportRequests = mutableListOf<SupportMessageRequestDto>()
+
+    override suspend fun createSupportMessage(
+        authorization: String,
+        request: SupportMessageRequestDto,
+    ): Response<SupportMessageDto> {
+        supportRequests += request
+        return Response.success(201, SupportMessageDto(id = "0197c9e0-7a00-7000-8000-0000000000c1"))
+    }
 
     override suspend fun deleteCurrentLearner(
         authorization: String,

@@ -106,15 +106,22 @@ import com.moonglish.app.feature.reminder.formatReminderTime
 import com.moonglish.app.feature.reminder.openNotificationSettings
 import com.moonglish.app.feature.reminder.rememberNotificationPermissionRequester
 import com.moonglish.app.feature.reminder.rememberNotificationRationale
+import com.moonglish.app.feature.support.HelpScreen
+import com.moonglish.app.feature.support.SupportOrigin
+import com.moonglish.app.feature.support.SupportScreen
+import com.moonglish.app.feature.support.SupportViewModel
 import com.moonglish.app.feature.today.StreakDayUpOverlay
 import com.moonglish.app.feature.today.StreakDayUpSlot
 import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
+import com.moonglish.app.links.EmailOpenResult
+import com.moonglish.app.links.EmailOpener
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.links.WebLink
 import com.moonglish.app.links.WebLinks
+import com.moonglish.app.links.rememberEmailOpener
 import com.moonglish.app.links.rememberLinkOpener
 import kotlinx.coroutines.launch
 
@@ -154,6 +161,11 @@ object MoonglishAppTestTags {
  * Política, Pedido de remoção) vêm da configuração do app ([appConfigViewModel]): endereço `null` esconde o item
  * (P-D2); configuração nunca recebida mostra o item, e o toque avisa que não deu para abrir e busca de novo. A
  * Política usa [privacyPolicyUrl] (do build) só até a primeira configuração chegar.
+ *
+ * Ajuda e suporte (ticket 03): a Conta leva à Ajuda (S-23), com as Perguntas frequentes (S-29), o e-mail do suporte
+ * ([emailOpener]; sem app de e-mail, o endereço é copiado e uma snackbar avisa) e a S-24 com o assunto Ajuda. O pedido
+ * de dados da Privacidade abre a S-24 com Meus dados. A S-24 é do [supportViewModel]: o voltar fica travado durante o
+ * envio, e o rascunho fica guardado ao sair (P7 A).
  */
 @Composable
 fun MoonglishApp(
@@ -167,6 +179,8 @@ fun MoonglishApp(
     progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
     appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
     deleteAccountViewModel: DeleteAccountViewModel = viewModel(factory = DeleteAccountViewModel.Factory),
+    supportViewModel: SupportViewModel = viewModel(factory = SupportViewModel.Factory),
+    emailOpener: EmailOpener = rememberEmailOpener(),
     appVersion: AppVersion = AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
     todayOpens: Int = 0,
     notificationRationale: () -> Boolean = rememberNotificationRationale(),
@@ -179,16 +193,28 @@ fun MoonglishApp(
     val navigationState = rememberNavigationState()
     val navigator = remember(navigationState) { Navigator(navigationState) }
     // O voltar da barra e o do sistema. Na S-27, o voltar fica travado enquanto a exclusão está em andamento, e sair
-    // dela esquece o erro (a próxima visita pede a confirmação de novo, estados.md seção 9).
+    // dela esquece o erro (a próxima visita pede a confirmação de novo, estados.md seção 9). Na S-24, fica travado
+    // enquanto a mensagem sai; sair guarda o rascunho, sem diálogo (P7 A).
     val goBack: () -> Unit = {
-        val top = navigationState.backStacks.getValue(navigationState.currentDestination).lastOrNull()
-        if (top != DeleteAccountRoute || deleteAccountViewModel.onLeave()) navigator.goBack()
+        val leave =
+            when (navigationState.backStacks.getValue(navigationState.currentDestination).lastOrNull()) {
+                DeleteAccountRoute -> deleteAccountViewModel.onLeave()
+                is SupportRoute -> supportViewModel.onLeave()
+                else -> true
+            }
+        if (leave) navigator.goBack()
+    }
+    // A S-24 abre com o assunto da origem: Ajuda pela S-23, Meus dados pela S-22 (spec H2 e H3).
+    val openSupport: (SupportOrigin) -> Unit = { origin ->
+        supportViewModel.open(origin)
+        navigator.navigate(SupportRoute(origin))
     }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
     val webNoBrowserMessage = stringResource(R.string.web_no_browser)
     val webUnavailableMessage = stringResource(R.string.web_unavailable)
+    val emailNoAppMessage = stringResource(R.string.help_email_no_app)
     val saveErrorMessage = stringResource(R.string.account_analytics_save_error)
     val appConfig by appConfigViewModel.config.collectAsStateWithLifecycle()
     val webLinks = remember(appConfig, privacyPolicyUrl) { WebLinks.from(appConfig, privacyPolicyUrl) }
@@ -424,6 +450,31 @@ fun MoonglishApp(
                     onOpenNotifications = { navigator.navigate(NotificationsRoute) },
                     onOpenAbout = { navigator.navigate(AboutRoute) },
                     onOpenDeleteAccount = { navigator.navigate(DeleteAccountRoute) },
+                    onOpenHelp = { navigator.navigate(HelpRoute) },
+                    onOpenDataRequest = { openSupport(SupportOrigin.MY_DATA) },
+                )
+            }
+            entry(HelpRoute) {
+                HelpScreen(
+                    onBack = navigator::goBack,
+                    onOpenFaq = webAction(webLinks.faq, webNoBrowserMessage),
+                    onOpenSupport = { openSupport(SupportOrigin.HELP) },
+                    supportEmail = appConfig?.supportEmail,
+                    onOpenEmail = { address ->
+                        if (emailOpener.open(address) == EmailOpenResult.COPIED) showOnce(emailNoAppMessage)
+                    },
+                )
+            }
+            entry<SupportRoute> { route ->
+                SupportScreen(
+                    state = supportViewModel.uiState,
+                    origin = route.origin,
+                    onBack = goBack,
+                    onSubjectChange = supportViewModel::onSubjectChange,
+                    onMessageChange = supportViewModel::onMessageChange,
+                    onEmailChange = supportViewModel::onEmailChange,
+                    onSend = supportViewModel::onSend,
+                    onFocusRequestHandled = supportViewModel::onFocusRequestHandled,
                 )
             }
             entry(DeleteAccountRoute) {

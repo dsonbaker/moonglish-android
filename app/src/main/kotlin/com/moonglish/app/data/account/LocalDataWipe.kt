@@ -118,7 +118,8 @@ class AndroidDeviceData(
  *    nada nem pedem nada ao servidor;
  * 3. a análise de uso esquece o aparelho ([analytics]: opt-out, fila descartada sem enviar e `reset()` do PostHog);
  * 4. todos os DataStores ([dataStores]) esvaziados: aluno e `installation_id`, configuração do app (`app_config`),
- *    escolha de análise, filas, meta diária, sequência, lembrete, widget e abertura;
+ *    escolha de análise, filas, meta diária, sequência, lembrete, widget, abertura e o rascunho do suporte
+ *    (`support_draft`, com o texto e o e-mail da S-24);
  * 5. o aparelho ([device]): alarmes, avisos, arquivos (inclusive os do PostHog e os caches) e a chave do Keystore;
  * 6. o widget redesenhado como numa instalação nova ([redrawWidget]: "Abra o Moonglish para começar").
  *

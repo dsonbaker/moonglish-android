@@ -60,6 +60,11 @@ import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
 import com.moonglish.app.data.security.KeystoreSecretCipher
+import com.moonglish.app.data.support.DataStoreSupportDraftStore
+import com.moonglish.app.data.support.NetworkSupportMessageSender
+import com.moonglish.app.data.support.SupportDraftKeeper
+import com.moonglish.app.data.support.SupportDrafts
+import com.moonglish.app.data.support.SupportMessageSender
 import com.moonglish.app.feature.lesson.DailyInARowCounter
 import com.moonglish.app.feature.lesson.DeviceFirstAnswers
 import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
@@ -131,6 +136,10 @@ private val Context.appConfigDataStore: DataStore<Preferences> by preferencesDat
 
 private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreWidgetIdsStore.FILE_NAME,
+)
+
+private val Context.supportDraftDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreSupportDraftStore.FILE_NAME,
 )
 
 /**
@@ -364,6 +373,7 @@ class AppContainer(
                     onboardingDataStore,
                     appConfigDataStore,
                     widgetDataStore,
+                    supportDraftDataStore,
                 )
             }
 
@@ -400,6 +410,22 @@ class AppContainer(
             redrawWidget = redrawWidget,
             ioDispatcher = Dispatchers.IO,
         )
+
+    /**
+     * Envio da mensagem da S-24 (`POST /v1/support-messages`), sem fila: a tela guarda o texto, diz o que aconteceu e o
+     * aluno tenta de novo.
+     */
+    val supportMessageSender: SupportMessageSender by lazy {
+        NetworkSupportMessageSender(api = api, learner = learnerRepository, json = NetworkModule.json, isOnline = connectivity::isOnline)
+    }
+
+    /**
+     * O rascunho da S-24 (P7 A), no arquivo `support_draft` (fora do backup, esvaziado na exclusão da conta). Grava no
+     * [appScope], para a saída da tela não cortar a última gravação.
+     */
+    val supportDrafts: SupportDraftKeeper by lazy {
+        SupportDrafts(store = DataStoreSupportDraftStore(appContext.supportDraftDataStore), scope = appScope)
+    }
 
     /** Envio do Reporte da S-12, sem fila: a S-12 mostra o erro e o aluno tenta de novo (seção 13). */
     val contentReportSender: ContentReportSender by lazy {

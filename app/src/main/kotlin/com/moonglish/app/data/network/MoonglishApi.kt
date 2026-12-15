@@ -12,7 +12,7 @@ import retrofit2.http.Path
 /**
  * As operações do contrato usadas pelo app: aluno anônimo, lições, reprodução do trecho, tentativas,
  * conclusões, o Reporte, o progresso (meta diária, fuso, nível e primeira abertura), o teste de nível e o
- * "Sou iniciante", a configuração do app e a exclusão do aluno.
+ * "Sou iniciante", a configuração do app, a exclusão do aluno e a mensagem de suporte.
  */
 interface MoonglishApi {
     /**
@@ -43,6 +43,17 @@ interface MoonglishApi {
         @Header("Authorization") authorization: String,
         @Header("Analytics-Distinct-Id") analyticsDistinctId: String?,
     ): Response<Unit>
+
+    /**
+     * Envia a mensagem do formulário da S-24 (`createSupportMessage`, spec H2 e H3). Vem com a resposta inteira porque o
+     * status escolhe o estado da tela: 201 gravada, 422 com o campo em `errors[].pointer`, 429 com `Retry-After`. Sem
+     * `Idempotency-Key` (contrato): um reenvio grava outra mensagem.
+     */
+    @POST("v1/support-messages")
+    suspend fun createSupportMessage(
+        @Header("Authorization") authorization: String,
+        @Body request: SupportMessageRequestDto,
+    ): Response<SupportMessageDto>
 
     /** Lições em ordem fixa, com o estado para o aluno do token. */
     @GET("v1/lessons")

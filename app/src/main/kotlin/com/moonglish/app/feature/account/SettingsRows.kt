@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
@@ -24,6 +26,12 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+
+/** Tags estáveis das linhas de ajustes. */
+internal object SettingsRowTestTags {
+    /** O apoio que pode ser selecionado com toque longo (o e-mail do suporte na S-23). */
+    const val SELECTABLE = "settings_row_selectable"
+}
 
 /** O que fica no fim da linha (telas da loja, estados.md seção 4): seta abre tela do app, `open_in_new` abre página web. */
 internal enum class SettingsRowTrailing {
@@ -66,7 +74,8 @@ internal fun SettingsDivider() {
 /**
  * Uma linha da lista: título e apoio lidos juntos pelo TalkBack ("Sobre. Versão, termos e licenças. Botão."), alvo de
  * 48 dp no mínimo, e título e apoio que quebram linha com fonte grande em vez de cortar. Sem [onClick], a linha é só
- * informação (a versão do app) e não tem função de botão. Os ícones do fim são decorativos.
+ * informação (a versão do app) e não tem função de botão. Os ícones do fim são decorativos. Com [supportingSelectable],
+ * o apoio pode ser selecionado com toque longo (o e-mail do suporte na S-23); o toque curto continua sendo da linha.
  */
 @Composable
 internal fun SettingsRow(
@@ -75,6 +84,7 @@ internal fun SettingsRow(
     supporting: String? = null,
     trailing: SettingsRowTrailing = SettingsRowTrailing.NONE,
     onClick: (() -> Unit)? = null,
+    supportingSelectable: Boolean = false,
 ) {
     val interaction =
         if (onClick != null) {
@@ -84,7 +94,18 @@ internal fun SettingsRow(
         }
     ListItem(
         headlineContent = { Text(text = title, style = MoonglishTypography.itemTitle) },
-        supportingContent = supporting?.let { { Text(text = it, style = MoonglishTypography.supporting) } },
+        supportingContent =
+            supporting?.let {
+                {
+                    if (supportingSelectable) {
+                        SelectionContainer(Modifier.testTag(SettingsRowTestTags.SELECTABLE)) {
+                            Text(text = it, style = MoonglishTypography.supporting)
+                        }
+                    } else {
+                        Text(text = it, style = MoonglishTypography.supporting)
+                    }
+                }
+            },
         trailingContent =
             when (trailing) {
                 SettingsRowTrailing.NONE -> null

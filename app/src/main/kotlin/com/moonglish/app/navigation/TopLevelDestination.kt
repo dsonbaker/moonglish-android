@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
 import androidx.navigation3.runtime.NavKey
 import com.moonglish.app.R
+import com.moonglish.app.feature.support.SupportOrigin
 import kotlinx.serialization.Serializable
 
 @Serializable
@@ -33,6 +34,19 @@ data object LicensesRoute : NavKey
 /** S-27 Excluir conta e dados, empilhada na aba Conta (telas da loja, ticket 04). */
 @Serializable
 data object DeleteAccountRoute : NavKey
+
+/** S-23 Ajuda, empilhada na aba Conta (telas da loja, ticket 03). */
+@Serializable
+data object HelpRoute : NavKey
+
+/**
+ * S-24 Fale com o suporte, empilhada sobre a S-23 ou sobre a Conta (S-22). A [origin] escolhe o assunto inicial e o
+ * botão de volta da confirmação; o texto do aluno nunca vai na chave (ela é salva no estado da Activity).
+ */
+@Serializable
+data class SupportRoute(
+    val origin: SupportOrigin,
+) : NavKey
 
 /** A licença de uma biblioteca da S-26, pela chave `grupo:artefato:versão`. */
 @Serializable

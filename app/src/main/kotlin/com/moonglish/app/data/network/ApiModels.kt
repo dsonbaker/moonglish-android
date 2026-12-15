@@ -70,7 +70,8 @@ data class LessonListDto(
 
 /**
  * `Problem` (RFC 9457). `title` e `detail` são para quem desenvolve: nunca aparecem na tela. [cefrLevel] só
- * vem no 409 `learner_has_level` (Teste de nível): o nível que o aluno já tem.
+ * vem no 409 `learner_has_level` (Teste de nível): o nível que o aluno já tem. [errors] aponta os campos com
+ * problema nos erros de validação (400 e 422), como o `#/reply_email` do suporte.
  */
 @Serializable
 data class ProblemDto(
@@ -80,6 +81,15 @@ data class ProblemDto(
     val code: String? = null,
     val detail: String? = null,
     @SerialName("cefr_level") val cefrLevel: String? = null,
+    val errors: List<FieldErrorDto> = emptyList(),
+)
+
+/** `FieldError`: o campo do corpo ([pointer], como `#/body`) ou o cabeçalho ([header]) com problema. */
+@Serializable
+data class FieldErrorDto(
+    val pointer: String? = null,
+    val header: String? = null,
+    val detail: String = "",
 )
 
 /** `LearnerLevel`: o nível do aluno gravado (`POST /v1/placement/beginner`). Fica como texto, como nas lições. */
@@ -512,3 +522,24 @@ data class AppConfigDto(
 ) {
     override fun toString(): String = "AppConfigDto(minAppVersion=$minAppVersion, <endereços e e-mail ocultos>)"
 }
+
+/**
+ * `SupportMessageRequest` (S-24, `createSupportMessage`). [subject] é o valor de `SupportMessageSubject`. [replyEmail]
+ * nulo sai do corpo (`explicitNulls = false` no [NetworkModule.json]): o contrato pede o campo ausente, nunca `null`
+ * nem vazio. [body] e [replyEmail] são dado pessoal: nunca vão para log, evento ou relatório de falha.
+ */
+@Serializable
+data class SupportMessageRequestDto(
+    val subject: String,
+    val body: String,
+    @SerialName("reply_email") val replyEmail: String?,
+) {
+    override fun toString(): String =
+        "SupportMessageRequestDto(subject=$subject, body=<oculto>, replyEmail=${if (replyEmail == null) "null" else "<oculto>"})"
+}
+
+/** `SupportMessage`: a mensagem gravada (201). */
+@Serializable
+data class SupportMessageDto(
+    val id: String,
+)

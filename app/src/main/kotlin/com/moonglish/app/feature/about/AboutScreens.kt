@@ -234,7 +234,8 @@ fun LicenseScreen(
 /**
  * Destino empilhado na Conta (telas da loja, estados.md seção 3): barra em `surface` só com o voltar e o título no
  * começo do conteúdo, em `screen-title`, cabeçalho e título do painel, quebrando linha em vez de cortar. O conteúdo
- * rola inteiro. Com [backEnabled] falso (a S-27 excluindo), o voltar fica travado.
+ * rola inteiro. Com [backEnabled] falso (a S-27 excluindo), o voltar fica travado. Sem [showTitle] (a confirmação da
+ * S-24), o conteúdo traz o próprio cabeçalho e o título do painel.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -246,6 +247,7 @@ internal fun DestinationScaffold(
     backTag: String,
     modifier: Modifier = Modifier,
     backEnabled: Boolean = true,
+    showTitle: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -279,18 +281,20 @@ internal fun DestinationScaffold(
                     .padding(bottom = MoonglishSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Text(
-                text = title,
-                style = MoonglishTypography.screenTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                modifier =
-                    Modifier
-                        .padding(bottom = MoonglishSpacing.xs)
-                        .semantics {
-                            heading()
-                            paneTitle = title
-                        },
-            )
+            if (showTitle) {
+                Text(
+                    text = title,
+                    style = MoonglishTypography.screenTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier =
+                        Modifier
+                            .padding(bottom = MoonglishSpacing.xs)
+                            .semantics {
+                                heading()
+                                paneTitle = title
+                            },
+                )
+            }
             content()
         }
     }

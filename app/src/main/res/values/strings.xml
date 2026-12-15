@@ -563,9 +563,14 @@
     <string name="account_analytics_body">Envia ao PostHog o uso das lições, do teste de nível, da meta do dia, do lembrete e do widget. Sem seu nome e sem seu e-mail. Desligado, nada é enviado.</string>
     <string name="account_analytics_save_error">Não deu para salvar a escolha. Tente de novo.</string>
     <string name="account_privacy_link">Política de privacidade</string>
+    <!-- S-22 dentro da Conta: o pedido de dados abre a S-24 com o assunto Meus dados (spec H3). -->
+    <string name="account_data_request_title">Pedir cópia ou correção dos meus dados</string>
+    <string name="account_data_request_body">Respondemos em até 15 dias</string>
 
-    <!-- S-08 Conta: grupo Ajuda e informações (telas-da-loja/estados.md, seção 4). Ajuda entra no ticket 03. -->
+    <!-- S-08 Conta: grupo Ajuda e informações (telas-da-loja/estados.md, seção 4): Ajuda (S-23) antes de Sobre (S-25). -->
     <string name="account_info_section">Ajuda e informações</string>
+    <string name="account_help_title">Ajuda</string>
+    <string name="account_help_body">Perguntas frequentes e suporte</string>
     <string name="account_about_title">Sobre</string>
     <string name="account_about_body">Versão, termos e licenças</string>
 
@@ -588,6 +593,59 @@
         <item quantity="one">O Moonglish usa %1$d biblioteca de código aberto. Toque numa para ler a licença.</item>
         <item quantity="other">O Moonglish usa %1$d bibliotecas de código aberto. Toque numa para ler a licença.</item>
     </plurals>
+
+    <!-- S-23 Ajuda (telas-da-loja/estados.md, seção 6; textos.md). Sem navegador e endereço não carregado usam web_*. -->
+    <string name="help_title">Ajuda</string>
+    <string name="help_back_a11y">Voltar</string>
+    <string name="help_faq">Perguntas frequentes</string>
+    <string name="help_contact_title">Falar com o suporte</string>
+    <string name="help_contact_body">Respondemos em até 2 dias úteis</string>
+    <string name="help_email_title">E-mail do suporte</string>
+    <string name="help_email_no_app">Nenhum app de e-mail abriu. Copiamos o endereço para você colar onde preferir.</string>
+
+    <!-- S-24 Fale com o suporte (telas-da-loja/estados.md, seção 7; textos.md). O assunto vem escolhido pela origem:
+         Ajuda pela S-23, Meus dados pela S-22. Com Meus dados o e-mail é obrigatório (P3 B): rótulo, apoio e erro
+         *_required / *_my_data. O erro usa common_retry no botão. -->
+    <string name="support_title">Fale com o suporte</string>
+    <string name="support_back_a11y">Voltar</string>
+    <string name="support_subject_label">Assunto</string>
+    <string name="support_subject_help">Ajuda</string>
+    <string name="support_subject_help_body">Dúvida ou problema no app</string>
+    <string name="support_subject_my_data">Meus dados</string>
+    <string name="support_subject_my_data_body">Cópia ou correção dos seus dados</string>
+    <string name="support_subject_other">Outro</string>
+    <string name="support_subject_other_body">Sugestão ou outro assunto</string>
+    <string name="support_message_label">Mensagem</string>
+    <string name="support_message_helper_help">Conte o que aconteceu e em que tela.</string>
+    <string name="support_message_helper_my_data">Diga se quer uma cópia ou uma correção. Se for correção, diga o que corrigir.</string>
+    <string name="support_message_helper_other">Escreva sua sugestão ou o que quer contar.</string>
+    <plurals name="support_message_remaining">
+        <item quantity="one">Falta %1$d caractere</item>
+        <item quantity="other">Faltam %1$d caracteres</item>
+    </plurals>
+    <string name="support_message_full">Você chegou ao limite de caracteres.</string>
+    <string name="support_email_label">E-mail para resposta (opcional)</string>
+    <string name="support_email_label_required">E-mail para resposta</string>
+    <string name="support_email_helper">Sem e-mail, não temos como responder.</string>
+    <string name="support_email_helper_my_data">É por este e-mail que mandamos a cópia ou a confirmação da correção.</string>
+    <string name="support_deadline">Respondemos em até 2 dias úteis.</string>
+    <string name="support_deadline_my_data">Respondemos pedidos de dados em até 15 dias.</string>
+    <string name="support_use_note">Usamos a mensagem e o e-mail só para responder ao seu pedido.</string>
+    <string name="support_send">Enviar mensagem</string>
+    <string name="support_sending">Enviando</string>
+    <string name="support_sending_a11y">Enviando a mensagem</string>
+    <string name="support_field_message_empty">Escreva a mensagem antes de enviar.</string>
+    <string name="support_field_email_invalid">Confira o e-mail. Ele precisa ser como nome@exemplo.com.</string>
+    <string name="support_field_email_required">Escreva um e-mail para receber a resposta.</string>
+    <string name="support_error">Não deu para enviar a mensagem. Seu texto continua aqui. Toque em Tentar de novo.</string>
+    <string name="support_offline">Sem internet. Seu texto continua aqui. Quando a conexão voltar, toque em Tentar de novo.</string>
+    <string name="support_rate_limited">Você enviou várias mensagens na última hora. Seu texto continua aqui. Espere uma hora e toque em Tentar de novo.</string>
+    <string name="support_sent_title">Mensagem enviada</string>
+    <string name="support_sent_body">Respondemos em até 2 dias úteis no e-mail %1$s.</string>
+    <string name="support_sent_body_my_data">Respondemos em até 15 dias no e-mail %1$s.</string>
+    <string name="support_sent_body_no_email">A equipe vai ler sua mensagem. Sem e-mail, não temos como responder.</string>
+    <string name="support_sent_back_help">Voltar para Ajuda</string>
+    <string name="support_sent_back_account">Voltar para Conta</string>
 
     <!-- S-27 Excluir conta (telas-da-loja/estados.md, seção 9; textos.md). Confirmação por diálogo (P1 A). delete_done é
          o snackbar da S-02 depois da exclusão (P6 A). O erro usa common_retry no botão. -->
@@ -684,7 +742,7 @@
 
     <!-- S-29 Navegador no app: o aparelho não tem app que abra links (snackbar). -->
     <string name="account_privacy_no_browser">Não há navegador para abrir a Política de privacidade. Ative ou instale um navegador e tente de novo.</string>
-    <!-- S-29, comuns à S-25 (e à S-23 no ticket 03): sem navegador, e endereço que ainda não veio do servidor. -->
+    <!-- S-29, comuns à S-25 e à S-23: sem navegador, e endereço que ainda não veio do servidor. -->
     <string name="web_no_browser">Não há navegador para abrir a página. Ative ou instale um navegador e tente de novo.</string>
     <string name="web_unavailable">Não deu para abrir a página agora. Confira a conexão e tente de novo.</string>
 

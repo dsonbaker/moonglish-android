@@ -77,9 +77,10 @@ object AccountGoalTestTags {
 /**
  * S-08 Conta (estados.md do Progresso diário, seção 10; Q8; telas da loja, estados.md seção 4): o título, o grupo
  * "Prática diária" no topo com a "Meta diária", o grupo "Privacidade e dados" (S-22 dentro da Conta, P2 A) e o grupo
- * "Ajuda e informações" com "Sobre" ([onOpenAbout], S-25) e, no fim, "Excluir conta e dados" num grupo só dela
- * ([onOpenDeleteAccount], S-27), no mesmo estilo das outras linhas (`on-surface`): fácil de achar, sem parecer alarme.
- * O aviso "Conta chega em breve" saiu (P5 A). Ajuda entra no ticket 03. "Notificações" (ticket 04 do Progresso
+ * "Ajuda e informações" com "Ajuda" ([onOpenHelp], S-23) e "Sobre" ([onOpenAbout], S-25) e, no fim, "Excluir conta e
+ * dados" num grupo só dela ([onOpenDeleteAccount], S-27), no mesmo estilo das outras linhas (`on-surface`): fácil de
+ * achar, sem parecer alarme. O pedido de cópia ou correção dos dados ([onOpenDataRequest]) abre a S-24 com Meus dados.
+ * O aviso "Conta chega em breve" saiu (P5 A). "Notificações" (ticket 04 do Progresso
  * diário) mostra o estado do lembrete ([notifications]) e abre a S-20 ([onOpenNotifications]).
  *
  * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração, P-D2), a linha da Política some. Sem carregando, erro
@@ -101,6 +102,8 @@ fun AccountScreen(
     onOpenNotifications: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
     onOpenDeleteAccount: () -> Unit = {},
+    onOpenHelp: () -> Unit = {},
+    onOpenDataRequest: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     Column(
@@ -131,8 +134,9 @@ fun AccountScreen(
             analyticsEnabled = analyticsEnabled,
             onAnalyticsToggle = onAnalyticsToggle,
             onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+            onOpenDataRequest = onOpenDataRequest,
         )
-        AccountInfoSection(onOpenAbout = onOpenAbout)
+        AccountInfoSection(onOpenHelp = onOpenHelp, onOpenAbout = onOpenAbout)
         AccountDeleteSection(onOpenDeleteAccount = onOpenDeleteAccount)
         Spacer(Modifier.height(MoonglishSpacing.md))
     }
@@ -145,10 +149,21 @@ fun AccountScreen(
     }
 }
 
-/** Grupo "Ajuda e informações" (telas da loja): por ora só "Sobre"; "Ajuda" entra no ticket 03. */
+/** Grupo "Ajuda e informações" (telas da loja, estados.md seção 4): "Ajuda" (S-23) e, depois, "Sobre" (S-25). */
 @Composable
-private fun AccountInfoSection(onOpenAbout: () -> Unit) {
+private fun AccountInfoSection(
+    onOpenHelp: () -> Unit,
+    onOpenAbout: () -> Unit,
+) {
     SettingsGroup(header = stringResource(R.string.account_info_section)) {
+        SettingsRow(
+            title = stringResource(R.string.account_help_title),
+            supporting = stringResource(R.string.account_help_body),
+            trailing = SettingsRowTrailing.CHEVRON,
+            onClick = onOpenHelp,
+            modifier = Modifier.testTag(AccountTestTags.HELP),
+        )
+        SettingsDivider()
         SettingsRow(
             title = stringResource(R.string.account_about_title),
             supporting = stringResource(R.string.account_about_body),
