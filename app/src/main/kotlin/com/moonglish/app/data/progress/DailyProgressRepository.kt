@@ -201,6 +201,8 @@ class DailyProgressRepository(
     private val snapshot = MutableStateFlow(DailyProgressSnapshot())
     private var stop: Pair<LocalDate, GoalStopPage>? = null
     private var mutatedBeforeLoad = false
+
+    @Volatile
     private var loaded = false
 
     /** Conclusões confirmadas ou recusadas antes de o arquivo ser lido: valem para as guardadas nele. */
@@ -254,6 +256,12 @@ class DailyProgressRepository(
 
     /** O que está guardado agora (para testes e para o envio). */
     val current: DailyProgressSnapshot get() = snapshot.value
+
+    /**
+     * O que está na memória, depois de o arquivo ser lido nesta abertura ([start]); nulo antes disso. O widget
+     * (S-41) lê daqui, mais novo que o arquivo, que é gravado depois de cada mudança.
+     */
+    val loadedSnapshot: DailyProgressSnapshot? get() = snapshot.value.takeIf { loaded }
 
     override fun start() {
         if (!started.compareAndSet(false, true)) return

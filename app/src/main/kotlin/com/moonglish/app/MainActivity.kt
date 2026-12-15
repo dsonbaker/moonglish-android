@@ -17,10 +17,14 @@ import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.onboarding.OnboardingUiState
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
 import com.moonglish.app.navigation.MoonglishRoot
+import com.moonglish.app.widget.WidgetLaunch
 
 class MainActivity : ComponentActivity() {
-    /** Sobe a cada toque na notificação do lembrete: a casca vai para Hoje, com a lição na tela. */
-    private var reminderOpens by mutableIntStateOf(0)
+    /**
+     * Sobe a cada toque na notificação do lembrete ou no widget com a meta (S-41): a casca vai para Hoje, com a
+     * próxima lição na tela.
+     */
+    private var todayOpens by mutableIntStateOf(0)
 
     /** A primeira abertura (Teste de nível): decide a primeira tela (L7) e conduz S-02, S-03 e S-04. */
     private val onboarding: OnboardingViewModel by viewModels { OnboardingViewModel.Factory }
@@ -38,12 +42,12 @@ class MainActivity : ComponentActivity() {
         // subida do processo, que também acontece sem tela pelo alarme do lembrete (04f).
         (application as MoonglishApplication).opening.onActivityCreated()
         // Recriada (processo restaurado), a mesma intenção não conta como outro toque na notificação.
-        if (savedInstanceState == null) onReminderTap(intent)
+        if (savedInstanceState == null) onTodayRequest(intent)
         setContent {
             MoonglishTheme {
                 MoonglishRoot(
                     privacyPolicyUrl = BuildConfig.PRIVACY_POLICY_URL,
-                    reminderOpens = reminderOpens,
+                    todayOpens = todayOpens,
                     onboardingViewModel = onboarding,
                 )
             }
@@ -53,14 +57,27 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        onReminderTap(intent)
+        onTodayRequest(intent)
     }
 
-    /** O toque na notificação do lembrete: `reminder_opened` com o id do modelo, e Hoje na tela. */
-    private fun onReminderTap(intent: Intent?) {
+    override fun onStop() {
+        super.onStop()
+        // De volta à tela inicial: o widget mostra o que mudou com o app aberto.
+        (application as MoonglishApplication).opening.onActivityStopped()
+    }
+
+    /**
+     * O toque na notificação do lembrete (`reminder_opened` com o id do modelo) ou no widget com a meta: Hoje na
+     * tela, na próxima lição.
+     */
+    private fun onTodayRequest(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (WidgetLaunch.opensToday(intent)) {
+            todayOpens++
+            return
+        }
         val template = ReminderLaunch.templateFrom(intent) ?: return
         (application as MoonglishApplication).reminder.onNotificationOpened(template)
-        reminderOpens++
+        todayOpens++
     }
 }

@@ -52,6 +52,8 @@ import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
 import com.moonglish.app.feature.lesson.FirstAnswers
 import com.moonglish.app.feature.lesson.InARowCounter
 import com.moonglish.app.feature.lesson.SwipeHintCounter
+import com.moonglish.app.widget.DeviceWidgetInputs
+import com.moonglish.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.filterNotNull
@@ -266,6 +268,26 @@ class AppContainer(
             isOnline = connectivity::isOnline,
             onProgressSaved = dailyProgress::onServerProgress,
         )
+
+    /**
+     * Widget da tela inicial (S-41): redesenha com o que está no aparelho, sem rede. A primeira abertura concluída
+     * vem do arquivo da abertura; a meta diária, da memória de [dailyProgress] quando ele já leu o arquivo nesta
+     * abertura, e do arquivo nos outros casos (processo acordado pelo sistema, sem a tela). Criado uma vez, pelo
+     * [com.moonglish.app.MoonglishApplication].
+     */
+    fun createWidget(dailyProgress: DailyProgressRepository): WidgetUpdater {
+        val onboardingStore = DataStoreOnboardingStore(appContext.onboardingDataStore)
+        return WidgetUpdater(
+            context = appContext,
+            inputs =
+                DeviceWidgetInputs(
+                    placementDone = { onboardingStore.read()?.completed == true },
+                    progressInMemory = { dailyProgress.loadedSnapshot },
+                    progressOnDisk = { dailyProgressStore.readOrNull() },
+                ),
+            scope = appScope,
+        )
+    }
 
     /**
      * Teste de nível da S-03: começar, responder e renovar a reprodução do trecho de um item. Nada fica guardado

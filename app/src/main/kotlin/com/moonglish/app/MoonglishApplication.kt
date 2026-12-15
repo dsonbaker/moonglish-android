@@ -1,6 +1,7 @@
 package com.moonglish.app
 
 import android.app.Application
+import android.content.res.Configuration
 import android.util.Log
 import com.moonglish.app.analytics.AnalyticsSettings
 import com.moonglish.app.analytics.ConsentAwareReminderEvents
@@ -12,6 +13,7 @@ import com.moonglish.app.data.progress.DailyProgressRepository
 import com.moonglish.app.data.reminder.ReminderRepository
 import com.moonglish.app.di.ApiSettings
 import com.moonglish.app.di.AppContainer
+import com.moonglish.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,6 +60,14 @@ open class MoonglishApplication : Application() {
     lateinit var opening: AppOpening
         private set
 
+    /**
+     * Widget da tela inicial (S-41), um por processo: redesenha quando a meta diária muda, na abertura e na saída
+     * do app, e pelos recebedores do sistema e da meia-noite. O setter é do módulo só para os testes trocarem por
+     * um com relógio falso e dados em memória.
+     */
+    lateinit var widget: WidgetUpdater
+        internal set
+
     /** Primeira abertura (Teste de nível): a rota da abertura, o "Sou iniciante" e a meta da S-04. */
     lateinit var onboarding: OnboardingRepository
         private set
@@ -92,6 +102,10 @@ open class MoonglishApplication : Application() {
         // rede. Não começa aqui: o processo também sobe sem Activity, pelo alarme do lembrete (04f).
         dailyProgress = container.createDailyProgress(analytics)
         onboarding = container.createOnboarding(dailyProgress)
+        // O widget acompanha a meta de hoje na memória: lição concluída, meta mudada, resposta do servidor e a
+        // meia-noite com o app aberto. Sem widget na tela, o redesenho não lê nada.
+        widget = container.createWidget(dailyProgress).also { it.watch(dailyProgress.today) }
+        widgetFontScale = resources.configuration.fontScale
         // O lembrete lê o que ficou guardado e agenda de novo (o celular pode ter reiniciado ou mudado de fuso).
         reminder =
             container
@@ -100,12 +114,29 @@ open class MoonglishApplication : Application() {
                     dailyProgress = dailyProgress,
                 ).also(::startReminder)
         opening =
-            AppOpening(dailyProgress) {
-                // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
-                container.attemptQueue.keepSending(container.connectivity.online)
-                // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
-                container.completionQueue.keepSendingAndRemember(container.connectivity.online)
-            }
+            AppOpening(
+                progress = dailyProgress,
+                queues = {
+                    // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
+                    container.attemptQueue.keepSending(container.connectivity.online)
+                    // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
+                    container.completionQueue.keepSendingAndRemember(container.connectivity.online)
+                },
+                widget = { widget.refresh() },
+            )
+    }
+
+    /** A escala da fonte do celular no último desenho do widget (o pequeno tem um desenho para fonte grande). */
+    private var widgetFontScale = 0f
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // Fonte do celular mudada com o processo vivo: o widget troca de desenho. Tema e idioma o launcher já
+        // resolve sozinho, pelos recursos; outras mudanças não redesenham.
+        if (newConfig.fontScale != widgetFontScale) {
+            widgetFontScale = newConfig.fontScale
+            widget.refresh()
+        }
     }
 
     /**

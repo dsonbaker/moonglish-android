@@ -18,12 +18,13 @@ import com.moonglish.app.feature.onboarding.OnboardingViewModel
 fun MoonglishRoot(
     privacyPolicyUrl: String,
     modifier: Modifier = Modifier,
-    reminderOpens: Int = 0,
+    /** Sobe a cada toque na notificação do lembrete ou no widget com a meta: Hoje na próxima lição. */
+    todayOpens: Int = 0,
     onboardingViewModel: OnboardingViewModel = viewModel(factory = OnboardingViewModel.Factory),
 ) {
     val state by onboardingViewModel.uiState.collectAsStateWithLifecycle()
     if (state == OnboardingUiState.Today) {
-        MoonglishApp(privacyPolicyUrl = privacyPolicyUrl, modifier = modifier, reminderOpens = reminderOpens)
+        MoonglishApp(privacyPolicyUrl = privacyPolicyUrl, modifier = modifier, reminderOpens = todayOpens)
     } else {
         val placementTest by onboardingViewModel.placementTest.collectAsStateWithLifecycle()
         val placementPlayer by onboardingViewModel.placementSurface.collectAsStateWithLifecycle()

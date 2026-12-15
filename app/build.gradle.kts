@@ -134,7 +134,9 @@ designTokens {
     packageName.set("com.moonglish.app.designsystem.generated")
     // Cores que o XML precisa: fundo da janela (surface), destaque da notificação do lembrete (primary,
     // via setColor), fundo do ícone e da abertura (brand.red) e a camada monocromática do ícone (neutral.100).
-    xmlThemedColorRoles.set(listOf("surface", "primary"))
+    // Widget da tela inicial (S-41, RemoteViews): textos em on-surface e on-surface-variant, bolinha que falta
+    // em outline. O launcher resolve as cores com o tema do celular (values-night no escuro).
+    xmlThemedColorRoles.set(listOf("surface", "primary", "on-surface", "on-surface-variant", "outline"))
     xmlCoreColors.set(listOf("color.brand.red", "color.palette.neutral.100"))
 }
 

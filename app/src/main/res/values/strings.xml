@@ -712,4 +712,29 @@
     <string name="placement_goal_error_body">Seu nível já está salvo. Toque em Tentar de novo para salvar a meta e abrir a primeira lição.</string>
     <string name="placement_goal_offline_title">Sem internet</string>
     <string name="placement_goal_offline_body">Seu nível já está salvo. Quando a conexão voltar, toque em Tentar de novo.</string>
+
+    <!-- S-41 Widget na tela inicial, tamanho pequeno (hub docs/design/widget/textos.md, mesmas chaves). Quantidade
+         dos plurais da meta = a meta (%2$d). A frase do TalkBack na raiz: widget_a11y_name (o nome do app e o
+         ponto) e a frase do estado, juntas por widget_a11y_join; antes do teste de nível, só widget_start_a11y.
+         A sequência e o botão (widget_streak, widget_lesson_button, widget_streak_a11y) entram com o médio. -->
+    <string name="widget_description">Meta de hoje e sequência na tela inicial.</string>
+    <string name="widget_start">Abra o Moonglish para começar</string>
+    <string name="widget_goal_label">Meta de hoje</string>
+    <string name="widget_goal_met_label">Meta cumprida</string>
+    <plurals name="widget_goal_progress">
+        <item quantity="one">%1$d de %2$d lição</item>
+        <item quantity="other">%1$d de %2$d lições</item>
+    </plurals>
+    <plurals name="widget_goal_a11y">
+        <item quantity="one">Meta de hoje: %1$d de %2$d lição.</item>
+        <item quantity="other">Meta de hoje: %1$d de %2$d lições.</item>
+    </plurals>
+    <plurals name="widget_goal_met_a11y">
+        <item quantity="one">Meta de hoje cumprida, %1$d de %2$d lição.</item>
+        <item quantity="other">Meta de hoje cumprida, %1$d de %2$d lições.</item>
+    </plurals>
+    <string name="widget_start_a11y">Abra o Moonglish para começar.</string>
+    <!-- %1$s = app_name. -->
+    <string name="widget_a11y_name" translatable="false">%1$s.</string>
+    <string name="widget_a11y_join" translatable="false">%1$s %2$s</string>
 </resources>

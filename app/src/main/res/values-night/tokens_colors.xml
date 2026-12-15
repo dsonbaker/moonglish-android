@@ -3,4 +3,7 @@
 <resources>
     <color name="moonglish_surface">#FF181114</color>
     <color name="moonglish_primary">#FFE00038</color>
+    <color name="moonglish_on_surface">#FFF5EAED</color>
+    <color name="moonglish_on_surface_variant">#FFCFBEC4</color>
+    <color name="moonglish_outline">#FF9C878F</color>
 </resources>

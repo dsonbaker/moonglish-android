@@ -3,7 +3,6 @@ package com.moonglish.app.data.progress
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.moonglish.app.data.learner.LearnerRepository
 import com.moonglish.app.data.network.ApiResult
@@ -11,7 +10,6 @@ import com.moonglish.app.data.network.MoonglishApi
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
 import com.moonglish.app.data.network.apiCall
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -57,17 +55,27 @@ class DataStoreDailyProgressStore(
 ) : DailyProgressStore {
     private val key = stringPreferencesKey(PREFERENCE_NAME)
 
-    override suspend fun read(): DailyProgressSnapshot {
-        val stored =
-            dataStore.data
-                .catch { error -> if (error is IOException) emit(emptyPreferences()) else throw error }
-                .first()[key] ?: return DailyProgressSnapshot()
+    override suspend fun read(): DailyProgressSnapshot = readOrNull() ?: DailyProgressSnapshot()
+
+    /**
+     * O que está guardado, ou nulo quando o arquivo está ilegível (falha de leitura ou conteúdo que não se
+     * decodifica). Nada guardado ainda é o padrão (meta 3, nenhuma lição). O widget (S-41) mostra o estado
+     * inicial com o nulo, em vez de uma meta que pode estar errada.
+     */
+    suspend fun readOrNull(): DailyProgressSnapshot? {
+        val prefs =
+            try {
+                dataStore.data.first()
+            } catch (failure: IOException) {
+                return null
+            }
+        val stored = prefs[key] ?: return DailyProgressSnapshot()
         return try {
             json.decodeFromString(DailyProgressSnapshot.serializer(), stored)
         } catch (invalid: SerializationException) {
-            DailyProgressSnapshot()
+            null
         } catch (invalid: IllegalArgumentException) {
-            DailyProgressSnapshot()
+            null
         }
     }
 

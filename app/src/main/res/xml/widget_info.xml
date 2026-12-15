@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Widget da tela inicial (S-41). Entra no pequeno, 2 x 2 (decisão P4 da prévia). Sem atualização periódica
+    (updatePeriodMillis 0): o app redesenha quando os dados mudam e um alarme inexato, sem acordar o celular,
+    cuida da meia-noite. O layout inicial é o próprio widget sem número (fundo e Lumi neutro), que o sistema
+    mostra antes da primeira atualização e na lista de widgets.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_small"
+    android:minHeight="@dimen/widget_min_size"
+    android:minResizeHeight="@dimen/widget_min_size"
+    android:minResizeWidth="@dimen/widget_min_size"
+    android:minWidth="@dimen/widget_min_size"
+    android:previewImage="@drawable/ill_lumi_neutro"
+    android:previewLayout="@layout/widget_small"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

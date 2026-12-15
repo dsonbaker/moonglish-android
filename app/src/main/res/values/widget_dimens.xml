@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Medidas do widget da tela inicial (S-41), tiradas dos tokens (hub design/tokens, prévia aprovada em
+    docs/design/widget/previa, tabela "Medidas"). O RemoteViews só lê recursos XML, e o gerador de tokens só
+    gera cores em XML; cada valor aqui diz de que token vem, e o WidgetLayoutTest confere com os tokens
+    gerados (MoonglishSpacing, MoonglishSize, MoonglishRadius e a tipografia M3).
+-->
+<resources>
+    <!-- Respiro interno: space.md. -->
+    <dimen name="widget_padding">16dp</dimen>
+    <!-- Lumi: 56 dp (size.touch-min + space.sm), 40 dp com fonte grande (space.xl + space.sm). -->
+    <dimen name="widget_lumi">56dp</dimen>
+    <dimen name="widget_lumi_large_font">40dp</dimen>
+    <!-- Bolinhas da meta: 14 dp (space.md - space.xs / 2), 4 dp entre elas (space.xs); lua de 18 dp (space.md + space.xs / 2). -->
+    <dimen name="widget_dot">14dp</dimen>
+    <dimen name="widget_dot_gap">4dp</dimen>
+    <dimen name="widget_moon">18dp</dimen>
+    <!-- Cantos do fundo no Android 8 a 11: radius.lg. No 12 ou mais novo, o raio do sistema (values-v31). -->
+    <dimen name="widget_corner_radius_compat">20dp</dimen>
+    <dimen name="widget_corner_radius">@dimen/widget_corner_radius_compat</dimen>
+    <!-- "Meta de hoje": typography.supporting (bodyMedium, 14 sp). "1 de 3 lições" e o vazio: typography.item-title (titleMedium, 16 sp). -->
+    <dimen name="widget_text_label">14sp</dimen>
+    <dimen name="widget_text_goal">16sp</dimen>
+    <!-- Tamanho mínimo de 2 x 2 células, pela conta do Android para widgets (70 dp por célula menos 30 dp). -->
+    <dimen name="widget_min_size">110dp</dimen>
+</resources>

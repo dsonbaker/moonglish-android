@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Widget pequeno da tela inicial (S-41), em RemoteViews. Prévia aprovada: hub docs/design/widget/previa.
+    O Lumi parado no canto de cima, as bolinhas da meta (ou a lua, com a meta cumprida) à direita dele e,
+    embaixo, o rótulo e a meta. O WidgetRenderer liga o que cada estado mostra; assim como está, este arquivo
+    é o layout inicial (fundo e Lumi neutro, sem número), que o sistema mostra antes da primeira atualização.
+    TalkBack: a raiz é um elemento só, com a frase do estado; o resto fica fora da leitura.
+-->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget_background"
+    android:clipToOutline="true"
+    android:padding="@dimen/widget_padding"
+    tools:targetApi="31">
+
+    <LinearLayout
+        android:id="@+id/widget_content"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="noHideDescendants"
+        android:orientation="vertical">
+
+        <!-- Fica com a altura que sobra: com a fonte grande, os textos crescem e o topo cede. -->
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <ImageView
+                    android:id="@+id/widget_lumi"
+                    android:layout_width="@dimen/widget_lumi"
+                    android:layout_height="@dimen/widget_lumi"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ill_lumi_neutro" />
+
+                <ImageView
+                    android:id="@+id/widget_lumi_large_font"
+                    android:layout_width="@dimen/widget_lumi_large_font"
+                    android:layout_height="@dimen/widget_lumi_large_font"
+                    android:contentDescription="@null"
+                    android:importantForAccessibility="no"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/ill_lumi_neutro"
+                    android:visibility="gone" />
+
+                <LinearLayout
+                    android:id="@+id/widget_dots"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:gravity="end|center_vertical"
+                    android:orientation="horizontal"
+                    android:visibility="gone">
+
+                    <FrameLayout
+                        android:id="@+id/widget_dot_1"
+                        android:layout_width="@dimen/widget_dot"
+                        android:layout_height="@dimen/widget_dot">
+
+                        <ImageView
+                            android:id="@+id/widget_dot_1_done"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_cheia" />
+
+                        <ImageView
+                            android:id="@+id/widget_dot_1_todo"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_vazia" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/widget_dot_2"
+                        android:layout_width="@dimen/widget_dot"
+                        android:layout_height="@dimen/widget_dot"
+                        android:layout_marginStart="@dimen/widget_dot_gap">
+
+                        <ImageView
+                            android:id="@+id/widget_dot_2_done"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_cheia" />
+
+                        <ImageView
+                            android:id="@+id/widget_dot_2_todo"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_vazia" />
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:id="@+id/widget_dot_3"
+                        android:layout_width="@dimen/widget_dot"
+                        android:layout_height="@dimen/widget_dot"
+                        android:layout_marginStart="@dimen/widget_dot_gap">
+
+                        <ImageView
+                            android:id="@+id/widget_dot_3_done"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_cheia" />
+
+                        <ImageView
+                            android:id="@+id/widget_dot_3_todo"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:importantForAccessibility="no"
+                            android:src="@drawable/ic_sym_meta_vazia" />
+                    </FrameLayout>
+                </LinearLayout>
+
+                <!-- A lua da meta cumprida, no lugar das bolinhas. -->
+                <FrameLayout
+                    android:id="@+id/widget_moon_slot"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:visibility="gone">
+
+                    <ImageView
+                        android:id="@+id/widget_moon"
+                        android:layout_width="@dimen/widget_moon"
+                        android:layout_height="@dimen/widget_moon"
+                        android:layout_gravity="end|center_vertical"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_sym_dia_cumprido" />
+                </FrameLayout>
+            </LinearLayout>
+        </FrameLayout>
+
+        <TextView
+            android:id="@+id/widget_label"
+            style="@style/MoonglishWidget.Label"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_goal"
+            style="@style/MoonglishWidget.Goal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="2"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_start"
+            style="@style/MoonglishWidget.Goal"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="3"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_start_large_font"
+            style="@style/MoonglishWidget.StartLargeFont"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:maxLines="4"
+            android:visibility="gone" />
+    </LinearLayout>
+</FrameLayout>

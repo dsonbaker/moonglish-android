@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Textos do widget da tela inicial (S-41): papéis de tipografia e cores dos tokens, resolvidos pelo launcher. -->
+<resources>
+    <!-- "Meta de hoje" / "Meta cumprida": typography.supporting em on-surface-variant. -->
+    <style name="MoonglishWidget.Label" parent="">
+        <item name="android:textSize">@dimen/widget_text_label</item>
+        <item name="android:textColor">@color/moonglish_on_surface_variant</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+
+    <!-- "1 de 3 lições" e "Abra o Moonglish para começar": typography.item-title (peso 500) em on-surface. -->
+    <style name="MoonglishWidget.Goal" parent="">
+        <item name="android:textSize">@dimen/widget_text_goal</item>
+        <item name="android:textColor">@color/moonglish_on_surface</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+
+    <!-- O vazio com fonte grande no pequeno: o papel supporting, para as linhas caberem sem cortar (prévia). -->
+    <style name="MoonglishWidget.StartLargeFont" parent="">
+        <item name="android:textSize">@dimen/widget_text_label</item>
+        <item name="android:textColor">@color/moonglish_on_surface</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+    </style>
+</resources>
