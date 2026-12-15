@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py a partir de assets/illustrations/src/icons/lembrete.svg
+     do hub. Edite o SVG-fonte, não este arquivo. Ícone pequeno da notificação (lembrete novo, P1): só alfa, em
+     branco, como o sistema pede para a barra de status; a cor vem do setColor da notificação. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <group android:name="icone_lembrete">
+        <path
+            android:name="lembrete_lumi"
+            android:fillColor="@android:color/white"
+            android:fillType="evenOdd"
+            android:pathData="M1 12A11 10.61 0 1 0 23 12A11 10.61 0 1 0 1 12ZM6.68 9.56A1.58 1.58 0 0 1 9.84 9.56V12.08A1.58 1.58 0 0 1 6.68 12.08ZM14.16 9.56A1.58 1.58 0 0 1 17.32 9.56V12.08A1.58 1.58 0 0 1 14.16 12.08ZM9.73 15.44Q12 17.42 14.27 15.44A0.61 0.61 0 0 1 15.23 16.16Q12 23.02 8.77 16.16A0.61 0.61 0 0 1 9.73 15.44Z" />
+    </group>
+</vector>

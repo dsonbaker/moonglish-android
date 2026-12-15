@@ -83,6 +83,7 @@ class ReminderColdStartBlockTest {
                 access = access,
                 events = events,
                 goalMet = { false },
+                texts = ReminderHarness.KeyTexts,
                 scope = CoroutineScope(Dispatchers.Unconfined),
                 clock = clock,
                 zone = { ReminderHarness.saoPaulo },

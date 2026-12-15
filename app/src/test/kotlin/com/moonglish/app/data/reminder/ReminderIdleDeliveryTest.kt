@@ -54,6 +54,7 @@ class ReminderIdleDeliveryTest {
             notifier = SystemReminderNotifier(context),
             zone = { zone },
             goalMet = goalMet,
+            texts = ResourceReminderTexts(context),
         ).also { app.reminder = it.repository }
 
     private fun reminderAlarms(): List<ShadowAlarmManager.ScheduledAlarm> =
@@ -124,7 +125,7 @@ class ReminderIdleDeliveryTest {
 
         val posted = notifications.allNotifications.single()
         assertEquals(SystemReminderNotifier.CHANNEL_ID, posted.channelId)
-        assertEquals(context.getString(R.string.reminder_notification_1_title), shadowOf(posted).contentTitle)
+        assertEquals(context.getString(R.string.reminder_generic_no_subtitle_title), shadowOf(posted).contentTitle)
         // O próximo fica para amanhã, do mesmo tipo.
         singleAlarm.assertSingleAt(at(today.plusDays(1), "20:00"))
 

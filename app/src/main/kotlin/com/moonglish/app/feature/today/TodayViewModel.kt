@@ -365,7 +365,7 @@ fun feedStateOf(
 }
 
 /**
- * A redução foco da próxima lição do feed (lembrete diário, variação 2): a próxima não concluída, com as
+ * A redução foco da próxima lição do feed (lembrete, modelos com dado): a próxima não concluída, com as
  * concluídas no aparelho ([completedOnDevice]); sem lição nova, a primeira da fila de refazer.
  */
 internal fun nextReductionOf(

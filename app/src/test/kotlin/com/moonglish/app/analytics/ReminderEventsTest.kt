@@ -91,7 +91,7 @@ class ReminderEventsTest {
     private fun Setup.allFourEvents() {
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.LESSON_CARD)
         rig.moveTo(today.plusDays(3), "08:00")
-        rig.repository.onNotificationOpened(variation = 2)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-02")
         rig.repository.disable()
         rig.repository.onPermissionDenied(ReminderSource.SETTINGS)
     }
@@ -114,7 +114,7 @@ class ReminderEventsTest {
         val properties = setup.sdk.captured.map { it.second }
         // L27: a faixa de meia hora do horário do lembrete vai junto em reminder_enabled.
         assertEquals(mapOf(ReminderEvents.PROP_SOURCE to "lesson_done_card", ReminderEvents.PROP_TIME_BAND to "19:30"), properties[0])
-        assertEquals(mapOf(ReminderEvents.PROP_VARIATION to 2), properties[1])
+        assertEquals(mapOf(ReminderEvents.PROP_TEMPLATE to "lembrete-novo-02"), properties[1])
         assertEquals(mapOf(ReminderEvents.PROP_DAYS_ENABLED to 3), properties[2])
         assertEquals(mapOf(ReminderEvents.PROP_SOURCE to "notifications_settings"), properties[3])
     }
@@ -129,7 +129,7 @@ class ReminderEventsTest {
             setOf(
                 ReminderEvents.PROP_SOURCE,
                 ReminderEvents.PROP_TIME_BAND,
-                ReminderEvents.PROP_VARIATION,
+                ReminderEvents.PROP_TEMPLATE,
                 ReminderEvents.PROP_DAYS_ENABLED,
             )
         val sources = ReminderSource.entries.map { it.event }.toSet()
@@ -144,7 +144,13 @@ class ReminderEventsTest {
                 )
             }
             properties[ReminderEvents.PROP_SOURCE]?.let { assertTrue(it in sources) }
-            properties[ReminderEvents.PROP_VARIATION]?.let { assertTrue(it as Int in 1..4) }
+            // Só o id do modelo ("lembrete-novo-01" a "-18"), nunca o texto montado.
+            properties[ReminderEvents.PROP_TEMPLATE]?.let {
+                assertTrue(
+                    it.toString(),
+                    it.toString().matches(Regex("lembrete-novo-(0[1-9]|1[0-8])")),
+                )
+            }
             properties[ReminderEvents.PROP_DAYS_ENABLED]?.let { assertTrue(it is Int) }
             // Fora a faixa do horário do lembrete: nem hora de uso, nem data, nem fuso.
             properties.filterKeys { it != ReminderEvents.PROP_TIME_BAND }.values.forEach { value ->
@@ -201,7 +207,7 @@ class ReminderEventsTest {
         setup.rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
 
         runBlocking { setup.consent.setConsent(AnalyticsConsent.DENIED) }
-        setup.rig.repository.onNotificationOpened(variation = 1)
+        setup.rig.repository.onNotificationOpened(template = "lembrete-novo-01")
         setup.rig.repository.disable()
 
         assertEquals(listOf(ReminderEvents.REMINDER_ENABLED), setup.names)

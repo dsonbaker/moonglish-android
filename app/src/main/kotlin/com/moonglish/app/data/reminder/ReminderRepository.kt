@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
 
 /**
  * O lembrete diário no aparelho (spec do Progresso diário H6 e H8; regras em [ReminderRules]).
@@ -36,7 +37,11 @@ import java.util.concurrent.atomic.AtomicBoolean
  *   qualquer caminho ([goalMetToday]: lição concluída no app, sincronização, meta mudada), e sozinho na
  *   meia-noite do fuso do celular (o prazo vai com ele, [ReminderRules.untilEndOfDay]). Um aviso de outro
  *   dia que ainda esteja lá (hora ou fuso mudados) sai na abertura e no reagendamento.
- * - Eventos ([events]) só com o consentimento e sem dado pessoal.
+ * - O texto (lembrete novo, H2) é escolhido na hora do alarme entre os 18 modelos ([ReminderChoice]), com o
+ *   que já está no celular: a próxima lição ([rememberNextLesson]) e o andamento do dia ([dayProgress]). O
+ *   histórico de 7 dias fica no [store], só no aparelho.
+ * - Eventos ([events]) só com o consentimento e sem dado pessoal: `reminder_shown` e `reminder_opened` levam
+ *   só o id do modelo, nunca o texto montado nem a redução.
  *
  * O dia é a data no fuso do celular ([zone], lido a cada vez, e [clock]). Tudo que grava roda em [scope].
  */
@@ -47,7 +52,13 @@ class ReminderRepository(
     private val access: NotificationAccess,
     private val events: ReminderEventSink,
     private val goalMet: suspend (LocalDate) -> Boolean,
+    /** Monta título e texto de cada modelo (no app, do `strings.xml`). */
+    private val texts: ReminderTextRenderer,
     private val scope: CoroutineScope,
+    /** Lições feitas e meta do dia, do que está guardado no aparelho; nulo quando não dá para saber. */
+    private val dayProgress: suspend (LocalDate) -> ReminderDayProgress? = { null },
+    /** O sorteio entre os modelos válidos (P4: chance igual); injetável para o teste. */
+    private val random: Random = Random.Default,
     /**
      * Se a meta de hoje está cumprida, a cada mudança do progresso do dia (o mesmo que [goalMet] lê). Quando
      * passa a `true`, o aviso do lembrete sai da bandeja.
@@ -233,12 +244,12 @@ class ReminderRepository(
         update { if (it.blockedOff) it.copy(blockedOff = false) else it }
     }
 
-    /** O toque na notificação abriu o app (`reminder_opened`, com a variação). */
-    fun onNotificationOpened(variation: Int) {
-        emit(ReminderEvents.REMINDER_OPENED, mapOf(ReminderEvents.PROP_VARIATION to variation))
+    /** O toque na notificação abriu o app (`reminder_opened`, com o id do modelo que saiu). */
+    fun onNotificationOpened(template: String) {
+        emit(ReminderEvents.REMINDER_OPENED, mapOf(ReminderEvents.PROP_TEMPLATE to template))
     }
 
-    /** A redução da próxima lição de Hoje, para a variação 2; nula quando o feed não sabe. */
+    /** A redução da próxima lição de Hoje, para os modelos com dado; nula quando o feed não sabe. */
     fun rememberNextLesson(reduction: NextLessonReduction?) {
         if (_state.value.nextReduction == reduction) return
         update { it.copy(nextReduction = reduction) }
@@ -305,12 +316,35 @@ class ReminderRepository(
             val met = goalMetOrUnknown(today)
             val decision = ReminderRules.decide(state, today, scheduledDate, met, access.allowed())
             val timeout = ReminderRules.untilEndOfDay(clock.instant(), zone())
-            if (decision == AlarmDecision.SEND && notifier.post(ReminderRules.message(state), timeout)) {
-                update { ReminderRules.sent(it, today) }
+            if (decision == AlarmDecision.SEND) {
+                val message = messageFor(state, today)
+                if (notifier.post(message, timeout)) {
+                    update { ReminderRules.sent(it, today, message) }
+                    emit(ReminderEvents.REMINDER_SHOWN, mapOf(ReminderEvents.PROP_TEMPLATE to message.template.id))
+                }
             }
         }
         reschedule()
     }
+
+    /** O modelo e o texto de hoje, só com o que está no celular: a próxima lição e o andamento do dia. */
+    private suspend fun messageFor(
+        state: ReminderState,
+        today: LocalDate,
+    ): ReminderMessage {
+        val inputs = ReminderInputs(lesson = state.nextReduction, progress = dayProgressOrNull(today))
+        return ReminderChoice.choose(inputs, state.history, today, texts, random)
+    }
+
+    /** O andamento de [date]; nulo quando a leitura falha (os modelos 08 a 10 ficam de fora). */
+    private suspend fun dayProgressOrNull(date: LocalDate): ReminderDayProgress? =
+        try {
+            dayProgress(date)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            null
+        }
 
     /** A meta de hoje foi cumprida ([goalMetToday]): o aviso do lembrete sai da bandeja, se estiver lá. */
     private suspend fun dismissIfGoalMet() {

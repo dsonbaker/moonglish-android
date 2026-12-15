@@ -81,9 +81,14 @@ class AlarmReminderScheduler(
 }
 
 /**
- * A notificação do lembrete no canal "Lembrete diário" ([CHANNEL_ID]): título e corpo da variação da vez,
- * toque abre Hoje ([MainActivity] com a variação, para `reminder_opened`) e some da barra. Sem toque, some
- * sozinha no prazo de [post] (`setTimeoutAfter`, Android 8+) ou quando [cancel] a tira (meta cumprida).
+ * A notificação do lembrete no canal "Lembrete diário" ([CHANNEL_ID]): título e corpo do modelo da vez, já
+ * montados; toque abre Hoje ([MainActivity] com o id do modelo, para `reminder_opened`) e some da barra. Sem
+ * toque, some sozinha no prazo de [post] (`setTimeoutAfter`, Android 8+) ou quando [cancel] a tira (meta
+ * cumprida).
+ *
+ * Marca (lembrete novo, H1 e P1): o ícone pequeno é o rosto do Lumi (`ic_stat_lembrete`, só alfa, branco) e a
+ * cor de destaque é o `primary` dos tokens (`moonglish_primary`, gerado). Sem botão de ação e sem ícone
+ * grande; o texto longo abre inteiro no aviso expandido (BigTextStyle).
  */
 class SystemReminderNotifier(
     context: Context,
@@ -115,19 +120,19 @@ class SystemReminderNotifier(
         ) {
             return false
         }
-        val (title, body) = ReminderTexts.of(context, message)
         val notification =
             NotificationCompat
                 .Builder(context, CHANNEL_ID)
-                .setSmallIcon(R.drawable.ic_stat_reminder)
-                .setContentTitle(title)
-                .setContentText(body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+                .setSmallIcon(R.drawable.ic_stat_lembrete)
+                .setColor(ContextCompat.getColor(context, R.color.moonglish_primary))
+                .setContentTitle(message.title)
+                .setContentText(message.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
                 .setCategory(NotificationCompat.CATEGORY_REMINDER)
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT)
                 .setAutoCancel(true)
                 .setTimeoutAfter(timeout.toMillis().coerceAtLeast(MIN_TIMEOUT_MILLIS))
-                .setContentIntent(ReminderLaunch.pendingIntent(context, message.variation))
+                .setContentIntent(ReminderLaunch.pendingIntent(context, message.template.id))
                 .build()
         return try {
             notifications.notify(NOTIFICATION_ID, notification)
@@ -163,36 +168,111 @@ class SystemReminderNotifier(
     }
 }
 
-/** Título e corpo da notificação, de `strings.xml` (textos.md, "Lembrete diário"). */
-object ReminderTexts {
-    fun of(
-        context: Context,
-        message: ReminderMessage,
-    ): Pair<String, String> {
-        val reduction = message.reduction
-        return when (message.variation) {
-            1 -> context.getString(R.string.reminder_notification_1_title) to context.getString(R.string.reminder_notification_1_body)
-            2 ->
-                if (reduction != null) {
-                    context.getString(R.string.reminder_notification_2_title, reduction.form) to
-                        context.getString(R.string.reminder_notification_2_body, reduction.form, reduction.fullForm)
-                } else {
-                    context.getString(R.string.reminder_notification_2_title_generic) to
-                        context.getString(R.string.reminder_notification_2_body_generic)
-                }
-            3 -> context.getString(R.string.reminder_notification_3_title) to context.getString(R.string.reminder_notification_3_body)
-            else -> context.getString(R.string.reminder_notification_4_title) to context.getString(R.string.reminder_notification_4_body)
+/**
+ * Título e texto de cada modelo, do `strings.xml` (hub `docs/design/lembrete-novo/textos.md`, mesmas chaves).
+ * Marcadores: redução foco e forma completa da próxima lição; no 08, 09 e 10, lições feitas e meta do dia,
+ * com plural pela meta.
+ */
+class ResourceReminderTexts(
+    context: Context,
+) : ReminderTextRenderer {
+    private val resources = context.applicationContext.resources
+
+    override fun render(
+        template: ReminderTemplate,
+        inputs: ReminderInputs,
+    ): ReminderText {
+        val form = inputs.lesson?.form.orEmpty()
+        val full = inputs.lesson?.fullForm.orEmpty()
+        val done = inputs.progress?.done ?: 0
+        val goal = inputs.progress?.goal ?: 0
+
+        fun text(
+            title: Int,
+            body: Int,
+        ) = ReminderText(resources.getString(title), resources.getString(body))
+        return when (template) {
+            ReminderTemplate.REDUCTION ->
+                ReminderText(
+                    resources.getString(R.string.reminder_reduction_title, form),
+                    resources.getString(R.string.reminder_reduction_body, full, form),
+                )
+            ReminderTemplate.NO_SUBTITLE ->
+                ReminderText(
+                    resources.getString(R.string.reminder_no_subtitle_title, form),
+                    resources.getString(R.string.reminder_no_subtitle_body),
+                )
+            ReminderTemplate.WHO_SAYS ->
+                ReminderText(
+                    resources.getString(R.string.reminder_who_says_title, form),
+                    resources.getString(R.string.reminder_who_says_body),
+                )
+            ReminderTemplate.FULL_FORM ->
+                ReminderText(
+                    resources.getString(R.string.reminder_full_form_title, form),
+                    resources.getString(R.string.reminder_full_form_body, full),
+                )
+            ReminderTemplate.MEANING ->
+                ReminderText(
+                    resources.getString(R.string.reminder_meaning_title, form),
+                    resources.getString(R.string.reminder_meaning_body),
+                )
+            ReminderTemplate.THREE_TIMES ->
+                ReminderText(
+                    resources.getString(R.string.reminder_three_times_title, form),
+                    resources.getString(R.string.reminder_three_times_body),
+                )
+            ReminderTemplate.SCENE ->
+                ReminderText(resources.getString(R.string.reminder_scene_title, form), resources.getString(R.string.reminder_scene_body))
+            ReminderTemplate.GOAL_START ->
+                ReminderText(
+                    resources.getQuantityString(R.plurals.reminder_goal_start_title, goal, goal),
+                    resources.getString(R.string.reminder_goal_start_body, form),
+                )
+            ReminderTemplate.GOAL_PROGRESS ->
+                ReminderText(
+                    resources.getQuantityString(R.plurals.reminder_goal_progress_title, goal, done, goal),
+                    resources.getString(R.string.reminder_goal_progress_body, form),
+                )
+            ReminderTemplate.GOAL_LESSON ->
+                ReminderText(
+                    resources.getString(R.string.reminder_goal_lesson_title, done + 1, goal),
+                    resources.getString(R.string.reminder_goal_lesson_body, form, full),
+                )
+            ReminderTemplate.GENERIC_NO_SUBTITLE ->
+                text(
+                    R.string.reminder_generic_no_subtitle_title,
+                    R.string.reminder_generic_no_subtitle_body,
+                )
+            ReminderTemplate.GENERIC_SCREEN -> text(R.string.reminder_generic_screen_title, R.string.reminder_generic_screen_body)
+            ReminderTemplate.GENERIC_MISSED_WORDS ->
+                text(R.string.reminder_generic_missed_words_title, R.string.reminder_generic_missed_words_body)
+            ReminderTemplate.GENERIC_SHORTENING ->
+                text(
+                    R.string.reminder_generic_shortening_title,
+                    R.string.reminder_generic_shortening_body,
+                )
+            ReminderTemplate.GENERIC_BEFORE_SERIES ->
+                text(R.string.reminder_generic_before_series_title, R.string.reminder_generic_before_series_body)
+            ReminderTemplate.GENERIC_QUESTION -> text(R.string.reminder_generic_question_title, R.string.reminder_generic_question_body)
+            ReminderTemplate.GENERIC_STAGES -> text(R.string.reminder_generic_stages_title, R.string.reminder_generic_stages_body)
+            ReminderTemplate.GENERIC_CHECK_MEANING ->
+                text(R.string.reminder_generic_check_meaning_title, R.string.reminder_generic_check_meaning_body)
         }
     }
 }
 
-/** O toque na notificação: abre o app em Hoje, com a variação que saiu. */
+/** O toque na notificação: abre o app em Hoje, com o id do modelo que saiu. */
 object ReminderLaunch {
-    const val EXTRA_VARIATION = "com.moonglish.app.reminder.VARIATION"
+    const val EXTRA_TEMPLATE = "com.moonglish.app.reminder.TEMPLATE"
+
+    /** O extra da versão anterior (variação 1 a 4), de um aviso que ainda esteja na bandeja depois de atualizar. */
+    private const val LEGACY_EXTRA_VARIATION = "com.moonglish.app.reminder.VARIATION"
+    private const val LEGACY_VARIATIONS = 4
 
     fun pendingIntent(
         context: Context,
-        variation: Int,
+        template: String,
     ): PendingIntent =
         PendingIntent.getActivity(
             context,
@@ -200,14 +280,19 @@ object ReminderLaunch {
             Intent(context, MainActivity::class.java)
                 .setAction(ACTION_OPEN)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                .putExtra(EXTRA_VARIATION, variation),
+                .putExtra(EXTRA_TEMPLATE, template),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    /** A variação da notificação tocada, ou nula quando o app não abriu por ela. */
-    fun variationFrom(intent: Intent?): Int? {
+    /**
+     * O id do modelo da notificação tocada, ou nulo quando o app não abriu por ela. Um aviso da versão
+     * anterior (variação 1 a 4) vira o id daquele texto, "lembrete-diario-01" a "-04".
+     */
+    fun templateFrom(intent: Intent?): String? {
         if (intent?.action != ACTION_OPEN) return null
-        return intent.getIntExtra(EXTRA_VARIATION, 0).takeIf { it in 1..ReminderRules.VARIATIONS }
+        ReminderTemplate.ofId(intent.getStringExtra(EXTRA_TEMPLATE))?.let { return it.id }
+        val legacy = intent.getIntExtra(LEGACY_EXTRA_VARIATION, 0).takeIf { it in 1..LEGACY_VARIATIONS } ?: return null
+        return "lembrete-diario-0$legacy"
     }
 
     const val ACTION_OPEN = "com.moonglish.app.reminder.OPEN"

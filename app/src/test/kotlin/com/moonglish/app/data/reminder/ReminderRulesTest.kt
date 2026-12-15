@@ -23,9 +23,9 @@ import java.time.LocalTime
 /**
  * Ticket 04 do Progresso diário, critério C1: as regras do lembrete. Hora sugerida arredondada para a meia
  * hora mais próxima (Q6); card na 2ª conclusão depois da atualização, lição refeita inclusive (Q5, L8);
- * oferta única em outro dia para quem recusou, e permissão negada encerra as ofertas (Q7); variações 1, 2,
- * 3, 4 e de novo 1, avançando só quando uma notificação sai, com a versão `_generic` sem o dado da lição
- * (L7). Robolectric só para os textos de `strings.xml`.
+ * oferta única em outro dia para quem recusou, e permissão negada encerra as ofertas (Q7); o histórico de
+ * modelos anda só quando uma notificação sai (L7), com o genérico sem o dado da lição (lembrete novo, H2, no
+ * lugar das variações 1 a 4). Robolectric só para os textos de `strings.xml`.
  */
 @RunWith(AndroidJUnit4::class)
 class ReminderRulesTest {
@@ -250,31 +250,52 @@ class ReminderRulesTest {
         assertFalse(ReminderRules.blocked(fresh.copy(enabled = true), allowed = true, needsRequest = false))
     }
 
-    // Variações (L7)
+    // Modelo do dia e histórico (L7; lembrete novo, H2: as variações 1 a 4 deram lugar aos 18 modelos)
 
     @Test
-    fun variationsGoOneTwoThreeFourAndBackToOne() {
+    fun eachDayThatGoesOutEntersTheHistoryWithTheTemplateAndTheTextHashOnly() {
         var state = ReminderState()
-        val seen = mutableListOf<Int>()
-        repeat(6) { day ->
-            seen += ReminderRules.message(state).variation
-            state = ReminderRules.sent(state, today.plusDays(day.toLong()))
+        val seen = mutableListOf<String>()
+        repeat(9) { day ->
+            val date = today.plusDays(day.toLong())
+            val message =
+                ReminderChoice.choose(
+                    ReminderInputs(lesson = null, progress = null),
+                    state.history,
+                    date,
+                    ReminderHarness.KeyTexts,
+                    ReminderHarness.FirstCandidate,
+                )
+            seen += message.template.id
+            state = ReminderRules.sent(state, date, message)
+            assertEquals(date.toString(), state.lastSentOn)
+            // Só o modelo e o hash: o texto montado não fica guardado.
+            assertEquals(ReminderChoice.textHash(message.title, message.body), state.history.last().textHash)
+            assertTrue(state.history.none { it.textHash.contains(message.title) })
         }
-        assertEquals(listOf(1, 2, 3, 4, 1, 2), seen)
+        // Sem a próxima lição: os genéricos, um por dia, sem repetir na janela de 7 dias (o 11 do 1º dia
+        // volta no 8º, quando sai da janela; o 12, no 9º).
+        assertEquals(
+            listOf(11, 12, 13, 14, 15, 16, 17, 11, 12).map { ReminderTemplate.entries.first { t -> t.number == it }.id },
+            seen,
+        )
+        // Fica só o que cabe nos últimos 7 dias.
+        assertEquals(7, state.history.size)
+        assertEquals(today.plusDays(2).toString(), state.history.first().date)
     }
 
     @Test
-    fun theVariationAdvancesOnlyWhenANotificationGoesOut() =
+    fun theHistoryAdvancesOnlyWhenANotificationGoesOut() =
         runBlocking {
             val notifier = ReminderHarness.RecordingNotifier()
             val metDays = mutableSetOf<LocalDate>()
             val app = rig(notifier = notifier, goalMet = { it in metDays })
             app.repository.enable(time("19:30"), ReminderSource.SETTINGS)
 
-            // Dia 1: sai a variação 1.
+            // Dia 1: sai o primeiro genérico (11).
             app.moveTo(today, "19:36")
             app.repository.onAlarm(at(today, "19:30"))
-            // Dia 2: meta cumprida, nada sai e a variação não anda.
+            // Dia 2: meta cumprida, nada sai e o histórico não anda.
             val day2 = today.plusDays(1)
             metDays += day2
             app.moveTo(day2, "19:40")
@@ -284,43 +305,53 @@ class ReminderRulesTest {
             app.access.allowed = false
             app.moveTo(day3, "19:31")
             app.repository.onAlarm(at(day3, "19:30"))
-            // Dia 4: sai a variação 2.
+            // Dia 4: sai o 12 (o 11 saiu 3 dias antes, dentro dos 7).
             val day4 = today.plusDays(3)
             app.access.allowed = true
             app.moveTo(day4, "19:44")
             app.repository.onAlarm(at(day4, "19:30"))
 
-            assertEquals(listOf(1, 2), notifier.posted.map { it.variation })
-            assertEquals(3, app.store.stored.nextVariation)
+            assertEquals(
+                listOf(ReminderTemplate.GENERIC_NO_SUBTITLE, ReminderTemplate.GENERIC_SCREEN),
+                notifier.posted.map { it.template },
+            )
+            assertEquals(
+                listOf(today.toString(), day4.toString()),
+                app.store.stored.history
+                    .map { it.date },
+            )
         }
 
     @Test
-    fun theSecondVariationUsesTheNextLessonsReductionOrTheGenericVersion() {
-        val withData = ReminderState(nextVariation = 2, nextReduction = NextLessonReduction(form = "gonna", fullForm = "going to"))
-        val (title, body) = ReminderTexts.of(context, ReminderRules.message(withData))
-        assertEquals("Hoje tem gonna", title)
-        assertEquals("Ouça como going to vira gonna num trecho curto.", body)
-
-        // Sem o dado da próxima lição (feed ainda não carregou), a versão _generic.
-        val withoutData = ReminderState(nextVariation = 2)
-        assertNull(ReminderRules.message(withoutData).reduction)
+    fun theTemplatesWithDataUseTheNextLessonsReductionAndWithoutItOnlyGenericOnesGoOut() {
+        val texts = ResourceReminderTexts(context)
+        val withData = ReminderInputs(lesson = NextLessonReduction(form = "gonna", fullForm = "going to"), progress = null)
         assertEquals(
-            context.getString(R.string.reminder_notification_2_title_generic) to
-                context.getString(R.string.reminder_notification_2_body_generic),
-            ReminderTexts.of(context, ReminderRules.message(withoutData)),
+            ReminderText("Hoje tem gonna", "Ouça como going to vira gonna."),
+            texts.render(ReminderTemplate.REDUCTION, withData),
         )
-        assertEquals("Hoje tem uma redução", context.getString(R.string.reminder_notification_2_title_generic))
+        assertEquals(
+            ReminderTemplate.REDUCTION,
+            ReminderChoice.choose(withData, emptyList(), today, texts, ReminderHarness.FirstCandidate).template,
+        )
 
-        // As outras variações não levam dado da lição, mesmo quando ele existe.
-        listOf(1, 3, 4).forEach { variation ->
-            assertNull(ReminderRules.message(withData.copy(nextVariation = variation)).reduction)
+        // Sem o dado da próxima lição (feed ainda não carregou), o genérico, que não cita redução nem lição.
+        val withoutData = ReminderInputs(lesson = null, progress = null)
+        val generic = ReminderChoice.choose(withoutData, emptyList(), today, texts, ReminderHarness.FirstCandidate)
+        assertFalse(generic.template.withData)
+        assertEquals(
+            context.getString(R.string.reminder_generic_no_subtitle_title) to
+                context.getString(R.string.reminder_generic_no_subtitle_body),
+            generic.title to generic.body,
+        )
+        assertEquals("Quanto você pega de ouvido?", generic.title)
+
+        // Os genéricos não levam dado da lição, mesmo quando ele existe.
+        ReminderTemplate.entries.filterNot { it.withData }.forEach { template ->
+            val text = texts.render(template, withData)
+            assertFalse(template.id, text.title.contains("gonna") || text.body.contains("gonna"))
+            assertEquals(template.id, text, texts.render(template, withoutData))
         }
-        assertEquals(
-            "Primeiro, sem legenda" to "Sua próxima lição começa com um trecho curto. Ouça e veja quanto você pega.",
-            ReminderTexts.of(context, ReminderMessage(variation = 1)),
-        )
-        assertEquals("Uma cena de verdade para hoje", ReminderTexts.of(context, ReminderMessage(variation = 3)).first)
-        assertEquals("Uma cena, uma pergunta", ReminderTexts.of(context, ReminderMessage(variation = 4)).first)
     }
 
     @Test

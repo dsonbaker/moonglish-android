@@ -25,6 +25,7 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.random.Random
 
 /** O que os testes do lembrete dividem: relógio falso, arquivo em memória e os falsos do sistema. */
 internal object ReminderHarness {
@@ -50,6 +51,26 @@ internal object ReminderHarness {
         override fun withZone(zone: ZoneId?): Clock = this
 
         override fun instant(): Instant = instant
+    }
+
+    /**
+     * Textos falsos, sem recursos: o id do modelo e os dados que ele usa. Dois modelos nunca dão o mesmo
+     * texto, e o mesmo modelo com outros dados dá outro, como no `strings.xml`.
+     */
+    object KeyTexts : ReminderTextRenderer {
+        override fun render(
+            template: ReminderTemplate,
+            inputs: ReminderInputs,
+        ): ReminderText {
+            val lesson = inputs.lesson?.let { "${it.form}|${it.fullForm}" }.takeIf { template.withData }
+            val progress = inputs.progress?.let { "${it.done}/${it.goal}" }.takeIf { template.number in 8..10 }
+            return ReminderText(title = template.id, body = listOfNotNull(template.id, lesson, progress).joinToString(" "))
+        }
+    }
+
+    /** O sorteio que sempre fica com o primeiro candidato válido, na ordem dos modelos: o teste sabe qual sai. */
+    object FirstCandidate : Random() {
+        override fun nextBits(bitCount: Int): Int = 0
     }
 
     class MemoryStore(
@@ -224,6 +245,9 @@ internal object ReminderHarness {
         zone: () -> ZoneId = { saoPaulo },
         goalMet: suspend (LocalDate) -> Boolean = { false },
         goalMetToday: Flow<Boolean> = emptyFlow(),
+        texts: ReminderTextRenderer = KeyTexts,
+        dayProgress: suspend (LocalDate) -> ReminderDayProgress? = { null },
+        random: Random = FirstCandidate,
     ): Rig {
         val clock = MovableClock(instant)
         val store = MemoryStore(stored)
@@ -236,7 +260,10 @@ internal object ReminderHarness {
                 access = access,
                 events = events ?: recording,
                 goalMet = goalMet,
+                texts = texts,
                 scope = CoroutineScope(Dispatchers.Unconfined),
+                dayProgress = dayProgress,
+                random = random,
                 goalMetToday = goalMetToday,
                 clock = clock,
                 zone = zone,

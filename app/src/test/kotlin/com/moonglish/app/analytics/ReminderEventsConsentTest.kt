@@ -99,7 +99,7 @@ class ReminderEventsConsentTest {
         assertFalse("a análise continua desligada", sdk.on)
 
         // Os seguintes também não.
-        rig.repository.onNotificationOpened(variation = 1)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-01")
         rig.repository.disable()
         assertTrue(sdk.captured.isEmpty())
         assertFalse(sdk.on)
@@ -117,7 +117,7 @@ class ReminderEventsConsentTest {
         val rig = rig(events = ConsentAwareReminderEvents(consent, controller))
 
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
-        rig.repository.onNotificationOpened(variation = 2)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-02")
         rig.repository.disable()
 
         assertEquals(3, sdk.captured.size)
@@ -127,10 +127,10 @@ class ReminderEventsConsentTest {
 
         // Recusada e aceita de novo: o vínculo segue a escolha, os eventos só a seguem.
         runBlocking { consent.setConsent(AnalyticsConsent.DENIED) }
-        rig.repository.onNotificationOpened(variation = 3)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-03")
         assertEquals(3, sdk.captured.size)
         runBlocking { consent.setConsent(AnalyticsConsent.GRANTED) }
-        rig.repository.onNotificationOpened(variation = 4)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-04")
         assertEquals(4, sdk.captured.size)
         assertEquals(2, sdk.optIns)
         assertEquals(1, sdk.optOuts)
@@ -144,7 +144,7 @@ class ReminderEventsConsentTest {
         val controller = ConsentGatedAnalyticsController(sdk)
         val rig = rig(events = ConsentAwareReminderEvents(consent, controller))
 
-        rig.repository.onNotificationOpened(variation = 1)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-01")
         assertTrue("espera o vínculo", sdk.captured.isEmpty())
         assertEquals("o evento não iniciou a análise", 0, sdk.starts)
 
@@ -161,7 +161,7 @@ class ReminderEventsConsentTest {
         val controller = ConsentGatedAnalyticsController(sdk)
         val rig = rig(events = ConsentAwareReminderEvents(consent, controller))
 
-        rig.repository.onNotificationOpened(variation = 1)
+        rig.repository.onNotificationOpened(template = "lembrete-novo-01")
         // A pessoa recusou antes de o vínculo aplicar a escolha: ele aplica a recusa.
         runBlocking { consent.setConsent(AnalyticsConsent.DENIED) }
         bind(consent, controller)

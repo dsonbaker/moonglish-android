@@ -2,4 +2,5 @@
 <!-- Arquivo gerado por ./gradlew :app:generateDesignTokens. Não edite à mão. -->
 <resources>
     <color name="moonglish_surface">#FF181114</color>
+    <color name="moonglish_primary">#FFE00038</color>
 </resources>

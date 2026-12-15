@@ -84,6 +84,7 @@ class ReminderSchedulingTest {
             notifier = SystemReminderNotifier(context),
             zone = { zone },
             goalMet = goalMet,
+            texts = ResourceReminderTexts(context),
         ).also {
             // Os recebedores do manifesto usam o lembrete do app: o teste põe o dele, com relógio falso.
             app.reminder = it.repository
@@ -149,7 +150,7 @@ class ReminderSchedulingTest {
 
         val posted = notifications.allNotifications.single()
         assertEquals(SystemReminderNotifier.CHANNEL_ID, posted.channelId)
-        assertEquals(context.getString(R.string.reminder_notification_1_title), shadowOf(posted).contentTitle)
+        assertEquals(context.getString(R.string.reminder_generic_no_subtitle_title), shadowOf(posted).contentTitle)
         // O próximo é amanhã, no mesmo horário.
         singleAlarm.assertSingleAt(at(today.plusDays(1), "19:30"))
 
@@ -161,12 +162,12 @@ class ReminderSchedulingTest {
         runBlocking { rig.repository.onAlarm(at(today, "21:00")) }
         assertEquals(1, notifications.allNotifications.size)
 
-        // Amanhã sai de novo, com a variação seguinte.
+        // Amanhã sai de novo, com outro modelo (o de ontem não volta).
         context.getSystemService(NotificationManager::class.java).cancelAll()
         rig.moveTo(today.plusDays(1), "21:05")
         fire(onlyAlarm())
         assertEquals(
-            context.getString(R.string.reminder_notification_2_title_generic),
+            context.getString(R.string.reminder_generic_screen_title),
             shadowOf(notifications.allNotifications.single()).contentTitle,
         )
     }
@@ -182,11 +183,11 @@ class ReminderSchedulingTest {
 
         assertTrue(notifications.allNotifications.isEmpty())
         singleAlarm.assertSingleAt(at(today.plusDays(1), "19:30"))
-        // A variação não andou: amanhã, sem a meta, sai a 1.
+        // O histórico não andou: amanhã, sem a meta, sai o primeiro genérico (11).
         rig.moveTo(today.plusDays(1), "19:40")
         fire(onlyAlarm())
         assertEquals(
-            context.getString(R.string.reminder_notification_1_title),
+            context.getString(R.string.reminder_generic_no_subtitle_title),
             shadowOf(notifications.allNotifications.single()).contentTitle,
         )
     }
@@ -282,7 +283,7 @@ class ReminderSchedulingTest {
     }
 
     @Test
-    fun tappingTheNotificationOpensTodayWithTheVariation() {
+    fun tappingTheNotificationOpensTodayWithTheTemplate() {
         val rig = realRig()
         rig.repository.enable(LocalTime.of(19, 30), ReminderSource.SETTINGS)
         rig.moveTo(today, "19:40")
@@ -293,10 +294,10 @@ class ReminderSchedulingTest {
         assertTrue(tap.isActivity)
         val intent = tap.savedIntent
         assertEquals(MainActivity::class.java.name, intent.component?.className)
-        assertEquals(1, ReminderLaunch.variationFrom(intent))
+        assertEquals(ReminderTemplate.GENERIC_NO_SUBTITLE.id, ReminderLaunch.templateFrom(intent))
         assertTrue(posted.flags and android.app.Notification.FLAG_AUTO_CANCEL != 0)
         // Uma intenção qualquer não conta como toque na notificação.
-        assertEquals(null, ReminderLaunch.variationFrom(Intent(context, MainActivity::class.java)))
+        assertEquals(null, ReminderLaunch.templateFrom(Intent(context, MainActivity::class.java)))
     }
 
     @Test

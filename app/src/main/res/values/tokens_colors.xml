@@ -2,6 +2,7 @@
 <!-- Arquivo gerado por ./gradlew :app:generateDesignTokens. Não edite à mão. -->
 <resources>
     <color name="moonglish_surface">#FFFFFFFF</color>
+    <color name="moonglish_primary">#FFE00038</color>
     <color name="moonglish_brand_red">#FFFF0040</color>
     <color name="moonglish_palette_neutral_100">#FFFFFFFF</color>
 </resources>

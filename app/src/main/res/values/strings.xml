@@ -498,19 +498,64 @@
     <string name="reminder_denied_body">O lembrete não foi ativado porque o celular não permitiu notificações. Você pode permitir nos ajustes.</string>
     <string name="reminder_enabled_confirm">Lembrete ativado para as %1$s.</string>
 
-    <!-- Lembrete diário, a notificação local (progresso-diario/textos.md; marketing/lifecycle/push/
-         lembrete-diario-01 a 04). Uma variação por dia, em ordem. Na 2: %1$s = forma reduzida (gonna) e
-         %2$s = forma completa (going to); sem o dado da próxima lição, a versão _generic. -->
-    <string name="reminder_notification_1_title">Primeiro, sem legenda</string>
-    <string name="reminder_notification_1_body">Sua próxima lição começa com um trecho curto. Ouça e veja quanto você pega.</string>
-    <string name="reminder_notification_2_title">Hoje tem %1$s</string>
-    <string name="reminder_notification_2_body">Ouça como %2$s vira %1$s num trecho curto.</string>
-    <string name="reminder_notification_2_title_generic">Hoje tem uma redução</string>
-    <string name="reminder_notification_2_body_generic">Ouça como o inglês falado encurta as palavras num trecho curto.</string>
-    <string name="reminder_notification_3_title">Uma cena de verdade para hoje</string>
-    <string name="reminder_notification_3_body">Ouça a cena e veja a fala explicada em português.</string>
-    <string name="reminder_notification_4_title">Uma cena, uma pergunta</string>
-    <string name="reminder_notification_4_body">Ouça um trecho de até 15 segundos e responda o que entendeu.</string>
+    <!-- Lembrete novo, a notificação local (hub docs/design/lembrete-novo/textos.md; marketing/lifecycle/
+         push/lembrete-novo-01 a 18). Um modelo por dia, escolhido no celular (ReminderChoice). Modelos 01 a 10
+         usam a próxima lição: redução foco (gonna) e forma completa (were going to); a ordem dos marcadores
+         vale dentro de cada string. 08 só com nenhuma lição feita hoje e 09 só com 1 ou mais. -->
+    <!-- 01: título %1$s = redução foco; texto %1$s = forma completa, %2$s = redução foco -->
+    <string name="reminder_reduction_title">Hoje tem %1$s</string>
+    <string name="reminder_reduction_body">Ouça como %1$s vira %2$s.</string>
+    <!-- 02: título %1$s = redução foco -->
+    <string name="reminder_no_subtitle_title">Ouça %1$s sem legenda</string>
+    <string name="reminder_no_subtitle_body">Depois vem a legenda em inglês.</string>
+    <!-- 03: título %1$s = redução foco -->
+    <string name="reminder_who_says_title">Quem diz %1$s hoje?</string>
+    <string name="reminder_who_says_body">Veja quem fala e de que obra é.</string>
+    <!-- 04: título %1$s = redução foco; texto %1$s = forma completa -->
+    <string name="reminder_full_form_title">Próxima lição: %1$s</string>
+    <string name="reminder_full_form_body">A forma curta de %1$s.</string>
+    <!-- 05: título %1$s = redução foco -->
+    <string name="reminder_meaning_title">O que quer dizer %1$s?</string>
+    <string name="reminder_meaning_body">Escolha o sentido depois de ouvir.</string>
+    <!-- 06: título %1$s = redução foco -->
+    <string name="reminder_three_times_title">Três vezes %1$s</string>
+    <string name="reminder_three_times_body">Ouça, leia em inglês e veja a tradução.</string>
+    <!-- 07: título %1$s = redução foco -->
+    <string name="reminder_scene_title">Uma cena com %1$s</string>
+    <string name="reminder_scene_body">Ouça e responda o que entendeu.</string>
+    <!-- 08: título %1$d = meta diária (e a quantidade); texto %1$s = redução foco -->
+    <plurals name="reminder_goal_start_title">
+        <item quantity="one">Meta de hoje: %1$d lição</item>
+        <item quantity="other">Meta de hoje: %1$d lições</item>
+    </plurals>
+    <string name="reminder_goal_start_body">A primeira ensina %1$s.</string>
+    <!-- 09: título %1$d = lições feitas hoje, %2$d = meta diária (a quantidade); texto %1$s = redução foco -->
+    <plurals name="reminder_goal_progress_title">
+        <item quantity="one">%1$d de %2$d lição hoje</item>
+        <item quantity="other">%1$d de %2$d lições hoje</item>
+    </plurals>
+    <string name="reminder_goal_progress_body">A próxima ensina %1$s.</string>
+    <!-- 10: título %1$d = número da próxima lição no dia (feitas + 1), %2$d = meta diária; texto %1$s =
+         redução foco, %2$s = forma completa -->
+    <string name="reminder_goal_lesson_title">Lição %1$d de %2$d hoje</string>
+    <string name="reminder_goal_lesson_body">Ela ensina %1$s (%2$s).</string>
+    <!-- 11 a 18: genéricos, só sem a próxima lição no celular; não citam redução nem lição -->
+    <string name="reminder_generic_no_subtitle_title">Quanto você pega de ouvido?</string>
+    <string name="reminder_generic_no_subtitle_body">Um trecho curto, primeiro só o som.</string>
+    <string name="reminder_generic_screen_title">Inglês como se fala na tela</string>
+    <string name="reminder_generic_screen_body">Trecho curto de série, filme ou desenho.</string>
+    <string name="reminder_generic_missed_words_title">As palavras que escaparam</string>
+    <string name="reminder_generic_missed_words_body">A legenda em inglês mostra cada palavra.</string>
+    <string name="reminder_generic_shortening_title">Inglês falado encurta palavras</string>
+    <string name="reminder_generic_shortening_body">Ouça como isso soa numa cena real.</string>
+    <string name="reminder_generic_before_series_title">Antes da série, uma cena</string>
+    <string name="reminder_generic_before_series_body">Uma cena curta e uma pergunta sobre ela.</string>
+    <string name="reminder_generic_question_title">Ouça primeiro, responda depois</string>
+    <string name="reminder_generic_question_body">Uma pergunta sobre o que foi dito.</string>
+    <string name="reminder_generic_stages_title">Três legendas, uma cena</string>
+    <string name="reminder_generic_stages_body">Sem legenda, em inglês e em português.</string>
+    <string name="reminder_generic_check_meaning_title">Confira se entendeu certo</string>
+    <string name="reminder_generic_check_meaning_body">A legenda traduzida vem por último.</string>
 
     <!-- S-08 Conta: grupo Privacidade com o interruptor "Análise de uso" (Q3) e o link da Política (D6) -->
     <string name="account_privacy_section">Privacidade</string>

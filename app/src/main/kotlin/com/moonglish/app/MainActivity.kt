@@ -56,11 +56,11 @@ class MainActivity : ComponentActivity() {
         onReminderTap(intent)
     }
 
-    /** O toque na notificação do lembrete: `reminder_opened` com a variação, e Hoje na tela. */
+    /** O toque na notificação do lembrete: `reminder_opened` com o id do modelo, e Hoje na tela. */
     private fun onReminderTap(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        val variation = ReminderLaunch.variationFrom(intent) ?: return
-        (application as MoonglishApplication).reminder.onNotificationOpened(variation)
+        val template = ReminderLaunch.templateFrom(intent) ?: return
+        (application as MoonglishApplication).reminder.onNotificationOpened(template)
         reminderOpens++
     }
 }

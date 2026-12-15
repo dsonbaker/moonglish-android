@@ -22,13 +22,10 @@ import java.util.Locale
  *   página "Meta do dia cumprida" de outro dia; a permissão do sistema negada encerra as ofertas (Q7).
  * - No máximo 1 notificação por dia, nunca no dia em que a meta já foi cumprida (H6). Na bandeja, ela fica
  *   até a meia-noite do fuso do celular ([untilEndOfDay]) ou até a meta do dia ser cumprida (lembrete novo, H3).
- * - Variações 1, 2, 3, 4 e de novo 1, avançando só quando uma notificação sai (L7); sem o dado da próxima
- *   lição, a 2 usa a versão `_generic`.
+ * - O texto é um dos 18 modelos do lembrete novo (H2), escolhido na hora do alarme por [ReminderChoice]; o
+ *   histórico de 7 dias anda só quando uma notificação sai ([sent]).
  */
 object ReminderRules {
-    /** Quantas variações de texto se alternam (marketing/lifecycle/push/lembrete-diario-01 a 04). */
-    const val VARIATIONS = 4
-
     /** A conclusão, contada a partir da atualização, em que o card aparece (Q5, L8). */
     const val CARD_COMPLETION = 2
 
@@ -221,21 +218,19 @@ object ReminderRules {
             else -> AlarmDecision.SEND
         }
 
-    /** A notificação saiu hoje: só agora a variação avança (L7), e nenhuma outra sai hoje. */
+    /**
+     * A notificação [message] saiu hoje: nenhuma outra sai hoje, e o modelo e o hash do texto entram no
+     * histórico de 7 dias (só agora, L7), que deixa de fora o que passou da janela.
+     */
     fun sent(
         state: ReminderState,
         today: LocalDate,
-    ): ReminderState = state.copy(lastSentOn = today.toString(), nextVariation = nextVariation(state.nextVariation))
-
-    /** 1, 2, 3, 4 e de novo 1. */
-    fun nextVariation(variation: Int): Int = variation.coerceIn(1, VARIATIONS) % VARIATIONS + 1
-
-    /** O texto desta vez: a variação da vez, com o dado da próxima lição quando ela tem (só a 2 usa). */
-    fun message(state: ReminderState): ReminderMessage {
-        val variation = state.nextVariation.coerceIn(1, VARIATIONS)
-        val reduction = state.nextReduction?.takeIf { it.form.isNotBlank() && it.fullForm.isNotBlank() }
-        return ReminderMessage(variation = variation, reduction = if (variation == REDUCTION_VARIATION) reduction else null)
-    }
+        message: ReminderMessage,
+    ): ReminderState =
+        state.copy(
+            lastSentOn = today.toString(),
+            history = ReminderChoice.record(state.history, today, message),
+        )
 
     /**
      * O próximo horário do lembrete depois de [now]: hoje às [time], se ainda não passou e nenhum saiu hoje;
@@ -267,9 +262,6 @@ object ReminderRules {
         val endOfDay = tomorrow.atStartOfDay(zone).toInstant()
         return Duration.between(now, endOfDay)
     }
-
-    /** A variação que usa o dado da próxima lição (a redução foco). */
-    const val REDUCTION_VARIATION = 2
 
     fun parseTime(stored: String): LocalTime? =
         try {
@@ -332,17 +324,18 @@ enum class AlarmDecision {
     SKIP_BLOCKED,
 }
 
-/** A redução foco da próxima lição, para a variação 2 ("Hoje tem gonna"). Conteúdo da lição, não do aluno. */
+/** A redução foco da próxima lição, para os modelos com dado ("Hoje tem gonna"). Conteúdo da lição, não do aluno. */
 @Serializable
 data class NextLessonReduction(
     val form: String,
     val fullForm: String,
 )
 
-/** Que texto a notificação leva: a variação (1 a 4) e, na 2, a redução, ou nula para a versão `_generic`. */
+/** A notificação da vez: o modelo escolhido ([ReminderChoice]) e o título e o texto já montados. */
 data class ReminderMessage(
-    val variation: Int,
-    val reduction: NextLessonReduction? = null,
+    val template: ReminderTemplate,
+    val title: String,
+    val body: String,
 )
 
 /** O que o aparelho guarda do lembrete (DataStore). Horas em "HH:mm" e datas em ISO 8601. Nada disso vai ao servidor. */
@@ -368,12 +361,12 @@ data class ReminderState(
     val permissionAsked: Boolean = false,
     /** O lembrete desligou porque o celular bloqueou as notificações (S-20 bloqueada, sem evento). */
     val blockedOff: Boolean = false,
-    /** A variação da próxima notificação (1 a 4). */
-    val nextVariation: Int = 1,
     /** O dia da última notificação que saiu: no máximo 1 por dia. */
     val lastSentOn: String? = null,
     /** A redução foco da próxima lição, a última que o feed de Hoje conheceu. */
     val nextReduction: NextLessonReduction? = null,
+    /** Os avisos dos últimos 7 dias: dia, modelo e hash do texto, para não repetir ([ReminderChoice]). */
+    val history: List<SentReminder> = emptyList(),
 ) {
     val timeOrNull: LocalTime? get() = time?.let(ReminderRules::parseTime)
 

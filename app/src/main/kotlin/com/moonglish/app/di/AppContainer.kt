@@ -39,7 +39,9 @@ import com.moonglish.app.data.progress.StoredShownNumbers
 import com.moonglish.app.data.reminder.AlarmReminderScheduler
 import com.moonglish.app.data.reminder.DataStoreReminderStore
 import com.moonglish.app.data.reminder.NotificationAccess
+import com.moonglish.app.data.reminder.ReminderDayProgress
 import com.moonglish.app.data.reminder.ReminderRepository
+import com.moonglish.app.data.reminder.ResourceReminderTexts
 import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.data.reports.NetworkContentReportSender
@@ -222,8 +224,9 @@ class AppContainer(
      * Lembrete diário (ticket 04): agendado no celular pelo `AlarmManager`, sem rede; não sai no dia em que
      * a meta já foi cumprida, pelo que [dailyProgress] tem na memória ou guardou no aparelho. O aviso na
      * bandeja sai quando a meta de hoje em [dailyProgress] passa a cumprida, venha de uma lição concluída, da
-     * sincronização ou da meta mudada (lembrete novo, H3). [events] só envia com consentimento. Criado uma
-     * vez, pelo [com.moonglish.app.MoonglishApplication].
+     * sincronização ou da meta mudada (lembrete novo, H3). O texto usa as lições feitas e a meta de hoje do
+     * mesmo [dailyProgress], sem rede (H2). [events] só envia com consentimento. Criado uma vez, pelo
+     * [com.moonglish.app.MoonglishApplication].
      */
     fun createReminder(
         events: ReminderEventSink,
@@ -239,7 +242,15 @@ class AppContainer(
                 DailyGoalRules.dayProgress(dailyProgress.current, date).dayMet ||
                     DailyGoalRules.dayProgress(dailyProgressStore.read(), date).dayMet
             },
+            texts = ResourceReminderTexts(appContext),
             scope = appScope,
+            dayProgress = { date ->
+                // O que tem mais lições do dia: a memória, ou o guardado quando a memória ainda não leu.
+                val inMemory = DailyGoalRules.dayProgress(dailyProgress.current, date)
+                val stored = DailyGoalRules.dayProgress(dailyProgressStore.read(), date)
+                val known = if (stored.completed > inMemory.completed) stored else inMemory
+                ReminderDayProgress(done = known.completed, goal = known.goal)
+            },
             goalMetToday = dailyProgress.today.map { it.dayMet },
         )
 

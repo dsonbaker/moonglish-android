@@ -58,6 +58,7 @@ class ReminderReceiverTimeoutTest {
                 access = ReminderHarness.FakeAccess(),
                 events = ReminderHarness.RecordingEvents(),
                 goalMet = goalMet,
+                texts = ReminderHarness.KeyTexts,
                 scope = backgroundScope,
                 clock = ReminderHarness.MovableClock(at(today, "19:31")),
                 zone = { ReminderHarness.saoPaulo },

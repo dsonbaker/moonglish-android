@@ -61,6 +61,7 @@ class ReminderSingleAlarmTest {
         notifier = SystemReminderNotifier(context),
         zone = { zone },
         goalMet = goalMet,
+        texts = ResourceReminderTexts(context),
     ).also { app.reminder = it.repository }
 
     private fun broadcast(action: String) {
@@ -166,9 +167,9 @@ class ReminderSingleAlarmTest {
 
         fireAt(rig, today, "19:37")
 
-        assertEquals(listOf(context.getString(R.string.reminder_notification_1_title)), titles())
+        assertEquals(listOf(context.getString(R.string.reminder_generic_no_subtitle_title)), titles())
         alarms.assertSingleAt(at(today.plusDays(1), "19:30"))
-        assertEquals(2, rig.store.stored.nextVariation)
+        assertEquals(1, rig.store.stored.history.size)
 
         // O horário mudado para mais tarde hoje: o de hoje já saiu, o alarme vai para amanhã.
         rig.repository.changeTime(LocalTime.of(21, 0))
@@ -177,15 +178,18 @@ class ReminderSingleAlarmTest {
         rig.moveTo(today, "21:04")
         rig.repository.handleAlarm(at(today, "21:00")) {}
         assertEquals(1, notifications.allNotifications.size)
-        assertEquals(2, rig.store.stored.nextVariation)
+        assertEquals(1, rig.store.stored.history.size)
 
-        // Amanhã sai de novo, com a variação seguinte (a 2, genérica sem o dado da lição).
+        // Amanhã sai de novo, com outro modelo (o 12, genérico sem o dado da lição; o de ontem não volta).
         context.getSystemService(NotificationManager::class.java).cancelAll()
         fireAt(rig, today.plusDays(1), "21:20")
-        assertEquals(listOf(context.getString(R.string.reminder_notification_2_title_generic)), titles())
+        assertEquals(listOf(context.getString(R.string.reminder_generic_screen_title)), titles())
         alarms.assertSingleAt(at(today.plusDays(2), "21:00"))
-        // Os disparos não mandam evento: só o de ligar.
-        assertEquals(listOf(ReminderEvents.REMINDER_ENABLED), rig.events.names)
+        // Os disparos só mandam o de aviso mostrado, um por aviso que saiu (o repetido de hoje, nenhum).
+        assertEquals(
+            listOf(ReminderEvents.REMINDER_ENABLED, ReminderEvents.REMINDER_SHOWN, ReminderEvents.REMINDER_SHOWN),
+            rig.events.names,
+        )
     }
 
     @Test
@@ -196,11 +200,14 @@ class ReminderSingleAlarmTest {
         fireAt(rig, today, "19:45")
 
         assertTrue(notifications.allNotifications.isEmpty())
-        assertEquals(1, rig.store.stored.nextVariation)
+        assertTrue(
+            rig.store.stored.history
+                .isEmpty(),
+        )
         alarms.assertSingleAt(at(today.plusDays(1), "19:30"))
 
         fireAt(rig, today.plusDays(1), "19:31")
-        assertEquals(listOf(context.getString(R.string.reminder_notification_1_title)), titles())
+        assertEquals(listOf(context.getString(R.string.reminder_generic_no_subtitle_title)), titles())
     }
 
     @Test
@@ -227,13 +234,16 @@ class ReminderSingleAlarmTest {
 
         assertTrue("o elo antigo não mostra nada", notifications.allNotifications.isEmpty())
         assertTrue("nem manda evento", rig.events.names.isEmpty())
-        assertEquals(1, rig.store.stored.nextVariation)
+        assertTrue(
+            rig.store.stored.history
+                .isEmpty(),
+        )
         // Só agenda o alarme único, no horário.
         alarms.assertSingleAt(at(today, "23:00"))
 
         // O alarme único sai no horário, como sempre.
         fireAt(rig, today, "23:06")
-        assertEquals(listOf(context.getString(R.string.reminder_notification_1_title)), titles())
+        assertEquals(listOf(context.getString(R.string.reminder_generic_no_subtitle_title)), titles())
         alarms.assertSingleAt(at(today.plusDays(1), "23:00"))
     }
 
@@ -272,7 +282,7 @@ class ReminderSingleAlarmTest {
 
         fireAt(rig, today, "23:40")
 
-        assertEquals(listOf(context.getString(R.string.reminder_notification_1_title)), titles())
+        assertEquals(listOf(context.getString(R.string.reminder_generic_no_subtitle_title)), titles())
         alarms.assertSingleAt(at(today.plusDays(1), "23:00"))
     }
 
