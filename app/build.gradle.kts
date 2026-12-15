@@ -132,6 +132,13 @@ android {
     }
 }
 
+// A JVM dos testes unitários é outro processo: o -Xmx4g do gradle.properties vale só para o daemon, e sem isto ela
+// fica com o padrão do Gradle (512 MiB). Os testes Robolectric que sobem a MainActivity inteira estouraram esse
+// limite (revisão de padrões Android, achado 2).
+tasks.withType<Test>().configureEach {
+    maxHeapSize = "2g"
+}
+
 designTokens {
     packageName.set("com.moonglish.app.designsystem.generated")
     // Cores que o XML precisa: fundo da janela (surface), destaque da notificação do lembrete (primary,

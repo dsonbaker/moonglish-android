@@ -6,7 +6,9 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
@@ -16,6 +18,8 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -248,6 +252,37 @@ class ForceUpdateScreenTest {
     }
 
     @Test
+    fun whenTheScreenLeavesTheAppComesBackWithItsSavedState() {
+        // A casca guarda a aba e as pilhas em `rememberSaveable`; aqui, um número no lugar delas.
+        var mustUpdate by mutableStateOf(false)
+        var chooseTab: (Int) -> Unit = {}
+        composeRule.setContent {
+            MoonglishTheme {
+                ForceUpdateGate(mustUpdate = mustUpdate, updates = play, onBack = {}) {
+                    var tab by rememberSaveable { mutableIntStateOf(0) }
+                    chooseTab = { tab = it }
+                    Box(Modifier.testTag(APP_CONTENT).semantics { stateDescription = tab.toString() })
+                }
+            }
+        }
+        // O aluno troca de aba.
+        composeRule.runOnIdle { chooseTab(SAVED_TAB) }
+        composeRule
+            .onNodeWithTag(APP_CONTENT)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, SAVED_TAB.toString()))
+
+        mustUpdate = true
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(APP_CONTENT).assertDoesNotExist()
+
+        mustUpdate = false
+        composeRule.waitForIdle()
+        composeRule
+            .onNodeWithTag(APP_CONTENT)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, SAVED_TAB.toString()))
+    }
+
+    @Test
     fun theUpdateButtonIsAtLeast48dp() {
         show()
 
@@ -324,6 +359,7 @@ class ForceUpdateScreenTest {
 
     private companion object {
         const val APP_CONTENT = "app_content"
+        const val SAVED_TAB = 3
     }
 }
 

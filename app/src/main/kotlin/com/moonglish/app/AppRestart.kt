@@ -22,7 +22,11 @@ class ProcessAppRestarter(
     private val context = context.applicationContext
 
     override fun restartAsNewInstall() {
-        context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
-        Runtime.getRuntime().exit(0)
+        // O processo termina mesmo se o sistema recusar a Activity: a marca da exclusão leva a próxima abertura à S-02.
+        try {
+            context.startActivity(Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)))
+        } finally {
+            Runtime.getRuntime().exit(0)
+        }
     }
 }

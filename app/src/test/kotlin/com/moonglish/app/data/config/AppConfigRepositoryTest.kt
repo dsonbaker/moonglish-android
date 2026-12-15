@@ -3,6 +3,7 @@ package com.moonglish.app.data.config
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.network.AppConfigDto
@@ -23,13 +24,17 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
 /**
  * Leitura de `GET /v1/app-config` (telas da loja, ticket 02): o contrato, a última configuração guardada no aparelho
  * e o `null` que esconde só o item dele (P-D2).
+ *
+ * No Robolectric: o e-mail do suporte é validado com o `Patterns.EMAIL_ADDRESS` do Android, que na JVM pura é `null`.
  */
+@RunWith(AndroidJUnit4::class)
 class AppConfigRepositoryTest {
     @get:Rule
     val folder = TemporaryFolder()
@@ -119,6 +124,19 @@ class AppConfigRepositoryTest {
         assertNull(config.termsUrl)
         assertNull(config.privacyPolicyUrl)
         assertEquals("https://moonglish.example/perguntas-frequentes", config.faqUrl)
+    }
+
+    @Test
+    fun emailThatIsNotAWholeAddressIsTreatedAsNull() {
+        fun withEmail(email: String) =
+            AppConfig.from(NetworkModule.json.decodeFromString(CONTRACT_EXAMPLE.replace("suporte@moonglish.example", email)))
+
+        // Com `?` ou `&`, o resto viraria parâmetro do `mailto:` (assunto, cópia); sem domínio, não é e-mail.
+        assertNull(withEmail("suporte@moonglish.example?cc=outro@exemplo.com").supportEmail)
+        assertNull(withEmail("suporte@moonglish.example&body=oi").supportEmail)
+        assertNull(withEmail("suporte@").supportEmail)
+        assertNull(withEmail("suporte moonglish@exemplo.com").supportEmail)
+        assertEquals("suporte@moonglish.example", withEmail("  suporte@moonglish.example ").supportEmail)
     }
 
     @Test

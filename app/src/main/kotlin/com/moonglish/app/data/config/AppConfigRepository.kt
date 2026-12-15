@@ -1,5 +1,6 @@
 package com.moonglish.app.data.config
 
+import android.util.Patterns
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -24,7 +25,7 @@ import java.io.IOException
 /**
  * A configuração do app vinda de `GET /v1/app-config` (telas da loja). Endereço ou e-mail `null` esconde só o item
  * que depende dele (P-D2). Endereço que não é `https` também vira `null`: o contrato só admite `https`, e o app não
- * abre outro esquema vindo do servidor.
+ * abre outro esquema vindo do servidor. E-mail que não é um endereço válido ([Patterns.EMAIL_ADDRESS]) também.
  *
  * [minAndroidVersionCode] é o `min_app_version.android`: o app guarda e expõe, e a Atualização obrigatória (S-28,
  * ticket 05) compara com o `versionCode`.
@@ -51,8 +52,14 @@ data class AppConfig(
                 faqUrl = dto.faqUrl.httpsOrNull(),
                 contentRemovalUrl = dto.contentRemovalUrl.httpsOrNull(),
                 accountDeletionUrl = dto.accountDeletionUrl.httpsOrNull(),
-                supportEmail = dto.supportEmail?.trim()?.takeIf { it.contains('@') },
+                supportEmail = dto.supportEmail.emailOrNull(),
             )
+
+        /**
+         * Só um endereço de e-mail inteiro: um valor com `?`, `&` ou espaço viraria parâmetro ou lixo no `mailto:` e
+         * esconde o item, como um `null`.
+         */
+        private fun String?.emailOrNull(): String? = this?.trim()?.takeIf { Patterns.EMAIL_ADDRESS.matcher(it).matches() }
 
         private fun String?.httpsOrNull(): String? = this?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
     }

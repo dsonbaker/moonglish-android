@@ -34,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -70,6 +71,9 @@ object ForceUpdateTestTags {
     const val BUTTON = "force_update_button"
 }
 
+/** A chave do estado salvável do app enquanto a S-28 o tira da composição. */
+private const val CONTENT_KEY = "root"
+
 /** O Lumi neutro da S-28: 96 dp (estados.md, seção 10; P8 A), duas vezes o alvo mínimo. */
 private val LumiSize: Dp = MoonglishSize.touchMin * 2
 
@@ -81,6 +85,9 @@ private val TopGap: Dp = MoonglishSpacing.xl * 2
  * Com ela na tela, [content] (a primeira abertura, as Boas-vindas ou a casca com as abas) sai da composição: nada do
  * app fica por baixo para receber toque, foco do TalkBack ou o voltar. Sem [mustUpdate], só o [content].
  *
+ * O estado salvável do [content] (a aba e as pilhas da casca, por exemplo) fica guardado enquanto a S-28 está na tela:
+ * quando ela sai, o app volta como estava, e não do começo.
+ *
  * [onBack] é o voltar do sistema na S-28: leva o app para o segundo plano (`moveTaskToBack`), nunca de volta ao app.
  */
 @Composable
@@ -91,10 +98,11 @@ fun ForceUpdateGate(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val saved = rememberSaveableStateHolder()
     if (mustUpdate) {
         ForceUpdateRoute(updates = updates, onBack = onBack, modifier = modifier)
     } else {
-        content()
+        saved.SaveableStateProvider(CONTENT_KEY) { content() }
     }
 }
 

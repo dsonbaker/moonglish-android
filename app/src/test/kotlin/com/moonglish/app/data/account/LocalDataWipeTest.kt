@@ -3,6 +3,7 @@ package com.moonglish.app.data.account
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.backup.BackupManager
 import android.content.Context
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
@@ -242,6 +243,19 @@ class LocalDataWipeTest {
                     .toList(),
             )
             assertTrue(marker.isPresent())
+        }
+
+    @Test
+    fun theWipeTellsTheBackupManagerSoTheNextBackupReplacesTheOldOne() =
+        runBlocking {
+            useTheApp()
+            val backup = shadowOf(BackupManager(context))
+            val before = backup.dataChangedCount
+
+            wipe().wipe()
+
+            // O backup anterior (com o id do PostHog, se o aparelho for anterior a estas regras) é substituído.
+            assertEquals(before + 1, backup.dataChangedCount)
         }
 
     @Test

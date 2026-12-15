@@ -5,10 +5,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.net.toUri
 
 /** Como o e-mail do suporte saiu: no app de e-mail, ou copiado porque nenhum app abriu. */
 enum class EmailOpenResult {
@@ -32,7 +32,8 @@ class IntentEmailOpener(
     private val copy: (String) -> Unit,
 ) : EmailOpener {
     override fun open(address: String): EmailOpenResult {
-        val intent = Intent(Intent.ACTION_SENDTO, "mailto:$address".toUri())
+        // `fromParts` codifica o endereço: nada nele vira parâmetro do `mailto:` (assunto, corpo, cópia).
+        val intent = Intent(Intent.ACTION_SENDTO, Uri.fromParts("mailto", address, null))
         return try {
             startActivity(intent)
             EmailOpenResult.OPENED

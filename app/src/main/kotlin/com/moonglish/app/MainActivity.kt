@@ -64,7 +64,9 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
         super.onCreate(savedInstanceState)
         // O rascunho da S-24 (P7 A, F1) vai junto com o estado salvo desta Activity e volta com ele quando o sistema
-        // recria o processo; numa abertura nova (o aluno fechou o app), some. Antes do setContent, que o lê.
+        // recria o processo. Some quando a última Activity viva termina de verdade (onDestroy); uma instância nova
+        // empilhada por cima de outra viva não apaga nada. Depois do super.onCreate (que restaura o estado salvo) e
+        // antes do setContent, que o lê.
         (application as MoonglishApplication).container.supportDrafts.bindTo(savedStateRegistry)
         // A abertura do app (uma vez por processo): a meta diária e as filas de envio começam aqui, não na
         // subida do processo, que também acontece sem tela pelo alarme do lembrete (04f).
@@ -117,6 +119,13 @@ class MainActivity : ComponentActivity() {
         // De volta à tela inicial: o widget mostra o que mudou com o app aberto. A rotação também para a
         // Activity, mas o aluno não saiu do app: nada a redesenhar.
         if (!isChangingConfigurations) (application as MoonglishApplication).opening.onActivityStopped()
+    }
+
+    override fun onDestroy() {
+        // O fim de verdade (voltar na raiz, finish) e não uma rotação: sendo a última Activity viva, o rascunho da S-24
+        // some (F1). Ligado ao fim e não ao começo de uma Activity nova, que pode ser só outra instância por cima.
+        (application as MoonglishApplication).container.supportDrafts.unbind(finishing = isFinishing && !isChangingConfigurations)
+        super.onDestroy()
     }
 
     /** Quantas vezes Hoje foi pedido nesta Activity (teste direto do toque no widget). */

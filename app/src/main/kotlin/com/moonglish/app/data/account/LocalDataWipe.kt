@@ -1,5 +1,6 @@
 package com.moonglish.app.data.account
 
+import android.app.backup.BackupManager
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.datastore.core.DataStore
@@ -63,6 +64,9 @@ interface DeviceData {
  *   `no_backup`, `shared_prefs` (com o id anônimo e o opt-out do PostHog), `databases` e as pastas `app_*` (a fila
  *   antiga do PostHog);
  * - a chave do Keystore que cifrava o token e o `installation_id`.
+ *
+ * No fim, avisa o [BackupManager] que os dados mudaram: o próximo backup substitui o anterior à exclusão, e restaurá-lo
+ * não traz nada de volta.
  */
 class AndroidDeviceData(
     context: Context,
@@ -84,6 +88,7 @@ class AndroidDeviceData(
             .listFiles { file -> file.isDirectory && file.name.startsWith(APP_DIR_PREFIX) }
             ?.forEach { folder -> deleteAllBut(folder, keep) }
         KeystoreSecretCipher.deleteKey()
+        BackupManager(context).dataChanged()
     }
 
     /** Apaga [file] (e o que tiver dentro), menos [keep] e as pastas que levam até ele. */

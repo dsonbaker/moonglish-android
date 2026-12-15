@@ -38,13 +38,19 @@ interface SupportDraftKeeper {
  * salvo da Activity ([bindTo]), o mesmo pacote que o sistema guarda para a tela voltar como estava. Por isso:
  * - sair da S-24 e voltar com o app aberto: o rascunho está na memória;
  * - o sistema encerrou o processo em segundo plano: a Activity volta com o estado salvo e o rascunho volta com ela;
- * - o aluno fechou o app (a Activity abre sem estado salvo): o rascunho some, mesmo com o processo ainda vivo.
+ * - o aluno fechou o app (a última Activity viva terminou de verdade, [unbind]): o rascunho some, mesmo com o processo
+ *   ainda vivo;
+ * - uma segunda Activity empilhada na mesma tarefa (o ícone tocado depois de o app abrir pela notificação, por exemplo)
+ *   abre sem estado salvo, mas o app continua aberto: o rascunho fica.
  */
 class SupportDrafts : SupportDraftKeeper {
     private var current: SupportDraft? = null
 
     /** Já houve uma Activity neste processo: o que está na memória é mais novo que qualquer estado salvo. */
     private var bound = false
+
+    /** Quantas Activities ligadas ([bindTo]) ainda não acabaram ([unbind]). */
+    private var alive = 0
 
     override fun read(): SupportDraft? = current
 
@@ -59,7 +65,10 @@ class SupportDrafts : SupportDraftKeeper {
     /**
      * Liga o rascunho ao estado salvo da Activity. Chamado no `onCreate` dela, depois do `super.onCreate` e antes de a
      * tela ler o rascunho:
-     * - sem estado salvo, é uma abertura nova (o aluno fechou o app): o rascunho some;
+     * - sem estado salvo e sem outra Activity viva, é uma abertura nova: o rascunho some (de graça quando a última
+     *   terminou por [unbind]; necessário se ela acabou sem o aviso);
+     * - sem estado salvo, com outra Activity viva (uma instância empilhada por cima da que já estava aberta): o app
+     *   continua aberto e o rascunho fica;
      * - com estado salvo, na primeira Activity do processo, o sistema recriou o processo: o rascunho volta do estado;
      * - com estado salvo numa Activity recriada no mesmo processo (rotação, por exemplo), fica o da memória, que pode
      *   ter mudado depois do salvamento (um 201 que chegou no meio).
@@ -68,12 +77,22 @@ class SupportDrafts : SupportDraftKeeper {
         val restored = registry.consumeRestoredStateForKey(STATE_KEY)
         current =
             when {
-                restored == null -> null
+                restored == null -> current.takeIf { alive > 0 }
                 !bound -> fromState(restored)
                 else -> current
             }
         bound = true
+        alive++
         registry.registerSavedStateProvider(STATE_KEY) { toState(current) }
+    }
+
+    /**
+     * A Activity ligada por [bindTo] acabou (`onDestroy`). [finishing] é o fim de verdade (`isFinishing` e não uma
+     * mudança de configuração): se era a última viva, o aluno fechou o app e o rascunho some. Numa recriação, fica.
+     */
+    fun unbind(finishing: Boolean) {
+        alive = (alive - 1).coerceAtLeast(0)
+        if (finishing && alive == 0) current = null
     }
 
     private companion object {

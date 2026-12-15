@@ -6,4 +6,11 @@
         backup) e escolha de análise de uso: ficam só no aparelho. Desinstalar apaga os dois.
     -->
     <exclude domain="file" path="datastore/" />
+    <!--
+        Id anônimo e opt-out do PostHog (shared_prefs/posthog-android-<chave>.xml): restaurar um
+        backup anterior à exclusão da conta traria de volta o distinct_id que o servidor mandou
+        apagar. As regras não aceitam curinga e o nome do arquivo leva a chave do projeto, então
+        sai a pasta inteira: o app não guarda mais nada em SharedPreferences (usa DataStore).
+    -->
+    <exclude domain="sharedpref" path="." />
 </full-backup-content>

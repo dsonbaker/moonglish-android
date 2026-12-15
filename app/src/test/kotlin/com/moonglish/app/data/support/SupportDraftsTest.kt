@@ -34,7 +34,8 @@ import java.io.File
  * O rascunho da S-24 só com o app aberto (P7 A; F1 da spec de telas da loja; estados.md, S-24 "Comportamento"):
  * - sair da S-24 e voltar no mesmo processo: o rascunho volta;
  * - o sistema encerra o processo em segundo plano: o rascunho volta pelo estado salvo da Activity, num processo novo;
- * - o aluno fecha o app (abertura nova, sem estado salvo): o formulário abre vazio;
+ * - o aluno fecha o app (a última Activity termina de verdade): o formulário abre vazio na próxima abertura;
+ * - uma segunda Activity empilhada sem estado salvo, com a primeira viva: o rascunho fica;
  * - o 201 e a exclusão da conta apagam o rascunho da memória e do estado salvo.
  *
  * Cada [Process] é um processo do app (um [SupportDrafts] novo, como o do AppContainer) e cada [Activity] é uma
@@ -57,6 +58,9 @@ class SupportDraftsTest {
 
         /** A Activity sobe neste processo, com o [saved] que o sistema devolveu (`null` = abertura nova). */
         fun open(saved: Bundle? = null): Activity = Activity(saved).also { drafts.bindTo(it.savedStateRegistry) }
+
+        /** O `onDestroy` da Activity: [finishing] é o fim de verdade; `false` é uma recriação. */
+        fun destroy(finishing: Boolean) = drafts.unbind(finishing)
     }
 
     /** O dono do estado salvo, como a MainActivity: restaura no onCreate e salva quando o sistema pede. */
@@ -139,11 +143,14 @@ class SupportDraftsTest {
     @Test
     fun aFreshStartWithoutSavedStateShowsAnEmptyForm() =
         runTest(mainRule.testDispatcher) {
-            // O aluno fecha o app e o processo continua vivo: a próxima abertura vem sem estado salvo.
+            // O aluno fecha o app (a Activity termina de verdade) e o processo continua vivo: o rascunho some, e a
+            // próxima abertura vem sem estado salvo.
             val process = Process()
             process.open()
             process.drafts.keep(SupportDraft(SupportSubject.OTHER, MESSAGE, EMAIL))
 
+            process.destroy(finishing = true)
+            assertNull(process.drafts.read())
             process.open(saved = null)
 
             assertNull(process.drafts.read())
@@ -154,6 +161,40 @@ class SupportDraftsTest {
             next.open(saved = null)
             assertEquals(SupportUiState(), viewModel(next.drafts).uiState)
         }
+
+    @Test
+    fun aSecondActivityStackedOnTopOfALiveOneKeepsTheDraft() {
+        // O app abriu pela notificação; o aluno vai à tela inicial e toca no ícone: outra instância, sem estado salvo.
+        val process = Process()
+        process.open()
+        val draft = SupportDraft(SupportSubject.HELP, MESSAGE, EMAIL)
+        process.drafts.keep(draft)
+
+        process.open(saved = null)
+        assertEquals(draft, process.drafts.read())
+
+        // A de cima termina (voltar): a de baixo continua viva, o app continua aberto.
+        process.destroy(finishing = true)
+        assertEquals(draft, process.drafts.read())
+
+        // A última termina: o aluno fechou o app.
+        process.destroy(finishing = true)
+        assertNull(process.drafts.read())
+    }
+
+    @Test
+    fun aDestroyForRecreationKeepsTheDraft() {
+        val process = Process()
+        val activity = process.open()
+        val draft = SupportDraft(SupportSubject.OTHER, MESSAGE, "")
+        process.drafts.keep(draft)
+
+        val saved = activity.saveInstanceState()
+        process.destroy(finishing = false)
+        process.open(saved)
+
+        assertEquals(draft, process.drafts.read())
+    }
 
     @Test
     fun aRecreatedActivityInTheSameProcessKeepsWhatIsInMemory() =

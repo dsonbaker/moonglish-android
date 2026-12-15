@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -16,8 +17,9 @@ import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
 
 /**
- * O e-mail do suporte na S-23 (estados.md seção 6): o toque abre só apps de e-mail (`ACTION_SENDTO` com `mailto:`);
- * sem nenhum, o endereço vai para a área de transferência e a tela avisa, em vez de o app fechar.
+ * O e-mail do suporte na S-23 (estados.md seção 6): o toque abre só apps de e-mail (`ACTION_SENDTO` com `mailto:`,
+ * montado com `Uri.fromParts`, que codifica o endereço); sem nenhum, o endereço vai para a área de transferência e a
+ * tela avisa, em vez de o app fechar.
  */
 @RunWith(AndroidJUnit4::class)
 class HelpEmailOpenerTest {
@@ -33,8 +35,23 @@ class HelpEmailOpenerTest {
 
         val intent = started.single()
         assertEquals(Intent.ACTION_SENDTO, intent.action)
-        assertEquals("mailto:$ADDRESS", intent.dataString)
+        assertEquals("mailto", intent.data?.scheme)
+        assertEquals(ADDRESS, intent.data?.schemeSpecificPart)
         assertTrue(copied.isEmpty())
+    }
+
+    @Test
+    fun nothingInTheAddressBecomesAMailtoParameter() {
+        val started = mutableListOf<Intent>()
+        val opener = IntentEmailOpener(startActivity = { started += it }, copy = {})
+
+        opener.open("$ADDRESS?cc=outro@exemplo.com&body=oi")
+
+        // O endereço vai inteiro e codificado: sem `?` ou `&` soltos para o app de e-mail ler como cópia ou corpo.
+        val data = requireNotNull(started.single().data)
+        assertEquals("$ADDRESS?cc=outro@exemplo.com&body=oi", data.schemeSpecificPart)
+        assertFalse(data.encodedSchemeSpecificPart.contains('?'))
+        assertFalse(data.encodedSchemeSpecificPart.contains('&'))
     }
 
     @Test

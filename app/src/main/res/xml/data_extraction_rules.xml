@@ -1,14 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Backup e transferência entre aparelhos (Android 12+). -->
+<!-- Backup e transferência entre aparelhos (Android 12+). Mesmas regras de backup_rules.xml. -->
 <data-extraction-rules>
     <!--
         Aluno anônimo (token e installation_id cifrados com uma chave do Keystore, que não vai no
         backup) e escolha de análise de uso: ficam só no aparelho. Desinstalar apaga os dois.
+
+        Id anônimo e opt-out do PostHog (shared_prefs/posthog-android-<chave>.xml): também só no
+        aparelho. Restaurar um backup anterior à exclusão da conta traria de volta o distinct_id que
+        o servidor mandou apagar. As regras não aceitam curinga e o nome do arquivo leva a chave do
+        projeto, então sai a pasta inteira: o app não guarda mais nada em SharedPreferences.
     -->
     <cloud-backup>
         <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="." />
     </cloud-backup>
     <device-transfer>
         <exclude domain="file" path="datastore/" />
+        <exclude domain="sharedpref" path="." />
     </device-transfer>
 </data-extraction-rules>
