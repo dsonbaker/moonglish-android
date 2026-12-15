@@ -713,10 +713,11 @@
     <string name="placement_goal_offline_title">Sem internet</string>
     <string name="placement_goal_offline_body">Seu nível já está salvo. Quando a conexão voltar, toque em Tentar de novo.</string>
 
-    <!-- S-41 Widget na tela inicial, tamanho pequeno (hub docs/design/widget/textos.md, mesmas chaves). Quantidade
-         dos plurais da meta = a meta (%2$d). A frase do TalkBack na raiz: widget_a11y_name (o nome do app e o
-         ponto) e a frase do estado, juntas por widget_a11y_join; antes do teste de nível, só widget_start_a11y.
-         A sequência e o botão (widget_streak, widget_lesson_button, widget_streak_a11y) entram com o médio. -->
+    <!-- S-41 Widget na tela inicial, pequeno e médio (hub docs/design/widget/textos.md, mesmas chaves). Quantidade
+         dos plurais da meta = a meta (%2$d); dos plurais da sequência = os dias (%1$d). A frase do TalkBack na
+         raiz: widget_a11y_name (o nome do app e o ponto) e a frase do estado, juntas por widget_a11y_join; no
+         médio, a sequência (só com 1 dia ou mais) entra no fim; antes do teste de nível, só widget_start_a11y.
+         O botão do médio é o segundo elemento lido, com o próprio texto. -->
     <string name="widget_description">Meta de hoje e sequência na tela inicial.</string>
     <string name="widget_start">Abra o Moonglish para começar</string>
     <string name="widget_goal_label">Meta de hoje</string>
@@ -732,6 +733,17 @@
     <plurals name="widget_goal_met_a11y">
         <item quantity="one">Meta de hoje cumprida, %1$d de %2$d lição.</item>
         <item quantity="other">Meta de hoje cumprida, %1$d de %2$d lições.</item>
+    </plurals>
+    <!-- Sequência no médio, ao lado da chama; com 0, a linha inteira some. -->
+    <plurals name="widget_streak">
+        <item quantity="one">%1$d dia</item>
+        <item quantity="other">%1$d dias</item>
+    </plurals>
+    <!-- Botão do médio, com a meta aberta e cumprida (decisão P1 da prévia). -->
+    <string name="widget_lesson_button">Fazer lição</string>
+    <plurals name="widget_streak_a11y">
+        <item quantity="one">Sequência de %1$d dia.</item>
+        <item quantity="other">Sequência de %1$d dias.</item>
     </plurals>
     <string name="widget_start_a11y">Abra o Moonglish para começar.</string>
     <!-- %1$s = app_name. -->

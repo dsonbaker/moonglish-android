@@ -96,7 +96,8 @@ class WidgetStateTest {
     fun aMetGoalShowsTheHappyLumi() {
         val state = goalOf(DailyProgressSnapshot(dailyGoal = 2, completions = done("l1", "l2")))
 
-        assertEquals(WidgetState.Goal(done = 2, goal = 2, met = true), state)
+        // A meta cumprida hoje já conta na sequência (só o médio a mostra).
+        assertEquals(WidgetState.Goal(done = 2, goal = 2, met = true, streak = 1), state)
         assertEquals(WidgetLumi.HAPPY, state.lumi)
     }
 
@@ -111,13 +112,13 @@ class WidgetStateTest {
                 serverDays = listOf(ServerDay(today.toString(), lessonsCompleted = 2, goalMet = false)),
                 completions = done("l9"),
             )
-        assertEquals(WidgetState.Goal(done = 3, goal = 3, met = true), goalOf(withServer))
+        assertEquals(WidgetState.Goal(done = 3, goal = 3, met = true, streak = 1), goalOf(withServer))
         // Mais lições que a meta: o número para na meta ("3 de 3").
         val beyond = DailyProgressSnapshot(dailyGoal = 3, completions = done("l1", "l2", "l3", "l4"))
-        assertEquals(WidgetState.Goal(done = 3, goal = 3, met = true), goalOf(beyond))
+        assertEquals(WidgetState.Goal(done = 3, goal = 3, met = true, streak = 1), goalOf(beyond))
         // Meta aumentada depois de cumprida: o dia continua cumprido (R1.4), o número é o de verdade.
         val raised = DailyProgressSnapshot(dailyGoal = 3, completions = done("l1", "l2"), metDates = setOf(today.toString()))
-        assertEquals(WidgetState.Goal(done = 2, goal = 3, met = true), goalOf(raised))
+        assertEquals(WidgetState.Goal(done = 2, goal = 3, met = true, streak = 1), goalOf(raised))
     }
 
     @Test
@@ -135,12 +136,13 @@ class WidgetStateTest {
         val snapshot = DailyProgressSnapshot(dailyGoal = 1, completions = done("l1"), metDates = setOf(today.toString()))
         val clock = MovableClock(at(today, "23:59:59"))
 
-        assertEquals(WidgetState.Goal(done = 1, goal = 1, met = true), goalOf(snapshot, now = clock.instant()))
+        assertEquals(WidgetState.Goal(done = 1, goal = 1, met = true, streak = 1), goalOf(snapshot, now = clock.instant()))
         clock.instant = WidgetStateRules.nextMidnight(clock.instant(), saoPaulo)
         assertEquals(at(today.plusDays(1), "00:00"), clock.instant())
 
         val after = goalOf(snapshot, now = clock.instant())
-        assertEquals(WidgetState.Goal(done = 0, goal = 1, met = false), after)
+        // A sequência segue a de ontem enquanto a meta do dia novo não é cumprida.
+        assertEquals(WidgetState.Goal(done = 0, goal = 1, met = false, streak = 1), after)
         assertEquals(WidgetLumi.NEUTRAL, after.lumi)
     }
 

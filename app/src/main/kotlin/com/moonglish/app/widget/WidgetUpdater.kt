@@ -6,12 +6,17 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import androidx.core.content.ContextCompat
+import com.moonglish.app.analytics.WidgetEventSink
 import com.moonglish.app.data.progress.DailyProgressSnapshot
+import com.moonglish.app.data.progress.DailyProgressSource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -95,13 +100,20 @@ class AlarmWidgetMidnight(
 
 /**
  * Redesenha o widget da tela inicial (S-41) com os dados do aparelho ([inputs]), sem rede. Quem chama:
- * - a meta diária mudou ([watch]): lição concluída, meta mudada, resposta do servidor, meia-noite com o app aberto;
+ * - a meta diária ou a sequência mudou ([watch]): lição concluída, meta mudada, resposta do servidor, meia-noite
+ *   com o app aberto;
  * - a abertura do app e a volta à tela inicial ([com.moonglish.app.AppOpening]);
- * - o sistema ([MoonglishWidgetProvider]): widget adicionado, hora ou fuso mudados;
+ * - o sistema ([MoonglishWidgetProvider]): widget adicionado ou redimensionado, hora ou fuso mudados;
  * - a meia-noite no fuso do aluno ([WidgetMidnightReceiver]), pelo alarme que cada redesenho agenda.
+ *
+ * Pequeno ou médio pelo tamanho que o launcher dá ao widget ([WidgetSizeRules]): no Android 12 ou mais novo
+ * ([responsiveLayouts]), os dois desenhos vão juntos e o launcher escolhe; antes dele, um desenho por widget,
+ * pelas medidas do launcher.
  *
  * Sem widget na tela, não lê nada e tira o alarme da meia-noite. Antes do teste de nível o widget não depende do
  * dia, e também fica sem alarme. Um redesenho por vez; o dia é o do [clock] no fuso [zone] lido a cada vez.
+ *
+ * Os eventos `widget_added`, `widget_removed` e `widget_opened` saem por [presence], só com o consentimento.
  */
 class WidgetUpdater(
     context: Context,
@@ -111,6 +123,8 @@ class WidgetUpdater(
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     private val timeoutMillis: Long = RECEIVER_TIMEOUT_MILLIS,
+    private val presence: WidgetPresence = WidgetPresence(NoWidgetIds, WidgetEventSink.None),
+    private val responsiveLayouts: Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S,
 ) {
     private val context = context.applicationContext
     private val renderer = WidgetRenderer(this.context)
@@ -118,12 +132,16 @@ class WidgetUpdater(
 
     /**
      * Redesenha os widgets na tela; [done] é chamado sempre, uma vez, também quando passa de [timeoutMillis]
-     * (o recebedor com `goAsync` termina dentro do prazo do sistema).
+     * (o recebedor com `goAsync` termina dentro do prazo do sistema). Um widget que o app ainda não tinha visto
+     * sai como `widget_added`.
      */
     fun refresh(done: () -> Unit = {}) {
         scope.launch {
             try {
-                withTimeoutOrNull(timeoutMillis) { lock.withLock { redraw() } }
+                withTimeoutOrNull(timeoutMillis) {
+                    val shown = lock.withLock { redraw() }
+                    presence.onShown(shown)
+                }
             } finally {
                 done()
             }
@@ -133,17 +151,59 @@ class WidgetUpdater(
     /** Redesenha a cada mudança de [changes] depois do valor atual (o de agora já está na tela ou vem pela abertura). */
     fun watch(changes: Flow<*>): Job = scope.launch { changes.drop(1).collect { refresh() } }
 
+    /**
+     * Redesenha quando a meta de hoje ou a sequência de [progress] mudam (as mesmas de Hoje e da Sequência): a
+     * resposta do servidor pode mudar só a sequência.
+     */
+    fun watchProgress(progress: DailyProgressSource): Job =
+        watch(combine(progress.today, progress.streak) { day, streak -> day to streak.current }.distinctUntilChanged())
+
     /** O último widget saiu da tela: nada mais a redesenhar à meia-noite. */
     fun onAllRemoved() {
         midnight.cancel()
     }
 
-    private suspend fun redraw() {
-        val manager = AppWidgetManager.getInstance(context) ?: return
+    /** O sistema tirou os widgets [ids] da tela: `widget_removed`. [done] é chamado sempre, uma vez. */
+    fun onDeleted(
+        ids: IntArray,
+        done: () -> Unit = {},
+    ) {
+        scope.launch {
+            try {
+                withTimeoutOrNull(timeoutMillis) { presence.onDeleted(ids) }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** Widgets restaurados de um backup com ids novos: os mesmos widgets, sem evento. */
+    fun onRestored(
+        oldIds: IntArray,
+        newIds: IntArray,
+        done: () -> Unit = {},
+    ) {
+        scope.launch {
+            try {
+                withTimeoutOrNull(timeoutMillis) { presence.onRestored(oldIds, newIds) }
+            } finally {
+                done()
+            }
+        }
+    }
+
+    /** O toque no widget ou no botão abriu o app ([com.moonglish.app.MainActivity]): `widget_opened`. */
+    fun onOpened() {
+        scope.launch { presence.onOpened() }
+    }
+
+    /** Redesenha e devolve os ids dos widgets na tela. */
+    private suspend fun redraw(): IntArray {
+        val manager = AppWidgetManager.getInstance(context) ?: return IntArray(0)
         val ids = manager.getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
         if (ids.isEmpty()) {
             midnight.cancel()
-            return
+            return ids
         }
         val read =
             try {
@@ -156,8 +216,24 @@ class WidgetUpdater(
         val now = clock.instant()
         val zone = zone()
         val state = WidgetStateRules.stateOf(read, now, zone)
-        manager.updateAppWidget(ids, renderer.render(state))
+        val largeFont = renderer.isLargeFont()
+        if (responsiveLayouts && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            manager.updateAppWidget(ids, renderer.renderResponsive(state, largeFont))
+        } else {
+            ids.forEach { id ->
+                val size = WidgetSizeRules.sizeFromOptions(manager.getAppWidgetOptions(id), context.resources)
+                manager.updateAppWidget(id, renderer.renderFor(size, state, largeFont))
+            }
+        }
         if (state is WidgetState.Goal) midnight.schedule(WidgetStateRules.nextMidnight(now, zone)) else midnight.cancel()
+        return ids
+    }
+
+    /** Sem eventos: nenhum id guardado (testes que não tratam deles). */
+    private object NoWidgetIds : WidgetIdsStore {
+        override suspend fun read(): Set<Int> = emptySet()
+
+        override suspend fun write(ids: Set<Int>) = Unit
     }
 
     companion object {

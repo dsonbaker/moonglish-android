@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
@@ -66,12 +67,18 @@ class MainActivity : ComponentActivity() {
         (application as MoonglishApplication).opening.onActivityStopped()
     }
 
+    /** Quantas vezes Hoje foi pedido nesta Activity (teste direto do toque no widget). */
+    @get:VisibleForTesting
+    internal val todayRequests: Int get() = todayOpens
+
     /**
-     * O toque na notificação do lembrete (`reminder_opened` com o id do modelo) ou no widget com a meta: Hoje na
-     * tela, na próxima lição.
+     * O toque na notificação do lembrete (`reminder_opened` com o id do modelo) ou no widget com a meta (no
+     * corpo ou no botão "Fazer lição"): Hoje na tela, na próxima lição. Todo toque no widget, também antes do
+     * teste de nível (que segue a abertura normal), manda o `widget_opened`.
      */
     private fun onTodayRequest(intent: Intent?) {
         if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
+        if (WidgetLaunch.fromWidget(intent)) (application as MoonglishApplication).widget.onOpened()
         if (WidgetLaunch.opensToday(intent)) {
             todayOpens++
             return

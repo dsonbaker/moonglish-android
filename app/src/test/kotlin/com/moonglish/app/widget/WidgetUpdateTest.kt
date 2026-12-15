@@ -4,7 +4,11 @@ import android.app.AlarmManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.os.Looper
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.RemoteViews
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.AppOpening
@@ -19,8 +23,11 @@ import com.moonglish.app.data.progress.DailyProgressSnapshot
 import com.moonglish.app.data.progress.DailyProgressStore
 import com.moonglish.app.data.progress.DayCompletion
 import com.moonglish.app.data.progress.DeviceCompletion
+import com.moonglish.app.data.progress.StoredStreak
 import com.moonglish.app.widget.WidgetHarness.lumi
+import com.moonglish.app.widget.WidgetHarness.shown
 import com.moonglish.app.widget.WidgetHarness.text
+import com.moonglish.app.widget.WidgetHarness.visibleTexts
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
@@ -46,6 +53,9 @@ import java.time.ZoneId
  * Ticket 02 do widget, critério C2 (plano de teste, `WidgetUpdateTest`): o widget na tela inicial falsa do
  * Robolectric é redesenhado com os dados do aparelho ao concluir uma lição, ao abrir o app, ao mudar a meta e à
  * meia-noite do fuso do aluno, com a rede desligada e sem nenhuma chamada ao servidor. Relógio falso.
+ *
+ * Ticket 03, critério C2: o médio acompanha a sequência e a meta (as mesmas de Hoje) ao concluir lição, ao abrir
+ * o app e à meia-noite, sem rede; e troca entre pequeno e médio pelo tamanho que o launcher dá ao widget.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -103,6 +113,7 @@ class WidgetUpdateTest {
         scope: TestScope,
         stored: DailyProgressSnapshot,
         var placementDone: Boolean,
+        responsiveLayouts: Boolean,
     ) {
         val store = MemoryStore(stored)
         var inputReads = 0
@@ -135,19 +146,22 @@ class WidgetUpdateTest {
                 scope = scope.backgroundScope,
                 clock = clock,
                 zone = { zone },
+                responsiveLayouts = responsiveLayouts,
             )
         val opening = AppOpening(progress, widget = { widget.refresh() }) {}
 
         init {
             app.widget = widget
-            widget.watch(progress.today)
+            // Como no MoonglishApplication: a meta de hoje e a sequência.
+            widget.watchProgress(progress)
         }
     }
 
     private fun TestScope.rig(
         stored: DailyProgressSnapshot = DailyProgressSnapshot(),
         placementDone: Boolean = true,
-    ) = Rig(this, stored, placementDone)
+        responsiveLayouts: Boolean = true,
+    ) = Rig(this, stored, placementDone, responsiveLayouts)
 
     private fun completion(
         lesson: String,
@@ -305,6 +319,143 @@ class WidgetUpdateTest {
             context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_DISABLED).setClass(context, MoonglishWidgetProvider::class.java))
             idle()
             assertTrue(midnightAlarms().isEmpty())
+        }
+
+    // ---- Médio (ticket 03) ----
+
+    /** A sequência do servidor guardada no aparelho: [days] dias até ontem, ontem cumprido. */
+    private fun streakUntilYesterday(days: Int) =
+        StoredStreak(date = today.minusDays(1).toString(), current = days, longest = days, freezes = 1, todayMet = true)
+
+    /** Estica o widget [id] para [widthDp] de largura, como o launcher faz (o sistema avisa o provedor). */
+    private fun resize(
+        id: Int,
+        widthDp: Int,
+    ) {
+        val options =
+            Bundle().apply {
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, widthDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, widthDp)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 160)
+                putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 160)
+            }
+        AppWidgetManager.getInstance(context).updateAppWidgetOptions(id, options)
+    }
+
+    /**
+     * O último `RemoteViews` que o app mandou ao widget [id] (com os dois desenhos, no Android 12 ou mais novo),
+     * na escolha do launcher para 336 x 160 dp, o médio da prévia. O Robolectric guarda o último sem expor.
+     */
+    private fun mediumAsTheLauncherShows(id: Int): View {
+        val shadow = WidgetHarness.widgets(context)
+        val infos =
+            shadow.javaClass
+                .getDeclaredField("widgetInfos")
+                .apply { isAccessible = true }
+                .get(shadow) as Map<*, *>
+        val info = checkNotNull(infos[id])
+        val last =
+            info.javaClass
+                .getDeclaredField("lastRemoteViews")
+                .apply { isAccessible = true }
+                .get(info) as RemoteViews
+        return WidgetHarness.chosenFor(context, last, 336f, 160f).apply(context, FrameLayout(context))
+    }
+
+    @Test
+    fun theMediumFollowsTheStreakAndTheGoalOfTodayWhenALessonIsCompleted() =
+        runTest(UnconfinedTestDispatcher()) {
+            val rig = rig(DailyProgressSnapshot(dailyGoal = 2, streak = streakUntilYesterday(5)))
+            rig.opening.onActivityCreated()
+            val id = WidgetHarness.addWidget(context)
+
+            val before = mediumAsTheLauncherShows(id)
+            assertEquals(listOf("Meta de hoje", "0 de 2 lições", "5 dias", "Fazer lição"), before.visibleTexts())
+            // A mesma sequência de Hoje e da Sequência (S-16).
+            assertEquals(5, rig.progress.streak.value.current)
+
+            rig.progress.recordCompletion(DayCompletion("k1", "l1", today))
+            assertEquals(listOf("Meta de hoje", "1 de 2 lições", "5 dias", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+
+            // A meta de hoje cumprida conta hoje na sequência (R4.4).
+            rig.progress.recordCompletion(DayCompletion("k2", "l2", today))
+            val met = mediumAsTheLauncherShows(id)
+            assertEquals(listOf("Meta cumprida", "2 de 2 lições", "6 dias", "Fazer lição"), met.visibleTexts())
+            assertEquals(6, rig.progress.streak.value.current)
+            assertEquals("Moonglish. Meta de hoje cumprida, 2 de 2 lições. Sequência de 6 dias.", met.contentDescription)
+        }
+
+    @Test
+    fun openingTheAppRedrawsTheMediumWithTheStoredStreak() =
+        runTest(UnconfinedTestDispatcher()) {
+            // O widget ficou no estado inicial; o aluno fez o teste de nível e tem sequência guardada de outra abertura.
+            val rig = rig(placementDone = false)
+            val id = WidgetHarness.addWidget(context)
+            assertEquals(listOf("Abra o Moonglish para começar"), mediumAsTheLauncherShows(id).visibleTexts())
+            rig.placementDone = true
+            rig.store.stored =
+                DailyProgressSnapshot(dailyGoal = 3, completions = listOf(completion("l1")), streak = streakUntilYesterday(12))
+
+            rig.opening.onActivityCreated()
+
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições", "12 dias", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+        }
+
+    @Test
+    fun atMidnightTheMediumStartsTheNewDayAndHidesABrokenStreak() =
+        runTest(UnconfinedTestDispatcher()) {
+            // Sem resposta do servidor: só os dias cumpridos no aparelho contam. Hoje cumprido: 1 dia.
+            rig(DailyProgressSnapshot(dailyGoal = 1, completions = listOf(completion("l1")), metDates = setOf(today.toString())))
+            val id = WidgetHarness.addWidget(context)
+            assertEquals(listOf("Meta cumprida", "1 de 1 lição", "1 dia", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+
+            // Meia-noite: a meta volta a 0 e a sequência fica a de ontem até a meta do dia novo.
+            clock.instant = at(today.plusDays(1), "00:02")
+            alarms.fireAlarm(midnightAlarms().single())
+            idle()
+            assertEquals(listOf("Meta de hoje", "0 de 1 lição", "1 dia", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
+
+            // Mais uma meia-noite sem a meta: a sequência volta a 0 e a linha some, sem culpa (R1.5).
+            clock.instant = at(today.plusDays(2), "00:02")
+            alarms.fireAlarm(midnightAlarms().single())
+            idle()
+            val broken = mediumAsTheLauncherShows(id)
+            assertEquals(listOf("Meta de hoje", "0 de 1 lição", "Fazer lição"), broken.visibleTexts())
+            assertFalse(broken.shown(R.id.widget_streak_row))
+        }
+
+    @Test
+    fun beforeAndroid12ResizingSwitchesBetweenSmallAndMediumByTheLauncherMeasures() =
+        runTest(UnconfinedTestDispatcher()) {
+            rig(
+                DailyProgressSnapshot(dailyGoal = 3, completions = listOf(completion("l1")), streak = streakUntilYesterday(5)),
+                responsiveLayouts = false,
+            )
+            val id = WidgetHarness.addWidget(context)
+            // Entra no pequeno (P4).
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições"), WidgetHarness.viewOf(context, id).visibleTexts())
+
+            // Esticado para 4 x 2: o médio, com a sequência e o botão.
+            resize(id, widthDp = 336)
+            val medium = WidgetHarness.viewOf(context, id)
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições", "5 dias", "Fazer lição"), medium.visibleTexts())
+            assertTrue(medium.shown(R.id.widget_button))
+
+            // De volta a 2 x 2: o pequeno de novo, sem sequência nem botão.
+            resize(id, widthDp = 160)
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições"), WidgetHarness.viewOf(context, id).visibleTexts())
+        }
+
+    @Test
+    fun fromAndroid12TheWidgetGetsBothLayoutsAndTheLauncherPicksBySize() =
+        runTest(UnconfinedTestDispatcher()) {
+            rig(DailyProgressSnapshot(dailyGoal = 3, completions = listOf(completion("l1")), streak = streakUntilYesterday(5)))
+            val id = WidgetHarness.addWidget(context)
+
+            // O Robolectric mostra o menor desenho: o pequeno, igual ao da 02a.
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições"), WidgetHarness.viewOf(context, id).visibleTexts())
+            // No tamanho do médio, o launcher mostra o médio do mesmo RemoteViews, sem o app redesenhar.
+            assertEquals(listOf("Meta de hoje", "1 de 3 lições", "5 dias", "Fazer lição"), mediumAsTheLauncherShows(id).visibleTexts())
         }
 
     @Test

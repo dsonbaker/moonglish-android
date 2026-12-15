@@ -23,4 +23,33 @@
     <dimen name="widget_text_goal">16sp</dimen>
     <!-- Tamanho mínimo de 2 x 2 células, pela conta do Android para widgets (70 dp por célula menos 30 dp). -->
     <dimen name="widget_min_size">110dp</dimen>
+
+    <!-- Médio (4 x 2, prévia: meta, sequência e botão). Entre a coluna da meta e a do Lumi e do botão: space.md;
+         entre a meta e as bolinhas: space.sm; entre as linhas com fonte grande: space.xs. -->
+    <dimen name="widget_medium_gap">16dp</dimen>
+    <!-- Lumi do médio antes do teste de nível: 64 dp (size.touch-min + space.md), 40 dp com fonte grande. -->
+    <dimen name="widget_lumi_start_medium">64dp</dimen>
+    <dimen name="widget_goal_row_gap">8dp</dimen>
+    <dimen name="widget_large_font_row_gap">4dp</dimen>
+    <!-- Sequência: chama de 20 dp (space.md + space.xs), 6 dp até o texto (space.xs + space.xs / 2); "5 dias" em
+         typography.body (bodyLarge, 16 sp). -->
+    <dimen name="widget_flame">20dp</dimen>
+    <dimen name="widget_flame_gap">6dp</dimen>
+    <dimen name="widget_text_streak">16sp</dimen>
+    <!-- Botão "Fazer lição": alvo de 48 dp (size.touch-min), cantos de 16 dp (radius.button), 20 dp nas laterais
+         (space.md + space.xs), texto em typography.label (labelLarge, 14 sp, peso 500). Liso, sem a base (P5). -->
+    <dimen name="widget_button_min_height">48dp</dimen>
+    <dimen name="widget_button_corner_radius">16dp</dimen>
+    <dimen name="widget_button_padding_horizontal">20dp</dimen>
+    <dimen name="widget_text_button">14sp</dimen>
+    <!--
+        A partir de que largura o launcher mostra o médio (Android 12 ou mais novo: o par de desenhos do
+        RemoteViews; antes dele, as medidas que o launcher passa em OPTION_APPWIDGET_*). Não é token: é o que o
+        médio precisa na fonte padrão para a meta, as bolinhas e o botão caberem numa linha sem corte, somado
+        das medidas acima: 2 x space.md de respiro (32) + "3 de 3 lições" com as bolinhas (até 150) + space.md
+        (16) + o botão (até 114) = 312 dp. Com 4 colunas, o Galaxy A26 dá 336 dp ao widget (prévia); com 3,
+        cerca de 250 dp, e o widget fica no pequeno. A altura mínima é a do pequeno (2 linhas). Mais estreito
+        que isso (fonte maior que a padrão), a meta quebra em duas linhas antes de cortar.
+    -->
+    <dimen name="widget_medium_min_width">312dp</dimen>
 </resources>

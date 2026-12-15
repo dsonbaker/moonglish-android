@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressSnapshot
+import com.moonglish.app.data.progress.StreakRules
 import java.time.Instant
 import java.time.ZoneId
 
@@ -34,12 +35,19 @@ sealed interface WidgetState {
     /**
      * A meta de hoje: [done] lições de [goal] (o número nunca passa da meta, como no topo de Hoje) e se o dia
      * está cumprido ([met]). O toque abre Hoje (S-05) na próxima lição.
+     *
+     * [streak]: a sequência em dias, a mesma de Hoje e da Sequência (S-16), só no médio. Com 0, a linha some
+     * (spec, R1.5). O pequeno não a mostra.
      */
     data class Goal(
         val done: Int,
         val goal: Int,
         val met: Boolean,
+        val streak: Int = 0,
     ) : WidgetState {
+        /** A linha da sequência do médio aparece só com 1 dia ou mais. */
+        val showsStreak: Boolean get() = streak > 0
+
         override val lumi: WidgetLumi get() = if (met) WidgetLumi.HAPPY else WidgetLumi.NEUTRAL
     }
 }
@@ -67,6 +75,10 @@ object WidgetStateRules {
      * O estado do widget em [now] no fuso [zone]. A meta do dia vem de [DailyGoalRules.dayProgress], a mesma
      * conta de Hoje: cada lição uma vez, o que o servidor já confirmou mais o que está na fila. O dia cumprido
      * segue o da meta (e o da sequência): aumentar a meta depois de cumprida não o desfaz (R1.4).
+     *
+     * A sequência vem de [StreakRules.compute] sobre os mesmos dados, a conta de Hoje e da Sequência (S-16): a
+     * última resposta do servidor guardada no aparelho mais os dias fechados depois dela, sem rede. Conta hoje
+     * só com a meta de hoje cumprida; enquanto não, vale a de ontem.
      */
     fun stateOf(
         inputs: WidgetInputs,
@@ -75,8 +87,10 @@ object WidgetStateRules {
     ): WidgetState {
         val progress = inputs.progress
         if (!inputs.placementDone || progress == null) return WidgetState.Start
-        val day = DailyGoalRules.dayProgress(progress, DailyGoalRules.localDate(now, zone))
-        return WidgetState.Goal(done = day.shownCompleted, goal = day.goal, met = day.dayMet)
+        val date = DailyGoalRules.localDate(now, zone)
+        val day = DailyGoalRules.dayProgress(progress, date)
+        val streak = StreakRules.compute(progress, date).summary.current
+        return WidgetState.Goal(done = day.shownCompleted, goal = day.goal, met = day.dayMet, streak = streak)
     }
 
     /**

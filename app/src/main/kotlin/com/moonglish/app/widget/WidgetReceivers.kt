@@ -9,9 +9,10 @@ import android.os.Bundle
 import com.moonglish.app.MoonglishApplication
 
 /**
- * O widget da tela inicial (S-41) no sistema: adicionado, redimensionado, celular reiniciado ou app atualizado
- * (o sistema pede a atualização) e hora ou fuso mudados (ações protegidas, só o sistema envia) redesenham o
- * widget e agendam a meia-noite no fuso de agora. O trabalho é do [WidgetUpdater] do processo.
+ * O widget da tela inicial (S-41) no sistema: adicionado, redimensionado (pequeno ou médio, pelo tamanho),
+ * celular reiniciado ou app atualizado (o sistema pede a atualização) e hora ou fuso mudados (ações protegidas,
+ * só o sistema envia) redesenham o widget e agendam a meia-noite no fuso de agora. Removido, sai o
+ * `widget_removed`. O trabalho é do [WidgetUpdater] do processo.
  */
 class MoonglishWidgetProvider : AppWidgetProvider() {
     override fun onReceive(
@@ -40,6 +41,33 @@ class MoonglishWidgetProvider : AppWidgetProvider() {
         newOptions: Bundle,
     ) {
         refresh(context, goAsync())
+    }
+
+    override fun onDeleted(
+        context: Context,
+        appWidgetIds: IntArray,
+    ) {
+        val pending = goAsync()
+        val widget = (context.applicationContext as? MoonglishApplication)?.widget
+        if (widget == null) {
+            pending?.finish()
+            return
+        }
+        widget.onDeleted(appWidgetIds) { pending?.finish() }
+    }
+
+    override fun onRestored(
+        context: Context,
+        oldWidgetIds: IntArray,
+        newWidgetIds: IntArray,
+    ) {
+        val pending = goAsync()
+        val widget = (context.applicationContext as? MoonglishApplication)?.widget
+        if (widget == null) {
+            pending?.finish()
+            return
+        }
+        widget.onRestored(oldWidgetIds, newWidgetIds) { pending?.finish() }
     }
 
     override fun onDisabled(context: Context) {

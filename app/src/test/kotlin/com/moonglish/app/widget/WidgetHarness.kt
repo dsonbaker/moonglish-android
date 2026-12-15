@@ -2,10 +2,12 @@ package com.moonglish.app.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.util.SizeF
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.ImageView
+import android.widget.RemoteViews
 import android.widget.TextView
 import com.moonglish.app.R
 import org.robolectric.Shadows.shadowOf
@@ -46,6 +48,83 @@ internal object WidgetHarness {
         largeFont: Boolean = false,
     ): View = WidgetRenderer(context).render(state, largeFont).apply(context, FrameLayout(context))
 
+    /** O médio desenhado pelo [WidgetRenderer], aplicado como o launcher aplica. */
+    fun applyMedium(
+        context: Context,
+        state: WidgetState,
+        largeFont: Boolean = false,
+    ): View = WidgetRenderer(context).renderMedium(state, largeFont).apply(context, FrameLayout(context))
+
+    /**
+     * O desenho que o launcher do Android 12 ou mais novo escolhe para um widget de [widthDp] x [heightDp] num
+     * `RemoteViews` com mais de um tamanho: o mesmo método do sistema que o `AppWidgetHostView` usa
+     * (`getRemoteViewsToApply(Context, SizeF)`, escondido da API pública, chamado por reflexão).
+     */
+    fun chosenFor(
+        context: Context,
+        views: RemoteViews,
+        widthDp: Float,
+        heightDp: Float,
+    ): RemoteViews =
+        RemoteViews::class.java
+            .getMethod("getRemoteViewsToApply", Context::class.java, SizeF::class.java)
+            .invoke(views, context, SizeF(widthDp, heightDp)) as RemoteViews
+
+    /**
+     * Aplica [views] num widget de [widthDp] x [heightDp], mede e posiciona como o launcher faria, para conferir
+     * se algo foi cortado.
+     */
+    fun laidOut(
+        context: Context,
+        views: RemoteViews,
+        widthDp: Int,
+        heightDp: Int,
+    ): View {
+        val density = context.resources.displayMetrics.density
+        val width = (widthDp * density).toInt()
+        val height = (heightDp * density).toInt()
+        val view = views.apply(context, FrameLayout(context))
+        view.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY),
+        )
+        view.layout(0, 0, width, height)
+        return view
+    }
+
+    /**
+     * O que aparece cortado no widget já posicionado ([laidOut]): texto com mais linhas do que cabem nele ou com
+     * reticências, e peça visível que passa da borda de dentro (o respiro) do widget. Vazio quando nada corta.
+     */
+    fun View.cuts(): List<String> {
+        val cuts = mutableListOf<String>()
+        val name: (View) -> String = { runCatching { it.resources.getResourceEntryName(it.id) }.getOrDefault(it.javaClass.simpleName) }
+        val inner = android.graphics.Rect(paddingLeft, paddingTop, width - paddingRight, height - paddingBottom)
+
+        fun walk(view: View) {
+            if (view.visibility != View.VISIBLE) return
+            if (view !== this) {
+                val box = android.graphics.Rect()
+                view.getDrawingRect(box)
+                (this as ViewGroup).offsetDescendantRectToMyCoords(view, box)
+                if (view.width > 0 && view.height > 0 && !inner.contains(box)) cuts += "${name(view)} passa da borda: $box fora de $inner"
+            }
+            if (view is TextView && view.text.isNotEmpty()) {
+                val layout = view.layout
+                when {
+                    layout == null -> cuts += "${name(view)} sem layout"
+                    layout.lineCount > view.maxLines -> cuts += "${name(view)}: ${layout.lineCount} linhas, cabem ${view.maxLines}"
+                    (0 until layout.lineCount).any { layout.getEllipsisCount(it) > 0 } -> cuts += "${name(view)} com reticências"
+                    layout.height > view.height - view.compoundPaddingTop - view.compoundPaddingBottom ->
+                        cuts += "${name(view)}: texto de ${layout.height} px numa caixa de ${view.height} px"
+                }
+            }
+            if (view is ViewGroup) (0 until view.childCount).forEach { walk(view.getChildAt(it)) }
+        }
+        walk(this)
+        return cuts
+    }
+
     fun View.text(id: Int): String? = findViewById<TextView>(id)?.takeIf { it.visibleInTree() }?.text?.toString()
 
     fun View.shown(id: Int): Boolean = findViewById<View>(id).visibleInTree()
@@ -81,5 +160,19 @@ internal object WidgetHarness {
             current = current.parent as? View
         }
         return true
+    }
+}
+
+/** Os ids dos widgets já vistos, na memória. */
+class MemoryWidgetIds(
+    var stored: Set<Int> = emptySet(),
+) : WidgetIdsStore {
+    var writes = 0
+
+    override suspend fun read(): Set<Int> = stored
+
+    override suspend fun write(ids: Set<Int>) {
+        writes++
+        stored = ids
     }
 }

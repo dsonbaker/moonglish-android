@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Fundo do botão "Fazer lição" do widget médio (S-41): primary liso, cantos de radius.button (P5 da prévia). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <solid android:color="@color/moonglish_primary" />
+    <corners android:radius="@dimen/widget_button_corner_radius" />
+</shape>

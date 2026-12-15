@@ -5,6 +5,7 @@ import android.content.res.Configuration
 import android.util.Log
 import com.moonglish.app.analytics.AnalyticsSettings
 import com.moonglish.app.analytics.ConsentAwareReminderEvents
+import com.moonglish.app.analytics.ConsentAwareWidgetEvents
 import com.moonglish.app.analytics.ConsentGatedAnalyticsController
 import com.moonglish.app.analytics.PostHogSdk
 import com.moonglish.app.analytics.bindAnalyticsToConsent
@@ -102,9 +103,13 @@ open class MoonglishApplication : Application() {
         // rede. Não começa aqui: o processo também sobe sem Activity, pelo alarme do lembrete (04f).
         dailyProgress = container.createDailyProgress(analytics)
         onboarding = container.createOnboarding(dailyProgress)
-        // O widget acompanha a meta de hoje na memória: lição concluída, meta mudada, resposta do servidor e a
-        // meia-noite com o app aberto. Sem widget na tela, o redesenho não lê nada.
-        widget = container.createWidget(dailyProgress).also { it.watch(dailyProgress.today) }
+        // O widget acompanha a meta de hoje e a sequência na memória: lição concluída, meta mudada, resposta do
+        // servidor e a meia-noite com o app aberto. Sem widget na tela, o redesenho não lê nada. Os eventos dele
+        // (adicionado, removido, aberto) só saem com o consentimento de análise.
+        widget =
+            container
+                .createWidget(dailyProgress, ConsentAwareWidgetEvents(container.consentRepository, analytics))
+                .also { it.watchProgress(dailyProgress) }
         widgetFontScale = resources.configuration.fontScale
         // O lembrete lê o que ficou guardado e agenda de novo (o celular pode ter reiniciado ou mudado de fuso).
         reminder =
@@ -126,7 +131,7 @@ open class MoonglishApplication : Application() {
             )
     }
 
-    /** A escala da fonte do celular no último desenho do widget (o pequeno tem um desenho para fonte grande). */
+    /** A escala da fonte do celular no último desenho do widget (pequeno e médio têm um desenho para fonte grande). */
     private var widgetFontScale = 0f
 
     override fun onConfigurationChanged(newConfig: Configuration) {

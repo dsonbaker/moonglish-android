@@ -23,4 +23,32 @@
         <item name="android:textColor">@color/moonglish_on_surface</item>
         <item name="android:fontFamily">sans-serif-medium</item>
     </style>
+
+    <!-- A sequência do médio ("5 dias"), ao lado da chama: typography.body (bodyLarge, 16 sp) em on-surface. -->
+    <style name="MoonglishWidget.Streak" parent="">
+        <item name="android:textSize">@dimen/widget_text_streak</item>
+        <item name="android:textColor">@color/moonglish_on_surface</item>
+        <item name="android:fontFamily">sans-serif</item>
+        <item name="android:maxLines">1</item>
+    </style>
+
+    <!--
+        O botão "Fazer lição" do médio: liso (P5), primary com texto on-primary em typography.label (labelLarge,
+        14 sp, peso 500), alvo de 48 dp e cantos de 16 dp. Sem o estilo de botão do tema do launcher: nada de
+        caixa alta, sombra ou largura mínima que não está na prévia.
+    -->
+    <style name="MoonglishWidget.Button" parent="">
+        <item name="android:background">@drawable/widget_button_background</item>
+        <item name="android:minHeight">@dimen/widget_button_min_height</item>
+        <item name="android:minWidth">@dimen/widget_button_min_height</item>
+        <item name="android:paddingStart">@dimen/widget_button_padding_horizontal</item>
+        <item name="android:paddingEnd">@dimen/widget_button_padding_horizontal</item>
+        <item name="android:gravity">center</item>
+        <item name="android:textSize">@dimen/widget_text_button</item>
+        <item name="android:textColor">@color/moonglish_on_primary</item>
+        <item name="android:fontFamily">sans-serif-medium</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:stateListAnimator">@null</item>
+    </style>
 </resources>

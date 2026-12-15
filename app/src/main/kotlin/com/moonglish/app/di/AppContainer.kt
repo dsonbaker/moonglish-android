@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.preferencesDataStore
 import com.moonglish.app.analytics.AnalyticsEvents
 import com.moonglish.app.analytics.ReminderEventSink
+import com.moonglish.app.analytics.WidgetEventSink
 import com.moonglish.app.data.attempts.AttemptQueue
 import com.moonglish.app.data.attempts.CorrectExercises
 import com.moonglish.app.data.attempts.DataStoreAttemptQueueStore
@@ -52,7 +53,9 @@ import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
 import com.moonglish.app.feature.lesson.FirstAnswers
 import com.moonglish.app.feature.lesson.InARowCounter
 import com.moonglish.app.feature.lesson.SwipeHintCounter
+import com.moonglish.app.widget.DataStoreWidgetIdsStore
 import com.moonglish.app.widget.DeviceWidgetInputs
+import com.moonglish.app.widget.WidgetPresence
 import com.moonglish.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -107,6 +110,10 @@ private val Context.shownNumbersDataStore: DataStore<Preferences> by preferences
 
 private val Context.onboardingDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreOnboardingStore.FILE_NAME,
+)
+
+private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreWidgetIdsStore.FILE_NAME,
 )
 
 /**
@@ -272,10 +279,14 @@ class AppContainer(
     /**
      * Widget da tela inicial (S-41): redesenha com o que está no aparelho, sem rede. A primeira abertura concluída
      * vem do arquivo da abertura; a meta diária, da memória de [dailyProgress] quando ele já leu o arquivo nesta
-     * abertura, e do arquivo nos outros casos (processo acordado pelo sistema, sem a tela). Criado uma vez, pelo
-     * [com.moonglish.app.MoonglishApplication].
+     * abertura, e do arquivo nos outros casos (processo acordado pelo sistema, sem a tela). A sequência sai da
+     * mesma meta guardada. Os eventos do widget saem por [events], só com o consentimento; os ids dos widgets já
+     * vistos ficam no arquivo `widget`. Criado uma vez, pelo [com.moonglish.app.MoonglishApplication].
      */
-    fun createWidget(dailyProgress: DailyProgressRepository): WidgetUpdater {
+    fun createWidget(
+        dailyProgress: DailyProgressRepository,
+        events: WidgetEventSink,
+    ): WidgetUpdater {
         val onboardingStore = DataStoreOnboardingStore(appContext.onboardingDataStore)
         return WidgetUpdater(
             context = appContext,
@@ -286,6 +297,7 @@ class AppContainer(
                     progressOnDisk = { dailyProgressStore.readOrNull() },
                 ),
             scope = appScope,
+            presence = WidgetPresence(DataStoreWidgetIdsStore(appContext.widgetDataStore), events),
         )
     }
 

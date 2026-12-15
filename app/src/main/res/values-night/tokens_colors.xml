@@ -6,4 +6,5 @@
     <color name="moonglish_on_surface">#FFF5EAED</color>
     <color name="moonglish_on_surface_variant">#FFCFBEC4</color>
     <color name="moonglish_outline">#FF9C878F</color>
+    <color name="moonglish_on_primary">#FFFFFFFF</color>
 </resources>
