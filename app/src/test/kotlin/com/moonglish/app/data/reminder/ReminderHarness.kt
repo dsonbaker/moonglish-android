@@ -4,13 +4,11 @@ import android.app.AlarmManager
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
-import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.ReminderEventSink
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,7 +22,6 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.random.Random
 
 /** O que os testes do lembrete dividem: relógio falso, arquivo em memória e os falsos do sistema. */
@@ -216,24 +213,36 @@ internal object ReminderHarness {
     }
 
     /**
-     * Espera o lembrete do próprio app terminar a leitura e o reagendamento da abertura, que rodam fora da
-     * thread principal e chamam o `AlarmManager` do Robolectric, servido pela thread principal. Por isso a
-     * espera roda a fila da thread principal em vez de bloqueá-la; passou do prazo, o teste falha.
+     * A bandeja que segue o relógio falso: o aviso está lá depois de postado, até ser tocado (autoCancel),
+     * tirado pelo app ([cancel]) ou chegar o prazo dele, quando o sistema o tira (`setTimeoutAfter`).
      */
-    fun awaitAppReminderStarted(app: MoonglishApplication) {
-        val done = AtomicBoolean(false)
-        CoroutineScope(Dispatchers.Unconfined).launch {
-            app.reminder.awaitStarted()
-            done.set(true)
-        }
-        val deadline = System.nanoTime() + START_DEADLINE_NANOS
-        while (!done.get()) {
-            shadowOf(Looper.getMainLooper()).idle()
-            check(System.nanoTime() < deadline) { "o lembrete do app não terminou de abrir" }
-        }
-    }
+    class Tray : ReminderNotifier {
+        var now: () -> Instant = { error("bandeja sem relógio") }
+        var posts = 0
+        var timeout: Duration? = null
+        private var expiresAt: Instant? = null
 
-    private const val START_DEADLINE_NANOS = 10_000_000_000L
+        override fun post(
+            message: ReminderMessage,
+            timeout: Duration,
+        ): Boolean {
+            posts++
+            this.timeout = timeout
+            expiresAt = now().plus(timeout)
+            return true
+        }
+
+        override fun cancel() {
+            expiresAt = null
+        }
+
+        /** O aluno toca no aviso: com autoCancel, ele sai da bandeja. */
+        fun tap() {
+            expiresAt = null
+        }
+
+        fun showing(): Boolean = expiresAt?.let { now().isBefore(it) } ?: false
+    }
 
     fun rig(
         stored: ReminderState = ReminderState(),
@@ -244,7 +253,7 @@ internal object ReminderHarness {
         events: ReminderEventSink? = null,
         zone: () -> ZoneId = { saoPaulo },
         goalMet: suspend (LocalDate) -> Boolean = { false },
-        goalMetToday: Flow<Boolean> = emptyFlow(),
+        goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
         texts: ReminderTextRenderer = KeyTexts,
         dayProgress: suspend (LocalDate) -> ReminderDayProgress? = { null },
         random: Random = FirstCandidate,

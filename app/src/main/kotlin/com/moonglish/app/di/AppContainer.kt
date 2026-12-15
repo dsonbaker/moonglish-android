@@ -54,7 +54,7 @@ import com.moonglish.app.feature.lesson.InARowCounter
 import com.moonglish.app.feature.lesson.SwipeHintCounter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
 
 /** Configuração da API vinda do build (BuildConfig), nunca fixa no código. */
 data class ApiSettings(
@@ -233,7 +233,7 @@ class AppContainer(
         dailyProgress: DailyProgressRepository,
     ): ReminderRepository =
         ReminderRepository(
-            store = DataStoreReminderStore(appContext.reminderDataStore, NetworkModule.json),
+            store = DataStoreReminderStore(appContext.reminderDataStore),
             scheduler = AlarmReminderScheduler(appContext),
             notifier = reminderNotifier,
             access = reminderNotifier,
@@ -251,7 +251,7 @@ class AppContainer(
                 val known = if (stored.completed > inMemory.completed) stored else inMemory
                 ReminderDayProgress(done = known.completed, goal = known.goal)
             },
-            goalMetToday = dailyProgress.today.map { it.dayMet },
+            goalMetToday = dailyProgress.todayGoalMet.filterNotNull(),
         )
 
     /**

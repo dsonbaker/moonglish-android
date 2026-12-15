@@ -23,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowAlarmManager
 import java.time.LocalDate
 import java.time.LocalTime
@@ -36,6 +37,7 @@ import java.time.ZoneId
  * ou fuso, no máximo 1 por dia e nada com a meta cumprida continuam valendo, sempre com esse tipo de alarme.
  */
 @RunWith(AndroidJUnit4::class)
+@Config(application = ReminderTestApplication::class)
 class ReminderIdleDeliveryTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val app = context as MoonglishApplication
@@ -94,8 +96,7 @@ class ReminderIdleDeliveryTest {
 
     @Before
     fun setUp() {
-        // O lembrete do próprio app reagenda ao abrir, fora da thread principal: espera ele terminar antes.
-        ReminderHarness.awaitAppReminderStarted(app)
+        // O lembrete do próprio app não liga (ReminderTestApplication): cada teste põe o seu em app.reminder.
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         alarms.scheduledAlarms.mapNotNull { it.operation }.forEach { alarmManager.cancel(it) }
     }

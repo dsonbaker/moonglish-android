@@ -23,7 +23,7 @@ import java.util.Locale
  * - No máximo 1 notificação por dia, nunca no dia em que a meta já foi cumprida (H6). Na bandeja, ela fica
  *   até a meia-noite do fuso do celular ([untilEndOfDay]) ou até a meta do dia ser cumprida (lembrete novo, H3).
  * - O texto é um dos 18 modelos do lembrete novo (H2), escolhido na hora do alarme por [ReminderChoice]; o
- *   histórico de 7 dias anda só quando uma notificação sai ([sent]).
+ *   histórico de 7 dias anda só quando uma notificação sai ([sent]) e é podado também na leitura ([withinWindow]).
  */
 object ReminderRules {
     /** A conclusão, contada a partir da atualização, em que o card aparece (Q5, L8). */
@@ -231,6 +231,18 @@ object ReminderRules {
             lastSentOn = today.toString(),
             history = ReminderChoice.record(state.history, today, message),
         )
+
+    /**
+     * O guardado lido em [today], com o histórico só dos últimos 7 dias ([ReminderChoice.recent]): a janela vale
+     * também nos dias em que nenhum aviso sai, como com o lembrete desligado (spec, seção 8).
+     */
+    fun withinWindow(
+        state: ReminderState,
+        today: LocalDate,
+    ): ReminderState {
+        val recent = ReminderChoice.recent(state.history, today)
+        return if (recent.size == state.history.size) state else state.copy(history = recent)
+    }
 
     /**
      * O próximo horário do lembrete depois de [now]: hoje às [time], se ainda não passou e nenhum saiu hoje;

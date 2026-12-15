@@ -39,7 +39,8 @@ import kotlin.random.Random
  *   dia que ainda esteja lá (hora ou fuso mudados) sai na abertura e no reagendamento.
  * - O texto (lembrete novo, H2) é escolhido na hora do alarme entre os 18 modelos ([ReminderChoice]), com o
  *   que já está no celular: a próxima lição ([rememberNextLesson]) e o andamento do dia ([dayProgress]). O
- *   histórico de 7 dias fica no [store], só no aparelho.
+ *   histórico de 7 dias fica no [store], só no aparelho: o que passou da janela sai na leitura ([load]), e
+ *   desligar o lembrete apaga tudo ([disable]), como pede a seção 8 da spec.
  * - Eventos ([events]) só com o consentimento e sem dado pessoal: `reminder_shown` e `reminder_opened` levam
  *   só o id do modelo, nunca o texto montado nem a redução.
  *
@@ -60,10 +61,12 @@ class ReminderRepository(
     /** O sorteio entre os modelos válidos (P4: chance igual); injetável para o teste. */
     private val random: Random = Random.Default,
     /**
-     * Se a meta de hoje está cumprida, a cada mudança do progresso do dia (o mesmo que [goalMet] lê). Quando
-     * passa a `true`, o aviso do lembrete sai da bandeja.
+     * O dia e se a meta dele está cumprida, a cada mudança do progresso do dia (o mesmo que [goalMet] lê).
+     * Quando chega um dia cumprido, o aviso do lembrete sai da bandeja. O dia vai junto para a meta de hoje
+     * cumprida chegar mesmo depois da de ontem cumprida, num processo que passou da meia-noite: só o `true`
+     * seria igual ao anterior e não chegaria.
      */
-    private val goalMetToday: Flow<Boolean> = emptyFlow(),
+    private val goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
     private val clock: Clock = Clock.systemUTC(),
     private val zone: () -> ZoneId = ZoneId::systemDefault,
     /**
@@ -86,29 +89,17 @@ class ReminderRepository(
     /** O que mudou antes de o arquivo ser lido: vale por cima do guardado. */
     private val beforeLoad = mutableListOf<(ReminderState) -> ReminderState>()
 
-    private val startDone = CompletableDeferred<Unit>()
-
     /** Lê o que ficou guardado e agenda o lembrete de novo (uma vez por processo). */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            try {
-                load()
-                dismissOtherDay()
-                reschedule()
-            } finally {
-                startDone.complete(Unit)
-            }
+            load()
+            dismissOtherDay()
+            reschedule()
         }
         scope.launch {
-            goalMetToday.distinctUntilChanged().filter { it }.collect { dismissIfGoalMet() }
+            goalMetToday.distinctUntilChanged().filter { (_, met) -> met }.collect { dismissIfGoalMet() }
         }
-    }
-
-    /** Espera a leitura e o reagendamento da abertura terminarem (eles rodam fora da tela). */
-    suspend fun awaitStarted() {
-        start()
-        startDone.await()
     }
 
     /** Hoje no fuso do celular. */
@@ -192,13 +183,16 @@ class ReminderRepository(
         return true
     }
 
-    /** Desliga na hora, sem confirmação, e cancela o agendamento (S-20). */
+    /**
+     * Desliga na hora, sem confirmação, e cancela o agendamento (S-20). O histórico dos avisos sai junto: com
+     * o lembrete desligado, nada dele fica no aparelho (spec, seção 8).
+     */
     fun disable() {
         val current = _state.value
         if (!current.enabled) return
         val days = ReminderRules.daysEnabled(current, today())
         scheduler.cancel()
-        update { it.copy(enabled = false) }
+        update { it.copy(enabled = false, history = emptyList()) }
         emit(ReminderEvents.REMINDER_DISABLED, mapOf(ReminderEvents.PROP_DAYS_ENABLED to days))
     }
 
@@ -301,8 +295,6 @@ class ReminderRepository(
     suspend fun onAlarm(scheduledAt: Instant?) {
         start()
         loaded.await()
-        val today = today()
-        val scheduledDate = scheduledAt?.atZone(zone())?.toLocalDate() ?: today
         val current = _state.value
         if (!current.enabled) return
         if (scheduledAt != null && clock.instant().isBefore(scheduledAt)) {
@@ -310,12 +302,18 @@ class ReminderRepository(
             return
         }
         noticeLock.withLock {
+            // O relógio e o fuso lidos uma vez, dentro da trava: o dia do aviso e o prazo dele na bandeja saem da
+            // mesma leitura. Um alarme exatamente na meia-noite não grava o dia N com o prazo do dia N + 1.
+            val now = clock.instant()
+            val zone = zone()
+            val today = now.atZone(zone).toLocalDate()
+            val scheduledDate = scheduledAt?.atZone(zone)?.toLocalDate() ?: today
             // Lido de novo dentro da trava: um aviso que saiu enquanto ela esperava conta para o 1 por dia.
             val state = _state.value
             // Sem saber, o aviso não sai: melhor nenhum do que um no dia já cumprido.
             val met = goalMetOrUnknown(today)
             val decision = ReminderRules.decide(state, today, scheduledDate, met, access.allowed())
-            val timeout = ReminderRules.untilEndOfDay(clock.instant(), zone())
+            val timeout = ReminderRules.untilEndOfDay(now, zone)
             if (decision == AlarmDecision.SEND) {
                 val message = messageFor(state, today)
                 if (notifier.post(message, timeout)) {
@@ -350,7 +348,7 @@ class ReminderRepository(
     private suspend fun dismissIfGoalMet() {
         noticeLock.withLock {
             // Conferido no mesmo progresso que o alarme lê; na dúvida, o aviso sai.
-            if (goalMetOrUnknown(today())) notifier.cancel()
+            if (goalMetOrUnknown(today())) cancelNotice()
         }
     }
 
@@ -361,7 +359,22 @@ class ReminderRepository(
     private suspend fun dismissOtherDay() {
         noticeLock.withLock {
             val sentOn = _state.value.lastSentOn ?: return
-            if (sentOn != today().toString()) notifier.cancel()
+            if (sentOn != today().toString()) cancelNotice()
+        }
+    }
+
+    /**
+     * Tira o aviso da bandeja. Uma falha do sistema ao tirar não vaza: ela encerraria a coleta da meta pelo
+     * resto do processo (e, com ela, o escopo) ou pularia o reagendamento da abertura. O aviso fica até a
+     * próxima meta cumprida, a próxima abertura ou o prazo dele, na meia-noite. O cancelamento passa.
+     */
+    private fun cancelNotice() {
+        try {
+            notifier.cancel()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            // Sem registro: a falha não traz nada que ajude e o aviso ainda sai sozinho na meia-noite.
         }
     }
 
@@ -400,7 +413,10 @@ class ReminderRepository(
      */
     private suspend fun load() {
         val read = store.read()
-        val stored = ReminderRules.orphanCard(read, today())
+        val today = today()
+        // O histórico de 7 dias também fica dentro da janela quando nenhum aviso sai (lembrete desligado ou meta
+        // cumprida todo dia): o que passou dela sai aqui, e a gravação abaixo leva a poda ao arquivo.
+        val stored = ReminderRules.withinWindow(ReminderRules.orphanCard(read, today), today)
         val pending: List<(ReminderState) -> ReminderState>
         synchronized(lock) {
             pending = beforeLoad.toList()

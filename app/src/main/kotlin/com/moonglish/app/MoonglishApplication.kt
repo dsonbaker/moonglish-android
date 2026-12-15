@@ -17,7 +17,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
-class MoonglishApplication : Application() {
+open class MoonglishApplication : Application() {
     /**
      * Escopo do processo, para o que acompanha o app inteiro (PostHog seguindo a escolha, filas de
      * Tentativas e de conclusões). Uma falha que escape de uma dessas tarefas fica registrada e o app
@@ -98,7 +98,7 @@ class MoonglishApplication : Application() {
                 .createReminder(
                     events = ConsentAwareReminderEvents(container.consentRepository, analytics),
                     dailyProgress = dailyProgress,
-                ).also { it.start() }
+                ).also(::startReminder)
         opening =
             AppOpening(dailyProgress) {
                 // Tentativas que ficaram na fila (sem rede ou com o app fechado) saem com a rede, com a mesma chave.
@@ -106,6 +106,15 @@ class MoonglishApplication : Application() {
                 // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
                 container.completionQueue.keepSendingAndRemember(container.connectivity.online)
             }
+    }
+
+    /**
+     * Liga o lembrete na subida do processo: lê o guardado e agenda de novo. Aberto só para a aplicação dos
+     * testes do lembrete, que não liga o de verdade: cada teste põe o seu, com relógio falso e arquivo em
+     * memória, e a leitura do arquivo de verdade (fora da thread principal) não fica correndo por baixo dele.
+     */
+    protected open fun startReminder(reminder: ReminderRepository) {
+        reminder.start()
     }
 
     private companion object {

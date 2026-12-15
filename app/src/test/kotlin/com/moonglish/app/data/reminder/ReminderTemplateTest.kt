@@ -258,8 +258,14 @@ class ReminderTemplateTest {
             assertEquals(templates.takeLast(7).map { it.id }, history.map { it.template })
             history.zip(notifier.posted.takeLast(7)).forEach { (entry, message) ->
                 assertEquals(ReminderChoice.textHash(message.title, message.body), entry.textHash)
-                assertFalse(entry.textHash.contains("gonna"))
             }
+            // O estado como vai para o arquivo: nenhum texto montado nem a redução. A redução da próxima lição fica só
+            // no campo dela (conteúdo da lição, tirado aqui); o título dos textos falsos é o id do modelo, que o
+            // histórico guarda de propósito (o título de verdade está no ReminderRulesTest).
+            val saved =
+                DataStoreReminderStore.FORMAT.encodeToString(ReminderState.serializer(), rig.store.stored.copy(nextReduction = null))
+            notifier.posted.forEach { message -> assertFalse(saved, saved.contains(message.body)) }
+            listOf(gonna.form, gonna.fullForm).forEach { reduction -> assertFalse(saved, saved.contains(reduction)) }
         }
 
     @Test

@@ -26,8 +26,9 @@ interface ReminderStore {
  */
 class DataStoreReminderStore(
     private val dataStore: DataStore<Preferences>,
-    private val json: Json,
 ) : ReminderStore {
+    private val json = FORMAT
+
     private val key = stringPreferencesKey(PREFERENCE_NAME)
 
     override suspend fun read(): ReminderState {
@@ -55,6 +56,21 @@ class DataStoreReminderStore(
     companion object {
         /** Nome do arquivo do DataStore. */
         const val FILE_NAME = "daily_reminder"
+
+        /**
+         * O formato do arquivo, só do lembrete: não é o `Json` da rede, que segue o contrato da API e pode mudar
+         * por outro motivo.
+         *
+         * - `ignoreUnknownKeys`: o arquivo de quem atualizou guarda campos que saíram do [ReminderState] (o
+         *   `nextVariation` de antes da 03a). Sem isso, a leitura falha e vale o lembrete desligado, sem aviso
+         *   nenhum ao aluno, que perde o horário escolhido.
+         * - `explicitNulls = false`: os nulos ficam fora do arquivo, como já eram gravados.
+         */
+        internal val FORMAT: Json =
+            Json {
+                ignoreUnknownKeys = true
+                explicitNulls = false
+            }
 
         private const val PREFERENCE_NAME = "daily_reminder"
     }

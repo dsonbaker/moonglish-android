@@ -66,7 +66,7 @@ import java.time.ZoneId
  * notificação abre Hoje (S-05) com a lição na tela.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w411dp-h891dp")
+@Config(qualifiers = "w411dp-h891dp", application = ReminderTestApplication::class)
 class ReminderSchedulingTest {
     @get:Rule
     val composeRule = createComposeRule()
@@ -112,10 +112,9 @@ class ReminderSchedulingTest {
 
     @Before
     fun setUp() {
-        // O lembrete do próprio app reagenda ao abrir, fora da thread principal: espera ele terminar antes.
-        ReminderHarness.awaitAppReminderStarted(app)
+        // O lembrete do próprio app não liga (ReminderTestApplication): cada teste põe o seu em app.reminder.
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-        // O lembrete que o app agendou ao abrir sai da conta: cada teste agenda o seu.
+        // Nenhum alarme de antes conta: cada teste agenda o seu.
         alarms.scheduledAlarms.mapNotNull { it.operation }.forEach { context.getSystemService(AlarmManager::class.java).cancel(it) }
     }
 

@@ -32,6 +32,7 @@ import com.moonglish.app.data.reminder.ReminderHarness.at
 import com.moonglish.app.data.reminder.ReminderHarness.rig
 import com.moonglish.app.data.reminder.ReminderHarness.today
 import com.moonglish.app.data.reminder.ReminderSource
+import com.moonglish.app.data.reminder.ReminderTestApplication
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.consent.ConsentViewModel
 import com.moonglish.app.feature.today.TodayViewModel
@@ -59,7 +60,7 @@ import java.time.LocalTime
  * `ON_RESUME` de verdade da Activity, como no aparelho.
  */
 @RunWith(AndroidJUnit4::class)
-@Config(qualifiers = "w411dp-h891dp")
+@Config(qualifiers = "w411dp-h891dp", application = ReminderTestApplication::class)
 class ReminderSettingsReturnTest {
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
@@ -84,8 +85,7 @@ class ReminderSettingsReturnTest {
 
     @Before
     fun setUp() {
-        // O lembrete do próprio app reagenda ao abrir, fora da thread principal: espera ele terminar antes.
-        ReminderHarness.awaitAppReminderStarted(context as MoonglishApplication)
+        // O lembrete do próprio app não liga (ReminderTestApplication): cada teste põe o seu em app.reminder.
         Settings.System.putString(context.contentResolver, Settings.System.TIME_12_24, "24")
         alarms.scheduledAlarms.mapNotNull { it.operation }.forEach { alarmManager.cancel(it) }
     }

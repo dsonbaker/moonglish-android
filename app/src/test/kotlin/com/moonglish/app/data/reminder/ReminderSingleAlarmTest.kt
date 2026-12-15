@@ -23,6 +23,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
@@ -37,6 +38,7 @@ import java.time.ZoneId
  * quem atualizou, que dispara antes do horário, não mostra nada e só agenda o alarme único.
  */
 @RunWith(AndroidJUnit4::class)
+@Config(application = ReminderTestApplication::class)
 class ReminderSingleAlarmTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val app = context as MoonglishApplication
@@ -108,7 +110,7 @@ class ReminderSingleAlarmTest {
 
     @Before
     fun setUp() {
-        ReminderHarness.awaitAppReminderStarted(app)
+        // O lembrete do próprio app não liga (ReminderTestApplication): cada teste põe o seu em app.reminder.
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         alarms.clear()
     }

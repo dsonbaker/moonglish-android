@@ -36,6 +36,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * Ticket 04 do Progresso diário, subtarefa f, critério C2: o processo que o sistema sobe sem Activity (alarme
@@ -45,6 +46,7 @@ import org.robolectric.Shadows.shadowOf
  * frio: o progresso é buscado e o aviso de congelamento do servidor aparece.
  */
 @RunWith(AndroidJUnit4::class)
+@Config(application = ReminderTestApplication::class)
 class ReminderBackgroundWakeTest {
     @get:Rule
     val mainDispatcher = MainDispatcherRule()
@@ -67,20 +69,32 @@ class ReminderBackgroundWakeTest {
     @Test
     fun theRealAppWokenByTheReminderAlarmABootOrATimeChangeDoesNotOpen() {
         val app = context as MoonglishApplication
-        ReminderHarness.awaitAppReminderStarted(app)
+        // O app de verdade (a subida é a do MoonglishApplication), com o lembrete trocado por um de relógio falso e
+        // arquivo em memória: os recebedores do manifesto chegam nele sem leitura de disco nem espera em tempo real.
+        val scheduler = ReminderHarness.RecordingScheduler()
+        val reminder =
+            rig(
+                stored = ReminderState(enabled = true, time = "19:30", enabledOn = "2026-12-01"),
+                instant = at(today, "19:32"),
+                scheduler = scheduler,
+            )
+        app.reminder = reminder.repository
+        // O agendamento da leitura do próprio rig não conta.
+        scheduler.scheduled.clear()
 
         // O processo do app de verdade, subido sem Activity: o alarme do lembrete, o reinício e a hora mudada.
         context.sendBroadcast(
             Intent(context, ReminderAlarmReceiver::class.java)
                 .setAction(ReminderAlarmReceiver.ACTION_FIRE)
-                .putExtra(ReminderAlarmReceiver.EXTRA_SCHEDULED_AT, System.currentTimeMillis()),
+                .putExtra(ReminderAlarmReceiver.EXTRA_SCHEDULED_AT, at(today, "19:30").toEpochMilli()),
         )
         listOf(Intent.ACTION_BOOT_COMPLETED, Intent.ACTION_TIME_CHANGED, Intent.ACTION_TIMEZONE_CHANGED).forEach { action ->
             context.sendBroadcast(Intent(action).setPackage(context.packageName))
         }
         shadowOf(Looper.getMainLooper()).idle()
-        ReminderHarness.awaitAppReminderStarted(app)
 
+        // Os quatro chegaram ao lembrete: o alarme e cada reagendamento marcam o de amanhã às 19:30.
+        assertEquals(List(4) { at(today.plusDays(1), "19:30") }, scheduler.scheduled)
         assertFalse("o processo sem Activity não abriu o app", app.opening.isOpen)
         // A meta diária não começou: nenhuma conversa com o servidor e nenhum aviso escolhido.
         assertEquals(ProgressSyncState.LOADING, app.dailyProgress.syncState.value)

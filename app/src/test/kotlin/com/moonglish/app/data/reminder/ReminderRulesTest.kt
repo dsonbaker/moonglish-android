@@ -256,6 +256,8 @@ class ReminderRulesTest {
     fun eachDayThatGoesOutEntersTheHistoryWithTheTemplateAndTheTextHashOnly() {
         var state = ReminderState()
         val seen = mutableListOf<String>()
+        // Os textos do strings.xml: título e texto diferentes do id do modelo, para a conferência do arquivo valer.
+        val texts = ResourceReminderTexts(context)
         repeat(9) { day ->
             val date = today.plusDays(day.toLong())
             val message =
@@ -263,15 +265,17 @@ class ReminderRulesTest {
                     ReminderInputs(lesson = null, progress = null),
                     state.history,
                     date,
-                    ReminderHarness.KeyTexts,
+                    texts,
                     ReminderHarness.FirstCandidate,
                 )
             seen += message.template.id
             state = ReminderRules.sent(state, date, message)
             assertEquals(date.toString(), state.lastSentOn)
-            // Só o modelo e o hash: o texto montado não fica guardado.
+            // Só o modelo e o hash: o texto montado não fica guardado no estado que vai para o arquivo.
             assertEquals(ReminderChoice.textHash(message.title, message.body), state.history.last().textHash)
-            assertTrue(state.history.none { it.textHash.contains(message.title) })
+            val saved = DataStoreReminderStore.FORMAT.encodeToString(ReminderState.serializer(), state)
+            assertFalse(saved, saved.contains(message.title))
+            assertFalse(saved, saved.contains(message.body))
         }
         // Sem a próxima lição: os genéricos, um por dia, sem repetir na janela de 7 dias (o 11 do 1º dia
         // volta no 8º, quando sai da janela; o 12, no 9º).

@@ -6,6 +6,7 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
@@ -26,6 +27,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import kotlin.random.Random
 
 /**
@@ -36,6 +38,7 @@ import kotlin.random.Random
  * texto.
  */
 @RunWith(AndroidJUnit4::class)
+@Config(application = ReminderTestApplication::class)
 class ReminderLookAndEventsTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val application = context as MoonglishApplication
@@ -47,7 +50,7 @@ class ReminderLookAndEventsTest {
 
     @Before
     fun setUp() {
-        ReminderHarness.awaitAppReminderStarted(application)
+        // Sem o lembrete do próprio app ligado (ReminderTestApplication): só o de cada teste.
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -106,7 +109,15 @@ class ReminderLookAndEventsTest {
         RuntimeEnvironment.setQualifiers("+night")
         systemRig().alarm()
 
+        // O tema escuro está valendo: a cor vem de values-night.
+        assertEquals(
+            Configuration.UI_MODE_NIGHT_YES,
+            context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK,
+        )
         assertEquals(ContextCompat.getColor(context, R.color.moonglish_primary), posted().color)
+        // O primary do tema escuro dos tokens (semantic.dark, color.palette.red.47: #E00038), escrito aqui, não
+        // lido do mesmo recurso que o aviso usa.
+        assertEquals(0xFFE00038.toInt(), posted().color)
         assertEquals(R.drawable.ic_stat_lembrete, posted().smallIcon.resId)
     }
 

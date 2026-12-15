@@ -7,13 +7,13 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressSnapshot
 import com.moonglish.app.data.progress.DayCompletion
 import com.moonglish.app.data.progress.StreakHarness
 import com.moonglish.app.data.progress.StreakHarness.app
+import com.moonglish.app.data.reminder.ReminderHarness.Tray
 import com.moonglish.app.data.reminder.ReminderHarness.at
 import com.moonglish.app.data.reminder.ReminderHarness.rig
 import com.moonglish.app.data.reminder.ReminderHarness.saoPaulo
@@ -22,7 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -35,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -49,9 +50,9 @@ import java.time.ZoneOffset
  * no máximo 1 por dia (D-15). Tudo com relógio falso.
  */
 @RunWith(AndroidJUnit4::class)
+@Config(application = ReminderTestApplication::class)
 class ReminderDismissTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
-    private val application = context as MoonglishApplication
     private val notifications by lazy { shadowOf(context.getSystemService(NotificationManager::class.java)) }
 
     /** Lembrete ligado às 20:00. */
@@ -62,48 +63,15 @@ class ReminderDismissTest {
 
     @Before
     fun setUp() {
-        // O lembrete do próprio app reagenda ao abrir, fora da thread principal: espera ele terminar antes.
-        ReminderHarness.awaitAppReminderStarted(application)
+        // Sem o lembrete do próprio app ligado (ReminderTestApplication): só os falsos de cada teste.
         shadowOf(context as Application).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
-    }
-
-    /**
-     * A bandeja que segue o relógio falso: o aviso está lá depois de postado, até ser tocado (autoCancel),
-     * tirado pelo app ([cancel]) ou chegar o prazo dele, quando o sistema o tira (`setTimeoutAfter`).
-     */
-    private class Tray : ReminderNotifier {
-        var now: () -> Instant = { error("bandeja sem relógio") }
-        var posts = 0
-        var timeout: Duration? = null
-        private var expiresAt: Instant? = null
-
-        override fun post(
-            message: ReminderMessage,
-            timeout: Duration,
-        ): Boolean {
-            posts++
-            this.timeout = timeout
-            expiresAt = now().plus(timeout)
-            return true
-        }
-
-        override fun cancel() {
-            expiresAt = null
-        }
-
-        /** O aluno toca no aviso: com autoCancel, ele sai da bandeja. */
-        fun tap() {
-            expiresAt = null
-        }
-
-        fun showing(): Boolean = expiresAt?.let { now().isBefore(it) } ?: false
     }
 
     private fun trayRig(
         zone: ZoneId = saoPaulo,
         instant: Instant = at(today, "20:04", zone),
         goalMet: suspend (LocalDate) -> Boolean = { false },
-        goalMetToday: Flow<Boolean> = emptyFlow(),
+        goalMetToday: Flow<Pair<LocalDate, Boolean>> = emptyFlow(),
     ): Pair<ReminderHarness.Rig, Tray> {
         val tray = Tray()
         val rig =
@@ -131,7 +99,7 @@ class ReminderDismissTest {
             notifier = SystemReminderNotifier(context),
             zone = zone,
             goalMet = { date -> progress != null && DailyGoalRules.dayProgress(progress.repository.current, date).dayMet },
-            goalMetToday = progress?.repository?.today?.map { it.dayMet } ?: emptyFlow(),
+            goalMetToday = progress?.repository?.todayGoalMet?.filterNotNull() ?: emptyFlow(),
         )
 
     /** O alarme das 20:00 de [date] tocou (no fuso de agora do rig). */
@@ -181,13 +149,13 @@ class ReminderDismissTest {
 
     @Test
     fun goalMetWhileTheAlarmIsDecidingStillTakesTheNoticeOut() {
-        val metToday = MutableStateFlow(false)
+        val metToday = MutableStateFlow(today to false)
         val slowRead = CompletableDeferred<Unit>()
         val (rig, tray) =
             trayRig(
                 // A leitura do alarme pega "não cumprida" e demora; a meta é cumprida no meio dela.
                 goalMet = {
-                    val met = metToday.value
+                    val met = metToday.value.second
                     slowRead.await()
                     met
                 },
@@ -195,7 +163,7 @@ class ReminderDismissTest {
             )
 
         rig.alarmOf(today)
-        metToday.value = true
+        metToday.value = today to true
         slowRead.complete(Unit)
 
         assertEquals("o alarme decidiu antes da meta e postou", 1, tray.posts)
@@ -320,13 +288,13 @@ class ReminderDismissTest {
     @Test
     fun afterTheGoalTakesTheNoticeOutNoOtherComesTheSameDayAndTomorrowOneDoes() {
         val metDays = mutableSetOf<LocalDate>()
-        val metToday = MutableStateFlow(false)
+        val metToday = MutableStateFlow(today to false)
         val (rig, tray) = trayRig(goalMet = { it in metDays }, goalMetToday = metToday)
         rig.alarmOf(today)
         assertTrue(tray.showing())
 
         metDays += today
-        metToday.value = true
+        metToday.value = today to true
         assertFalse(tray.showing())
 
         // Outro disparo hoje (elo antigo ou alarme repetido): nada sai.
@@ -335,7 +303,7 @@ class ReminderDismissTest {
         assertEquals(1, tray.posts)
 
         // Amanhã, dia novo e meta por cumprir: um aviso, com o prazo até a meia-noite de amanhã.
-        metToday.value = false
+        metToday.value = today.plusDays(1) to false
         rig.moveTo(today.plusDays(1), "20:04")
         rig.alarmOf(today.plusDays(1))
         assertEquals(2, tray.posts)

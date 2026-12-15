@@ -221,6 +221,16 @@ class DailyProgressRepository(
     private val _today = MutableStateFlow(DailyGoalProgress.NEW_LEARNER)
     override val today: StateFlow<DailyGoalProgress> = _today.asStateFlow()
 
+    private val _todayGoalMet = MutableStateFlow<Pair<LocalDate, Boolean>?>(null)
+
+    /**
+     * Se a meta de hoje está cumprida, com o dia em que vale (nulo antes da primeira conta). O lembrete tira o
+     * aviso da bandeja quando ela passa a cumprida (lembrete novo, H3). O [today] sozinho não serve para isso:
+     * num processo que passou da meia-noite com a meta de ontem cumprida, a de hoje cumprida pode ter os mesmos
+     * números, e o `StateFlow` não emite um valor igual ao anterior. Com o dia junto, o sinal de hoje é outro.
+     */
+    val todayGoalMet: StateFlow<Pair<LocalDate, Boolean>?> = _todayGoalMet.asStateFlow()
+
     private val _goalStop = MutableStateFlow<GoalStopPage?>(null)
     override val goalStop: StateFlow<GoalStopPage?> = _goalStop.asStateFlow()
 
@@ -680,7 +690,9 @@ class DailyProgressRepository(
     private fun publish() {
         val date = todayDate()
         val current = snapshot.value
-        _today.value = DailyGoalRules.dayProgress(current, date)
+        val day = DailyGoalRules.dayProgress(current, date)
+        _today.value = day
+        _todayGoalMet.value = date to day.dayMet
         _goalStop.value = stop?.takeIf { it.first == date }?.second
         _streak.value = StreakRules.compute(current, date).summary
         _totals.value = current.totals?.let { ProgressTotalsRules.shown(it, date) }
