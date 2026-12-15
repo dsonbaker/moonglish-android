@@ -378,6 +378,12 @@ fun LessonPage(
     // A primeira lição do app: nenhuma lição concluída quando esta visita começou (guardado com a tela).
     val firstLesson = rememberSaveable(visitId) { noLessonCompletedYet }
     if (ready && session.exercise != null) PreloadMascotAnimations()
+    // A dica de deslizar da S-11 só vale com a próxima lição logo abaixo (08e): a página encaixada conta à lição.
+    val hasNextLesson = onNextLesson != null
+    val latestActions by rememberUpdatedState(actions)
+    LaunchedEffect(isActive, lesson.id, hasNextLesson) {
+        if (isActive) latestActions.onNextLessonChanged(lesson.id, hasNextLesson)
+    }
     // A palavra da lacuna fica na página, não no painel: recolher e voltar mantém o que foi digitado
     // (P33d), e recriar a Activity também. Recomeça a cada exercício aberto e a cada visita à lição.
     val gapAnswer =
@@ -492,7 +498,7 @@ fun LessonPage(
                     reminder = reminderCard,
                     firstLesson = firstLesson,
                     lessonTimeMillis = session?.exercise?.lessonTimeMillis,
-                    // A dica de deslizar na S-11 da 1ª e da 2ª lição concluída no app (08b).
+                    // A dica de deslizar, decidida e contada pela lição (08b, 08e).
                     swipeHint = session?.exercise?.showsSwipeHint == true,
                     celebrate = celebrate,
                     streakWeek = streakWeek,

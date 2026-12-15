@@ -4,6 +4,7 @@ import com.moonglish.app.analytics.LessonEvents
 import com.moonglish.app.data.network.ApiError
 import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.testing.CHOICE_EXERCISE
 import com.moonglish.app.testing.FakeClipPlayer
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeLessonsRepository
@@ -256,5 +257,49 @@ class LessonStageFeedViewModelTest {
             runCurrent()
 
             assertEquals("licao-2", requireNotNull(vm.state.value.active).lessonId)
+        }
+
+    /** Os 2 exercícios da lição na tela, certos, até a S-11 ("Ver resultado"), pelas ações da página. */
+    private fun TestScope.completeTheLesson(vm: LessonFeedViewModel) {
+        vm.onFollow()
+        runCurrent()
+        vm.onSelectOption(CHOICE_EXERCISE.correctOptionId)
+        vm.onCheckAnswer("")
+        runCurrent()
+        advanceTimeBy(1_201)
+        runCurrent()
+        vm.onContinueAfterAnswer()
+        runCurrent()
+        vm.onCheckAnswer("gonna")
+        runCurrent()
+        advanceTimeBy(1_201)
+        runCurrent()
+        vm.onContinueAfterAnswer()
+        runCurrent()
+        assertTrue("a S-11 na tela", requireNotNull(vm.state.value.active).result != null)
+    }
+
+    @Test
+    fun theNextLessonToldByThePageBeforeTheLessonStartsReachesTheSwipeHint() =
+        runLessonTest { vm ->
+            vm.setPlaybackAllowed(true)
+            // A página encaixada conta antes de a lição começar (08e).
+            vm.onNextLessonChanged(ids[0], true)
+            settleAndPlay(vm, 0)
+            completeTheLesson(vm)
+            assertTrue(requireNotNull(requireNotNull(vm.state.value.active).exercise).showsSwipeHint)
+        }
+
+    @Test
+    fun withoutANextLessonOnThePageTheS11HasNoSwipeHint() =
+        runLessonTest { vm ->
+            vm.setPlaybackAllowed(true)
+            vm.onNextLessonChanged(ids[0], true)
+            settleAndPlay(vm, 0)
+            // Depois de a lição começar, a página diz que não há próxima; o aviso de outra lição não muda esta.
+            vm.onNextLessonChanged(ids[0], false)
+            vm.onNextLessonChanged(ids[1], true)
+            completeTheLesson(vm)
+            assertFalse(requireNotNull(requireNotNull(vm.state.value.active).exercise).showsSwipeHint)
         }
 }

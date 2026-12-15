@@ -21,11 +21,15 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.LessonDetail
 import com.moonglish.app.data.progress.DailyGoalOutcome
+import com.moonglish.app.data.progress.DailyGoalRecorder
+import com.moonglish.app.data.progress.DailyGoalRules
+import com.moonglish.app.data.progress.DailyProgressSnapshot
 import com.moonglish.app.data.progress.DataStoreSwipeHintStore
 import com.moonglish.app.data.progress.SwipeHintStore
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -36,6 +40,7 @@ import com.moonglish.app.feature.lesson.ExerciseFlowHarness
 import com.moonglish.app.feature.lesson.ExercisePhase
 import com.moonglish.app.feature.lesson.ExerciseProgress
 import com.moonglish.app.feature.lesson.GradedBy
+import com.moonglish.app.feature.lesson.LessonActions
 import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonHold
 import com.moonglish.app.feature.lesson.LessonResult
@@ -49,6 +54,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -63,12 +69,14 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 /**
- * A dica de deslizar (identidade nova, 08b, R4.4, com o ajuste do dono): na Lição concluída (S-11) da 1ª e da 2ª
- * lição concluída no app (contadas no aparelho, também depois de fechar e abrir o app), o símbolo próprio de deslizar
- * com "Deslize para cima para a próxima lição", abaixo do botão "Próxima lição", sem cobrir o cartão nem o botão e
- * sem receber toque. Some quando o aluno começa a deslizar e não volta para aquela lição; da 3ª em diante não aparece;
- * depois do resultado de um exercício, nunca. A mão com a seta sobe; com Reduzir movimento ("Remover animações"),
- * fica parada. Com o leitor de tela, não aparece (o caminho é o botão).
+ * A dica de deslizar (identidade nova, 08b, R4.4, com as decisões do dono de 2026-12-14 e 2026-12-15, 08e): na Lição
+ * concluída (S-11), nas 2 primeiras vezes em que ela pode aparecer no app (contadas no aparelho, também depois de
+ * fechar e abrir o app), o símbolo próprio de deslizar com "Deslize para cima para a próxima lição", abaixo do botão
+ * "Próxima lição", sem cobrir o cartão nem o botão e sem receber toque. Só pode aparecer na S-11 que não cumpre a
+ * meta, com próxima lição e sem o leitor de tela; a S-11 que não pode mostrá-la não gasta a dica (com meta de 1, ela
+ * aparece na primeira que não cumpre a meta). Some quando o aluno começa a deslizar e não volta para aquela lição;
+ * depois de mostrada 2 vezes não aparece; depois do resultado de um exercício, nunca. A mão com a seta sobe; com
+ * Reduzir movimento ("Remover animações"), fica parada.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -94,16 +102,20 @@ class SwipeHintTest {
     // --- Quando a dica aparece (controlador da lição) ---
 
     /**
-     * A lição inteira até a S-11 ("Ver resultado"). Depois do resultado de cada exercício, confere que a dica não está
-     * lá; devolve a lição com a S-11 na tela.
+     * A lição inteira até a S-11 ("Ver resultado"), com a página dizendo à lição se há próxima lição ([hasNextLesson])
+     * e a meta do dia em [dailyGoal]. Depois do resultado de cada exercício, confere que a dica não está lá; devolve a
+     * lição com a S-11 na tela.
      */
     private fun TestScope.completeALesson(
         hints: SwipeHintCounter,
         keyPrefix: String,
         detail: LessonDetail = lessonDetail(),
         screenReader: Boolean = false,
+        hasNextLesson: Boolean = true,
+        dailyGoal: DailyGoalRecorder = DailyGoalRecorder.None,
     ): ExerciseFlowHarness {
-        val lesson = ExerciseFlowHarness(this, detail = detail, keyPrefix = keyPrefix, swipeHints = hints)
+        val lesson = ExerciseFlowHarness(this, detail = detail, keyPrefix = keyPrefix, swipeHints = hints, dailyGoal = dailyGoal)
+        lesson.controller.setNextLesson(hasNextLesson)
         lesson.startPlaying()
         if (screenReader) lesson.controller.setScreenReader(true)
         lesson.controller.follow()
@@ -119,8 +131,18 @@ class SwipeHintTest {
         return lesson
     }
 
+    /** A meta do dia de [goal] lições, com as regras do aparelho: todas as lições do teste são do mesmo dia. */
+    private fun goalOf(goal: Int): DailyGoalRecorder {
+        var snapshot = DailyProgressSnapshot(dailyGoal = goal)
+        return DailyGoalRecorder { completion ->
+            val (next, outcome) = DailyGoalRules.recordCompletion(snapshot, completion)
+            snapshot = next
+            outcome
+        }
+    }
+
     @Test
-    fun theFirstAndSecondCompletedLessonsShowTheHintAndTheThirdDoesNot() =
+    fun theHintShowsTheFirstTwoTimesItCanAndNeverAgain() =
         runTest {
             val hints = SwipeHintCounter.inMemory()
             val shown = (1..4).map { n -> completeALesson(hints, keyPrefix = "licao-$n", detail = otherLesson(n)).progress.showsSwipeHint }
@@ -128,12 +150,60 @@ class SwipeHintTest {
         }
 
     @Test
-    fun aRedoneLessonAlsoCountsAsACompletedLesson() =
+    fun aRedoneLessonThatShowsTheHintAlsoCounts() =
         runTest {
             val hints = SwipeHintCounter.inMemory()
             assertTrue(completeALesson(hints, keyPrefix = "primeira").progress.showsSwipeHint)
-            assertTrue("a mesma lição concluída de novo é a 2ª", completeALesson(hints, keyPrefix = "refeita").progress.showsSwipeHint)
+            assertTrue("a mesma lição concluída de novo mostra a 2ª", completeALesson(hints, keyPrefix = "refeita").progress.showsSwipeHint)
             assertFalse(completeALesson(hints, keyPrefix = "de-novo").progress.showsSwipeHint)
+        }
+
+    @Test
+    fun withAGoalOfOneTheHintShowsOnTheFirstCompletedLessonThatDoesNotMeetTheGoal() =
+        runTest {
+            val hints = SwipeHintCounter.inMemory()
+            val goal = goalOf(1)
+            val lessons = (1..4).map { n -> completeALesson(hints, keyPrefix = "meta-1-$n", detail = otherLesson(n), dailyGoal = goal) }
+
+            // A 1ª lição do dia cumpre a meta de 1: sem a dica, e ela não se gasta.
+            assertEquals(true, lessons[0].state.dailyGoal?.metNow)
+            assertFalse("a lição que cumpre a meta não mostra a dica", lessons[0].progress.showsSwipeHint)
+            // As seguintes não cumprem a meta (o dia já estava cumprido): a dica aparece na 2ª e na 3ª, e só.
+            assertEquals(false, lessons[1].state.dailyGoal?.metNow)
+            assertEquals(
+                "a dica na primeira que não cumpre a meta e na seguinte",
+                listOf(true, true, false),
+                lessons.drop(1).map { it.progress.showsSwipeHint },
+            )
+        }
+
+    @Test
+    fun aLessonThatMeetsTheGoalDoesNotUseUpTheHint() =
+        runTest {
+            val hints = SwipeHintCounter.inMemory()
+            val goal = goalOf(2)
+            val first = completeALesson(hints, keyPrefix = "meta-2-1", detail = otherLesson(1), dailyGoal = goal)
+            val meets = completeALesson(hints, keyPrefix = "meta-2-2", detail = otherLesson(2), dailyGoal = goal)
+            val after = (3..4).map { n -> completeALesson(hints, keyPrefix = "meta-2-$n", detail = otherLesson(n), dailyGoal = goal) }
+
+            assertTrue(first.progress.showsSwipeHint)
+            assertEquals(true, meets.state.dailyGoal?.metNow)
+            assertFalse(meets.progress.showsSwipeHint)
+            assertEquals("a 2ª vez fica para depois da meta", listOf(true, false), after.map { it.progress.showsSwipeHint })
+        }
+
+    @Test
+    fun aLessonWithoutANextLessonDoesNotUseUpTheHint() =
+        runTest {
+            val hints = SwipeHintCounter.inMemory()
+            val last = completeALesson(hints, keyPrefix = "ultima", hasNextLesson = false)
+            assertFalse("sem a próxima lição, sem a dica", last.progress.showsSwipeHint)
+
+            val shown =
+                (1..3).map { n ->
+                    completeALesson(hints, keyPrefix = "com-proxima-$n", detail = otherLesson(n)).progress.showsSwipeHint
+                }
+            assertEquals("as 2 vezes continuam lá", listOf(true, true, false), shown)
         }
 
     @Test
@@ -141,6 +211,7 @@ class SwipeHintTest {
         runTest {
             // Com um erro e a volta do fim: nenhum resultado de exercício traz a dica, nem o aviso da repetição.
             val lesson = ExerciseFlowHarness(this)
+            lesson.controller.setNextLesson(true)
             lesson.startPlaying()
             lesson.controller.follow()
             lesson.chooseWrong()
@@ -178,26 +249,34 @@ class SwipeHintTest {
         }
 
     @Test
-    fun withTheScreenReaderTheHintDoesNotShowButTheLessonCounts() =
+    fun withTheScreenReaderTheHintDoesNotShowAndIsNotUsedUp() =
         runTest {
             val hints = SwipeHintCounter.inMemory()
             val first = completeALesson(hints, keyPrefix = "primeira", screenReader = true)
             assertFalse("o leitor de tela não usa o gesto: o caminho é \"Próxima lição\"", first.progress.showsSwipeHint)
 
             val second = completeALesson(hints, keyPrefix = "segunda", detail = otherLesson(2))
-            assertTrue("a conclusão com o leitor contou: esta é a 2ª", second.progress.showsSwipeHint)
+            assertTrue("a S-11 com o leitor não gastou a dica: esta é a 1ª vez", second.progress.showsSwipeHint)
             // O leitor liga com a dica na tela: ela sai.
             second.controller.setScreenReader(true)
             assertFalse(second.progress.showsSwipeHint)
 
-            assertFalse(
-                "e a 3ª já não tem dica",
+            assertTrue(
+                "a 3ª lição mostra a 2ª vez",
                 completeALesson(hints, keyPrefix = "terceira", detail = otherLesson(3)).progress.showsSwipeHint,
+            )
+            assertFalse(
+                "e a 4ª já não tem dica",
+                completeALesson(hints, keyPrefix = "quarta", detail = otherLesson(4)).progress.showsSwipeHint,
             )
         }
 
     private fun hintStore(scope: CoroutineScope) =
-        DataStoreSwipeHintStore(PreferenceDataStoreFactory.create(scope = scope) { folder.root.resolve("swipe_hint.preferences_pb") })
+        DataStoreSwipeHintStore(
+            PreferenceDataStoreFactory.create(migrations = DataStoreSwipeHintStore.migrations, scope = scope) {
+                folder.root.resolve("swipe_hint.preferences_pb")
+            },
+        )
 
     /** Uma "abertura do app": o contador lê o aparelho, [use] conclui lições e o app fecha depois de gravar. */
     private suspend fun TestScope.openTheApp(use: TestScope.(SwipeHintCounter) -> Unit) {
@@ -223,40 +302,94 @@ class SwipeHintTest {
                 }
             }
             assertEquals("1ª e 2ª com a dica; fechar e abrir o app não a traz de volta", listOf(true, true, false, false), shown)
-            assertEquals(SwipeHintRules.SHOWN_UP_TO + 1, hintStore(backgroundScope).read())
+            assertEquals("guarda as vezes em que a dica apareceu", SwipeHintRules.SHOWN_UP_TO, hintStore(backgroundScope).read())
         }
 
-    /** Um aparelho com [completed] lições guardadas, cuja leitura só termina quando o teste abre o [gate]. */
+    @Test
+    fun theOldCountOfCompletedLessonsIsDroppedAndTheHintCountStartsFromZero() =
+        runTest(testDispatcher) {
+            // Um aparelho de antes da 08e: a chave antiga com 3 lições concluídas (com meta de 1, nenhuma dica vista).
+            val seeding = Job()
+            val old =
+                PreferenceDataStoreFactory.create(scope = CoroutineScope(backgroundScope.coroutineContext + seeding)) {
+                    folder.root.resolve("swipe_hint.preferences_pb")
+                }
+            old.edit { it[DataStoreSwipeHintStore.LEGACY_COMPLETED] = 3 }
+            seeding.cancelAndJoin()
+
+            val shown = mutableListOf<Boolean>()
+            (1..3).forEach { n ->
+                openTheApp { hints ->
+                    shown += completeALesson(hints, keyPrefix = "migrada-$n", detail = otherLesson(n)).progress.showsSwipeHint
+                }
+            }
+            assertEquals("a contagem nova começa do zero: a dica aparece 2 vezes", listOf(true, true, false), shown)
+
+            val check = Job()
+            val migrated = hintStore(CoroutineScope(backgroundScope.coroutineContext + check))
+            assertEquals(SwipeHintRules.SHOWN_UP_TO, migrated.read())
+            check.cancelAndJoin()
+            val raw =
+                PreferenceDataStoreFactory
+                    .create(scope = backgroundScope) { folder.root.resolve("swipe_hint.preferences_pb") }
+                    .data
+                    .first()
+            assertFalse("a chave antiga saiu do aparelho", DataStoreSwipeHintStore.LEGACY_COMPLETED in raw)
+        }
+
+    /** Um aparelho com a dica já mostrada [shown] vezes, cuja leitura só termina quando o teste abre o [gate]. */
     private class SlowStore(
-        private val completed: Int,
+        private val shown: Int,
     ) : SwipeHintStore {
         val gate = CompletableDeferred<Unit>()
+        val writes = mutableListOf<Int>()
 
         override suspend fun read(): Int {
             gate.await()
-            return completed
+            return shown
         }
 
-        override suspend fun write(completed: Int) = Unit
+        override suspend fun write(shown: Int) {
+            writes += shown
+        }
     }
 
     @Test
-    fun aCompletionBeforeTheLoadCountsOnTopOfTheStoredLessons() =
+    fun aCompletionBeforeTheLoadCountsOnTopOfTheStoredHints() =
         runTest {
-            // Uma lição já concluída no aparelho: a que termina antes da leitura é a 2ª e ganha a dica quando ela chega.
-            val one = SlowStore(completed = 1)
+            // A dica já apareceu uma vez no aparelho: a S-11 que chega antes da leitura mostra a 2ª quando ela chega.
+            val one = SlowStore(shown = 1)
             val second = completeALesson(DeviceSwipeHintCounter(one, backgroundScope), keyPrefix = "segunda")
             assertFalse("antes da leitura, nada", second.progress.showsSwipeHint)
             one.gate.complete(Unit)
             runCurrent()
             assertTrue(second.progress.showsSwipeHint)
+            assertEquals(listOf(2), one.writes)
 
-            // Duas já concluídas: a que termina antes da leitura é a 3ª e fica sem a dica.
-            val two = SlowStore(completed = 2)
+            // Já apareceu 2 vezes: a S-11 que chega antes da leitura fica sem a dica.
+            val two = SlowStore(shown = 2)
             val third = completeALesson(DeviceSwipeHintCounter(two, backgroundScope), keyPrefix = "terceira")
             two.gate.complete(Unit)
             runCurrent()
             assertFalse(third.progress.showsSwipeHint)
+            assertEquals(emptyList<Int>(), two.writes)
+        }
+
+    @Test
+    fun aS11LeftBeforeTheLoadDoesNotUseUpTheHint() =
+        runTest {
+            // O feed começa a deslizar antes de a leitura terminar: a dica não aparece e não conta.
+            val store = SlowStore(shown = 0)
+            val hints = DeviceSwipeHintCounter(store, backgroundScope)
+            val left = completeALesson(hints, keyPrefix = "saiu")
+            left.controller.setHold(LessonHold.FEED_DRAG, true)
+            store.gate.complete(Unit)
+            runCurrent()
+            assertFalse(left.progress.showsSwipeHint)
+            assertEquals(emptyList<Int>(), store.writes)
+
+            val shown = (1..3).map { n -> completeALesson(hints, keyPrefix = "depois-$n", detail = otherLesson(n)).progress.showsSwipeHint }
+            assertEquals(listOf(true, true, false), shown)
         }
 
     // --- Como a dica aparece (S-11) ---
@@ -469,6 +602,50 @@ class SwipeHintTest {
         assertTrue(exists(LessonTestTags.EXERCISE_FEEDBACK))
         assertFalse(exists(SwipeHintTestTags.HINT))
         assertFalse(textShown(hintText))
+    }
+
+    @Test
+    fun theSettledPageTellsTheLessonWhetherThereIsANextLesson() {
+        // A lição decide a dica com a próxima lição que a página mostra (08e): a página encaixada conta a ela.
+        val detail = lessonDetail()
+        val told = mutableListOf<Pair<String, Boolean>>()
+        val actions =
+            object : LessonActions {
+                override fun onNextLessonChanged(
+                    lessonId: String,
+                    available: Boolean,
+                ) {
+                    told += lessonId to available
+                }
+            }
+        var next by mutableStateOf<(() -> Unit)?>({})
+        var active by mutableStateOf(true)
+        composeRule.setContent {
+            MoonglishTheme(darkTheme = true) {
+                LessonPage(
+                    lesson = TodayLesson(id = detail.id, workTitle = "Curta de exemplo 3", cefrLevel = "A2", completed = false),
+                    onNext = {},
+                    onPrevious = null,
+                    detail = LessonDetailState.Loaded(detail),
+                    isActive = active,
+                    actions = actions,
+                    onNextLesson = next,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(listOf(detail.id to true), told)
+
+        // Na última lição (sem "Próxima lição"), a página diz que não há próxima.
+        next = null
+        composeRule.waitForIdle()
+        assertEquals(detail.id to false, told.last())
+
+        // A página que não está encaixada não diz nada.
+        active = false
+        next = {}
+        composeRule.waitForIdle()
+        assertEquals(2, told.size)
     }
 
     /** Onde o símbolo está a cada instante pedido (ms desde que a S-11 abriu), com o movimento do sistema. */

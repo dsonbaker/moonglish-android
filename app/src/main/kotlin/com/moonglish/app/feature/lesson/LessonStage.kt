@@ -453,9 +453,9 @@ data class ExerciseProgress(
      */
     val lessonTimeMillis: Long? = null,
     /**
-     * A lição concluída é a 1ª ou a 2ª concluída no app ([SwipeHintRules]): a S-11 traz a dica de deslizar
-     * ([showsSwipeHint]). Sai quando o feed começa a deslizar e quando o leitor de tela liga, e não volta para esta
-     * lição.
+     * A S-11 traz a dica de deslizar ([showsSwipeHint]): ela pode aparecer aqui e ainda não apareceu 2 vezes no app
+     * ([SwipeHintRules], 08e). Sai quando o feed começa a deslizar e quando o leitor de tela liga, e não volta para
+     * esta lição.
      */
     val swipeHint: Boolean = false,
 ) {

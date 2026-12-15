@@ -269,6 +269,7 @@ fun PlacementScreen(
     val paneTitle = stringResource(R.string.placement_title_a11y)
     val incoming = remember { mutableStateOf<IncomingFrame?>(null) }
     val (page, readIncomingFor) = rememberPlacementPage(test, incomingRead = incoming.value?.itemId)
+    val slowClipFor = rememberSlowNextClip(test)
     val pageItem = page as? PlacementTestUiState.Item
     val progressFocus = remember { FocusRequester() }
     // Ao chegar cada item, o foco vai para o progresso, que o leitor anuncia antes de o trecho tocar.
@@ -311,6 +312,7 @@ fun PlacementScreen(
                 incoming = incoming.value,
                 readIncomingFor = readIncomingFor,
                 onIncomingFrame = { incoming.value = it },
+                slowClipFor = slowClipFor,
             )
             PlacementFixedLayer(
                 test = test,
@@ -391,6 +393,34 @@ private fun rememberPlacementPage(
 }
 
 /**
+ * R4.3 com a decisão do dono (I1 do code review, 2026-12-15): de que item o carregando entre trechos já mostra o
+ * Lumi. O tempo conta da chegada do item depois de uma resposta (o fim da resposta), não da entrada da página: a
+ * página entra depois da pausa de cerca de 1 s e da troca de até 1 s, e contar dali somava um fundo vazio na carga
+ * lenta. A espera começa quando o trecho começa a carregar e a página que entra depois espera só o que falta
+ * (`max(0, 500 - decorrido)`): na carga lenta o Lumi já está lá quando a página entra; pronto antes de
+ * [OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS], o trecho nunca mostra o Lumi.
+ *
+ * Cada carregamento do item conta do próprio começo: o "Tentar de novo" do trecho e a renovação da reprodução
+ * esperam de novo, como antes. Nulo quando nenhum trecho passou desse tempo carregando.
+ */
+@Composable
+private fun rememberSlowNextClip(test: PlacementTestUiState): String? {
+    val loadingFor =
+        (test as? PlacementTestUiState.Item)
+            ?.takeIf { it.afterAnswer && it.clip == PlacementClipStatus.Loading }
+            ?.item
+            ?.id
+    var slowFor by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(loadingFor) {
+        slowFor = null
+        val itemId = loadingFor ?: return@LaunchedEffect
+        delay(OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS)
+        slowFor = itemId
+    }
+    return slowFor?.takeIf { it == loadingFor }
+}
+
+/**
  * O primeiro quadro do trecho do item [itemId], lido da superfície escondida da página do item respondido quando a
  * troca foi liberada. [image] é `null` quando não deu para ler ou quando a superfície ainda não tinha quadro do
  * trecho novo (a troca pelo teto de 1 s).
@@ -424,6 +454,7 @@ private fun PlacementPages(
     incoming: IncomingFrame?,
     readIncomingFor: String?,
     onIncomingFrame: (IncomingFrame) -> Unit,
+    slowClipFor: String?,
 ) {
     val key = page.pageKey()
     val shownPages = remember { mutableMapOf<String, PlacementTestUiState>() }
@@ -472,6 +503,7 @@ private fun PlacementPages(
                         incomingFrame = incoming?.takeIf { it.itemId == pageKey }?.image,
                         readIncomingFor = readIncomingFor.takeIf { pageKey == key },
                         onIncomingFrame = onIncomingFrame,
+                        slowClip = slowClipFor == shown.item.id,
                     )
                 is PlacementTestUiState.StartFailed ->
                     key(shown.noticeCount) {
@@ -735,6 +767,7 @@ private fun PlacementItemPage(
     incomingFrame: ImageBitmap?,
     readIncomingFor: String?,
     onIncomingFrame: (IncomingFrame) -> Unit,
+    slowClip: Boolean,
 ) {
     val answering = item.questionShown
     // A pergunta sobe (com a animação e o foco nela) só na página que o aluno ouviu até o fim aqui.
@@ -804,9 +837,10 @@ private fun PlacementItemPage(
                 rises = listenedHere,
                 topHeight = topHeight,
                 videoTop = videoTop,
+                slowClip = slowClip,
             )
         } else {
-            ListeningLayout(item = item, state = state, actions = actions)
+            ListeningLayout(item = item, state = state, actions = actions, slowClip = slowClip)
         }
     }
 }
@@ -981,6 +1015,7 @@ private fun ListeningLayout(
     item: PlacementTestUiState.Item,
     state: OnboardingUiState.Placement,
     actions: OnboardingActions,
+    slowClip: Boolean,
 ) {
     val media = MoonglishTheme.extendedColors
     val locked = item.sending || state.saving
@@ -997,7 +1032,12 @@ private fun ListeningLayout(
                         modifier = Modifier.fillMaxSize().testTag(OnboardingTestTags.PLACEMENT_CLIP_ERROR),
                     )
                 PlacementClipStatus.Loading ->
-                    ClipLoading(R.string.placement_loading_first, Modifier.align(Alignment.Center), afterAnswer = item.afterAnswer)
+                    ClipLoading(
+                        R.string.placement_loading_first,
+                        Modifier.align(Alignment.Center),
+                        afterAnswer = item.afterAnswer,
+                        slow = slowClip,
+                    )
                 PlacementClipStatus.Ready -> Unit
             }
             ClipControls(
@@ -1056,6 +1096,7 @@ private fun AnsweringLayout(
     rises: Boolean,
     topHeight: Dp,
     videoTop: Dp,
+    slowClip: Boolean,
 ) {
     val media = MoonglishTheme.extendedColors
     val locked = item.sending || state.saving
@@ -1087,7 +1128,7 @@ private fun AnsweringLayout(
                     )
                 PlacementClipStatus.Loading ->
                     Box(clipArea, contentAlignment = Alignment.Center) {
-                        ClipLoading(R.string.placement_loading_first, afterAnswer = item.afterAnswer)
+                        ClipLoading(R.string.placement_loading_first, afterAnswer = item.afterAnswer, slow = slowClip)
                     }
                 PlacementClipStatus.Ready -> Unit
             }
@@ -1264,23 +1305,19 @@ private fun PlacementSource(
 /**
  * O carregando do trecho, anunciado como região viva educada: no primeiro trecho, o indicador circular do sistema
  * em `on-media` e "Carregando o trecho"; entre um trecho e outro ([afterAnswer], depois de Responder), o Lumi
- * neutro que respira ([PlacementLumi], 07b) e "Carregando o próximo trecho", só se o trecho continuar carregando
- * [OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS] (R4.3): a troca rápida não pisca o Lumi, e até lá a página fica só
- * com o quadro do trecho ou o fundo. O Lumi é o mesmo depois de qualquer resposta: nada reage a acerto ou erro (D-05).
+ * neutro que respira ([PlacementLumi], 07b) e "Carregando o próximo trecho", só com o trecho carregando há
+ * [OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS] desde a chegada do item ([slow], [rememberSlowNextClip], R4.3): a
+ * troca rápida não pisca o Lumi, e até lá a página fica só com o quadro do trecho ou o fundo. O Lumi é o mesmo
+ * depois de qualquer resposta: nada reage a acerto ou erro (D-05).
  */
 @Composable
 private fun ClipLoading(
     label: Int,
     modifier: Modifier = Modifier,
     afterAnswer: Boolean = false,
+    slow: Boolean = false,
 ) {
-    var late by remember { mutableStateOf(!afterAnswer) }
-    LaunchedEffect(afterAnswer) {
-        if (late) return@LaunchedEffect
-        delay(OnboardingLumiMotion.PLACEMENT_DELAY_MILLIS)
-        late = true
-    }
-    if (!late) return
+    if (afterAnswer && !slow) return
     val text = stringResource(if (afterAnswer) R.string.placement_loading_next else label)
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Column(

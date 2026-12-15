@@ -96,6 +96,7 @@ private val Context.answeredExercisesDataStore: DataStore<Preferences> by prefer
 
 private val Context.swipeHintDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreSwipeHintStore.FILE_NAME,
+    produceMigrations = { DataStoreSwipeHintStore.migrations },
 )
 
 private val Context.shownNumbersDataStore: DataStore<Preferences> by preferencesDataStore(

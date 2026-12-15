@@ -80,7 +80,8 @@ object OnboardingLumiMotion {
 
     /**
      * R4.3: o carregando entre trechos (o neutro e "Carregando o próximo trecho") só aparece se o próximo trecho
-     * continuar carregando este tempo depois de entrar; pronto antes disso, ele entra direto, sem o Lumi.
+     * continuar carregando este tempo depois de chegar (o fim da resposta, decisão do dono de 2026-12-15); pronto
+     * antes disso, ele entra direto, sem o Lumi.
      */
     const val PLACEMENT_DELAY_MILLIS = 500L
 

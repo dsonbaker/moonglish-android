@@ -370,9 +370,10 @@ private fun LessonCompletedContent(
                     }
                 }
                 // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Sem
-                // destino e sem a nota da última lição nova, também sem a dica. Na 1ª e na 2ª lição concluída no app,
-                // com a próxima lição logo abaixo, a dica animada (08b) fica no lugar do texto: abaixo do botão, sem
-                // cobri-lo; ao sair (o feed começou a deslizar), o lugar fica vazio, sem trocar pelo texto.
+                // destino e sem a nota da última lição nova, também sem a dica. Quando a lição a traz ([swipeHint], nas 2
+                // primeiras vezes em que ela pode aparecer no app, 08e), com a próxima lição logo abaixo, a dica animada
+                // (08b) fica no lugar do texto: abaixo do botão, sem cobri-lo; ao sair (o feed começou a deslizar), o
+                // lugar fica vazio, sem trocar pelo texto.
                 val hintShows = swipeHint && !goalMet && onNextLesson != null
                 val hintSlot = rememberSwipeHintSlot(hintShows)
                 if (hintSlot.value) {

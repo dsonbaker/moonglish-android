@@ -182,6 +182,15 @@ interface LessonActions {
     fun onScreenReaderChanged(enabled: Boolean) = Unit
 
     /**
+     * A página encaixada da lição [lessonId] tem ([available]) ou não a próxima lição logo abaixo, com "Próxima lição"
+     * na S-11: sem ela, a S-11 não traz a dica de deslizar e a dica não se gasta (08e).
+     */
+    fun onNextLessonChanged(
+        lessonId: String,
+        available: Boolean,
+    ) = Unit
+
+    /**
      * "Tempo para agir" das configurações de acessibilidade para a contagem do círculo Seguir, já
      * calculado sobre os 5 s (P39d): a contagem nunca fica abaixo dele.
      */
@@ -281,7 +290,7 @@ class LessonFeedViewModel(
     private val inARow: InARowCounter = InARowCounter.inMemory(),
     /** Os exercícios já respondidos no aparelho: só a primeira resposta a cada um conta para as seguidas (08b). */
     private val firstAnswers: FirstAnswers = FirstAnswers.inMemory(),
-    /** As lições concluídas no app, para a dica de deslizar na S-11 das duas primeiras (08b). */
+    /** As vezes em que a dica de deslizar apareceu na S-11 no app, até 2 (08b, 08e). */
     private val swipeHints: SwipeHintCounter = SwipeHintCounter.inMemory(),
 ) : ViewModel(),
     LessonActions {
@@ -322,6 +331,9 @@ class LessonFeedViewModel(
     private var todayVisible = true
     private var playbackAllowed = false
     private var screenReader = false
+
+    /** Se a página de cada lição tem a próxima lição logo abaixo, pelo id (08e). */
+    private val nextLessons = mutableMapOf<String, Boolean>()
     private var actionTimeoutMillis = 0L
     private var inBackground = false
     private var feedDragging = false
@@ -394,6 +406,14 @@ class LessonFeedViewModel(
     override fun onScreenReaderChanged(enabled: Boolean) {
         screenReader = enabled
         controller?.setScreenReader(enabled)
+    }
+
+    override fun onNextLessonChanged(
+        lessonId: String,
+        available: Boolean,
+    ) {
+        nextLessons[lessonId] = available
+        controller?.takeIf { it.state.value.lessonId == lessonId }?.setNextLesson(available)
     }
 
     override fun onActionTimeoutChanged(millis: Long) {
@@ -631,6 +651,7 @@ class LessonFeedViewModel(
         explanationMedia = media
         report = lessonReport
         lesson.setActionTimeout(actionTimeoutMillis)
+        lesson.setNextLesson(nextLessons[lessonId] == true)
         lesson.start(pendingArrival, screenReader)
         lesson.setAutoPlayAllowed(playbackAllowed)
         if (inBackground) lesson.setHold(LessonHold.BACKGROUND, true)

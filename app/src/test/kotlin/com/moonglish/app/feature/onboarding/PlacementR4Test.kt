@@ -56,8 +56,9 @@ import kotlin.math.abs
  * - C2 (R4.2): com a resposta aceita, a tela fica parada de 800 a 1200 ms no item respondido, com a alternativa
  *   marcada e "Resposta enviada" (anunciado), igual para a certa e a errada, e só então o próximo item entra; com
  *   "Remover animações", a mesma pausa e a troca por esmaecimento de 200 ms.
- * - C3 (R4.3): o Lumi do carregando entre trechos só aparece se o trecho continuar carregando 500 ms depois de entrar;
- *   pronto antes, o item entra direto, sem o Lumi.
+ * - C3 (R4.3, com a decisão do dono de 2026-12-15, 07e): o Lumi do carregando entre trechos só aparece se o trecho
+ *   continuar carregando 500 ms depois da chegada do próximo item (o fim da resposta), não da entrada da página: na
+ *   carga lenta ele já está na página quando ela entra; pronto antes de 500 ms, o item entra direto, sem o Lumi.
  *
  * O controlador conta o tempo no relógio do app (o `Looper` do Robolectric, [pass]); a tela, no relógio de quadros.
  */
@@ -425,44 +426,87 @@ class PlacementR4Test {
         assertEquals(listOf(PlacementServer.itemId(1)), pageKeys())
     }
 
-    // C3 (R4.3)
+    // C3 (R4.3, com a decisão do dono de 2026-12-15: os 500 ms contam da chegada do próximo item)
 
-    /** Responde o item 1 com o próximo trecho ainda sem quadro: a pausa passa e a troca sai pelo teto de 1 s (Q19). */
-    private fun swapToASlowSecondItem(): Long {
+    /** Quando o próximo item chegou (o fim da resposta) e quando a página dele entrou, no relógio da tela. */
+    private data class SlowSwap(
+        val arrived: Long,
+        val entered: Long,
+    )
+
+    /**
+     * Responde o item 1 com o próximo trecho ainda sem quadro: a pausa passa e a troca sai pelo teto de 1 s (Q19).
+     * Na pausa, a tela fica no item respondido, sem o Lumi.
+     */
+    private fun swapToASlowSecondItem(): SlowSwap {
         listen(1)
         rig.player.firstFramePages.value = emptySet()
         answer(0)
-        frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
+        // O primeiro quadro com "Resposta enviada" é o da chegada do item 2: a tela vê o item novo ali.
+        val arrived = frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
+        assertEquals(PlacementServer.itemId(2), item().item.id)
+        assertTrue(item().afterAnswer)
         repeat(((PAUSE_RANGE.last + FRAME_MILLIS) / FRAME_MILLIS).toInt()) { frame() }
         // A pausa passou, mas o trecho ainda não tem quadro: a tela continua no item respondido.
         assertEquals(listOf(PlacementServer.itemId(1)), pageKeys())
         assertFalse(lumiShown())
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(PlacementTestController.SWAP_TIMEOUT_MILLIS))
-        val start = frameUntil("o item 2 entra") { PlacementServer.itemId(2) in pageKeys() }
+        val entered = frameUntil("o item 2 entra") { PlacementServer.itemId(2) in pageKeys() }
         assertEquals(PlacementClipStatus.Loading, item().clip)
-        return start
+        return SlowSwap(arrived, entered)
+    }
+
+    /** Antes de 500 ms desde [since], nem o Lumi nem o carregando entre trechos. */
+    private fun assertNoEarlyLumi(since: Long) {
+        val elapsed = composeRule.mainClock.currentTime - since
+        if (elapsed < LUMI_DELAY_MILLIS) {
+            assertFalse("sem o Lumi antes de 500 ms: $elapsed", lumiShown())
+            assertFalse("sem o carregando antes de 500 ms: $elapsed", exists(OnboardingTestTags.PLACEMENT_LOADING))
+        }
     }
 
     @Test
-    fun theLoadingLumiShowsOnlyWhenTheNextClipTakesMoreThan500Milliseconds() {
+    fun theLumiNeverShowsBefore500MillisecondsFromTheArrivalOfTheNextItem() {
         open(reducedMotion = false)
-        val entered = swapToASlowSecondItem()
+        listen(1)
+        rig.player.firstFramePages.value = emptySet()
+        answer(0)
+        val arrived = frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
 
-        // Até 500 ms depois de entrar, nem o Lumi nem "Carregando o próximo trecho".
-        while (composeRule.mainClock.currentTime - entered < LUMI_DELAY_MILLIS - FRAME_MILLIS) {
-            assertFalse("sem o Lumi antes de 500 ms", lumiShown())
-            assertFalse(exists(OnboardingTestTags.PLACEMENT_LOADING))
-            frame()
-        }
-        val shown = frameUntil("o Lumi aparece") { lumiShown() }
-        assertTrue("o Lumi aparece depois de 500 ms: ${shown - entered}", shown - entered >= LUMI_DELAY_MILLIS)
-        assertTrue("logo depois de 500 ms: ${shown - entered}", shown - entered <= LUMI_DELAY_MILLIS + FRAME_MILLIS * 2)
+        // Quadro a quadro desde a chegada, até o item 2 entrar com o trecho ainda carregando: nada antes de 500 ms.
+        val shown =
+            frameUntil("o Lumi aparece") {
+                assertNoEarlyLumi(arrived)
+                lumiShown()
+            }
+        assertTrue("não antes de 500 ms da chegada: ${shown - arrived}", shown - arrived >= LUMI_DELAY_MILLIS)
+        assertEquals(PlacementClipStatus.Loading, item().clip)
+        assertTrue("na página do item 2", PlacementServer.itemId(2) in pageKeys())
+    }
+
+    @Test
+    fun onASlowLoadTheLumiIsAlreadyThereWhenTheNextItemEnters() {
+        open(reducedMotion = false)
+        val swap = swapToASlowSecondItem()
+
+        // A página entra depois da pausa e da troca, bem depois de 500 ms da chegada: o Lumi já está nela, sem
+        // nenhum quadro de fundo vazio.
+        val enteredAfter = swap.entered - swap.arrived
+        assertTrue("a página entra depois de 500 ms da chegada: $enteredAfter", enteredAfter >= LUMI_DELAY_MILLIS)
+        assertTrue("o Lumi no primeiro quadro da página que entra", lumiShown())
         assertTrue("o neutro que respira", exists(OnboardingLumiTestTags.PLACEMENT_BREATHING))
         composeRule
             .onNodeWithTag(OnboardingTestTags.PLACEMENT_LOADING)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf(text(R.string.placement_loading_next))))
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
         assertNoVerdict()
+
+        // Até a troca terminar e depois dela, o Lumi fica enquanto o trecho carrega.
+        finishSwap(swap.entered)
+        repeat(MID_SWAP_FRAMES) {
+            assertTrue("o Lumi continua enquanto carrega", lumiShown())
+            frame()
+        }
 
         // O trecho fica pronto: o Lumi sai.
         emit(ClipPlayerEvent.Ready(PlacementServer.clipId(2)))
@@ -471,22 +515,30 @@ class PlacementR4Test {
     }
 
     @Test
-    fun aClipReadyWithin500MillisecondsEntersWithoutTheLumi() {
+    fun aClipReadyWithin500MillisecondsOfArrivingNeverShowsTheLumi() {
         open(reducedMotion = false)
-        val entered = swapToASlowSecondItem()
+        listen(1)
+        rig.player.firstFramePages.value = emptySet()
+        answer(0)
+        val arrived = frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
 
-        // O trecho fica pronto 300 ms depois de entrar: o Lumi nunca aparece.
-        while (composeRule.mainClock.currentTime - entered < FAST_CLIP_MILLIS) {
+        // O trecho do item 2 fica pronto 300 ms depois de chegar: o Lumi nunca aparece, nem quando a página entra.
+        while (composeRule.mainClock.currentTime - arrived < FAST_CLIP_MILLIS) {
             assertFalse(lumiShown())
             frame()
         }
         emit(ClipPlayerEvent.Ready(PlacementServer.clipId(2)))
+        frameUntil("o item 2 entra") {
+            assertFalse("sem o Lumi na pausa", lumiShown())
+            PlacementServer.itemId(2) in pageKeys()
+        }
         repeat(LONG_WATCH_FRAMES) {
             assertFalse("sem o Lumi", lumiShown())
             assertFalse(exists(OnboardingTestTags.PLACEMENT_LOADING))
             frame()
         }
         assertEquals(PlacementClipStatus.Ready, item().clip)
+        assertEquals(listOf(PlacementServer.itemId(2)), pageKeys())
     }
 
     @Test
@@ -508,24 +560,47 @@ class PlacementR4Test {
     }
 
     @Test
-    fun withReducedMotionTheLumiAlsoWaits500MillisecondsAndIsStill() {
-        open(reducedMotion = true, systemSetting = true)
-        val entered = swapToASlowSecondItem()
-        while (composeRule.mainClock.currentTime - entered < LUMI_DELAY_MILLIS - FRAME_MILLIS) {
-            assertFalse(lumiShown())
-            frame()
+    fun aRetryAfterTheClipFailsWaits500MillisecondsAgain() {
+        open(reducedMotion = false)
+        listen(1)
+        rig.player.firstFramePages.value = emptySet()
+        answer(0)
+        frameUntil("Resposta enviada") { exists(OnboardingTestTags.PLACEMENT_ANSWER_SENT) }
+        // O trecho do item 2 falha durante a pausa: a página entra com o erro.
+        emit(ClipPlayerEvent.Failed(PlacementServer.clipId(2), httpStatus = null))
+        frameUntil("o item 2 entra com o erro") {
+            PlacementServer.itemId(2) in pageKeys() && exists(OnboardingTestTags.PLACEMENT_CLIP_ERROR)
         }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        composeRule.mainClock.autoAdvance = false
+
+        // "Tentar de novo": o carregamento novo conta do toque, não da chegada do item.
+        vm.onPlacementRetry()
+        assertEquals(PlacementClipStatus.Loading, item().clip)
+        // O primeiro quadro sem o erro é o do carregando novo.
+        val retried = frameUntil("o carregando volta") { !exists(OnboardingTestTags.PLACEMENT_CLIP_ERROR) }
+        assertFalse("sem o Lumi na hora do toque", lumiShown())
         val shown = frameUntil("o Lumi aparece") { lumiShown() }
-        assertTrue("depois de 500 ms: ${shown - entered}", shown - entered >= LUMI_DELAY_MILLIS)
+        assertTrue("não antes de 500 ms do toque: ${shown - retried}", shown - retried >= LUMI_DELAY_MILLIS - FRAME_MILLIS)
+        assertTrue("logo depois de 500 ms do toque: ${shown - retried}", shown - retried <= LUMI_DELAY_MILLIS + FRAME_MILLIS * 2)
+    }
+
+    @Test
+    fun withReducedMotionTheLumiAlsoCountsFromTheArrivalAndIsStill() {
+        open(reducedMotion = true, systemSetting = true)
+        val swap = swapToASlowSecondItem()
+        assertTrue("o Lumi no primeiro quadro da página que entra", lumiShown())
         assertTrue("o neutro parado", exists(OnboardingLumiTestTags.PLACEMENT_STILL))
         assertFalse(exists(OnboardingLumiTestTags.PLACEMENT_BREATHING))
+        assertTrue(swap.entered - swap.arrived >= LUMI_DELAY_MILLIS)
     }
 
     private companion object {
         /** R4.2: a pausa depois da resposta, de 800 a 1200 ms (o pedido do dono, não a constante do app). */
         val PAUSE_RANGE = 800L..1_200L
 
-        /** R4.3: o Lumi só depois de 500 ms de carregando. */
+        /** R4.3: o Lumi só depois de 500 ms de carregando, contados da chegada do item. */
         const val LUMI_DELAY_MILLIS = 500L
         const val FRAME_MILLIS = 16L
 

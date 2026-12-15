@@ -166,7 +166,7 @@ class LessonStageController(
     private val inARow: InARowCounter = InARowCounter.inMemory(),
     /** Os exercícios já respondidos no aparelho (08b): só a primeira resposta a cada um conta para as seguidas. */
     private val firstAnswers: FirstAnswers = FirstAnswers.inMemory(),
-    /** As lições concluídas no app, para a dica de deslizar na S-11 das duas primeiras (08b). */
+    /** As vezes em que a dica de deslizar apareceu na S-11 no app, até 2 (08b, 08e). */
     private val swipeHints: SwipeHintCounter = SwipeHintCounter.inMemory(),
 ) {
     /**
@@ -197,6 +197,9 @@ class LessonStageController(
     private var playback: Playback = clip.playback
     private var arrival = LessonArrival.OPEN
     private var screenReader = false
+
+    /** A página desta lição tem a próxima lição logo abaixo, com "Próxima lição" na S-11 ([setNextLesson], 08e). */
+    private var nextLesson = false
 
     /** Mínimo da contagem pelo "Tempo para agir" das configurações de acessibilidade (P39d). */
     private var actionTimeoutMillis = 0L
@@ -355,6 +358,14 @@ class LessonStageController(
     fun setScreenReader(on: Boolean) {
         screenReader = on
         if (on) dismissSwipeHint()
+    }
+
+    /**
+     * A página desta lição tem ([available]) ou não a próxima lição logo abaixo, como a tela de Hoje mostra: sem ela, a
+     * S-11 não traz a dica de deslizar e a dica não se gasta (08e).
+     */
+    fun setNextLesson(available: Boolean) {
+        nextLesson = available
     }
 
     private fun dismissSwipeHint() {
@@ -936,14 +947,19 @@ class LessonStageController(
                 dailyGoal = goal,
             )
         }
-        // A S-11 da 1ª e da 2ª lição concluída no app traz a dica de deslizar (08b). A contagem grava fora do
-        // update; com o guardado já lido, a dica entra junto com a S-11; antes, quando a leitura terminar.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            val hint = SwipeHintRules.shows(swipeHints.lessonCompleted(), screenReader)
-            if (hint) {
-                _state.update { state ->
-                    val done = state.exercise?.takeIf { it.phase == ExercisePhase.FINISHED } ?: return@update state
-                    state.copy(exercise = done.copy(swipeHint = true))
+        // A dica de deslizar (08b, 08e): só na S-11 que pode mostrá-la (sem a meta cumprida nela, com a próxima lição
+        // logo abaixo e sem o leitor de tela), nas 2 primeiras vezes em que ela aparece no app. Só a S-11 que a mostra
+        // conta. A contagem grava fora do update; com o guardado já lido, a dica entra junto com a S-11; antes, quando
+        // a leitura terminar, se a S-11 ainda puder mostrá-la.
+        val goalMet = goal?.metNow == true
+        if (SwipeHintRules.fits(goalMet, nextLesson, screenReader)) {
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                val shown = swipeHints.show { swipeHintStillFits(goalMet) }
+                if (shown) {
+                    _state.update { state ->
+                        val done = state.exercise?.takeIf { it.phase == ExercisePhase.FINISHED } ?: return@update state
+                        state.copy(exercise = done.copy(swipeHint = true))
+                    }
                 }
             }
         }
@@ -974,6 +990,16 @@ class LessonStageController(
             }
         }
     }
+
+    /**
+     * Na hora de contar a dica: a S-11 continua na tela, ainda pode mostrá-la e o feed não começou a deslizar (a dica
+     * que sai ao deslizar não volta para esta lição).
+     */
+    private fun swipeHintStillFits(goalMet: Boolean): Boolean =
+        !exited &&
+            _state.value.exercise?.phase == ExercisePhase.FINISHED &&
+            LessonHold.FEED_DRAG !in holds &&
+            SwipeHintRules.fits(goalMet, nextLesson, screenReader)
 
     private fun showDelivery(delivery: CompletionDelivery) {
         _state.update { it.copy(completionDelivery = delivery) }
