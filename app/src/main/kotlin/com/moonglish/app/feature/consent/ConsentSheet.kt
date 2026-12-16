@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -117,6 +118,8 @@ fun ConsentSheet(
         // índice na própria DragHandle não serve: o Material 3 a envolve num nó que funde os
         // filhos, e o índice do filho se perde na fusão.
         dragHandle = { BottomSheetDefaults.DragHandle() },
+        // O conteúdo fica acima da barra de navegação do sistema, como em toda folha do app (A3).
+        contentWindowInsets = { MoonglishSheetDefaults.contentWindowInsets },
         // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca
         // (MoonglishApp): sem isto, as tags consent_* não viram resource-id para o Maestro.
         modifier =

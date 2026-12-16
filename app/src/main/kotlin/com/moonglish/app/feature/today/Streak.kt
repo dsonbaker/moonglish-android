@@ -17,10 +17,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -88,9 +86,14 @@ import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishCardVariant
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
+import com.moonglish.app.designsystem.component.SheetVisibleBottom
 import com.moonglish.app.designsystem.component.StaleNumbers
 import com.moonglish.app.designsystem.component.StaleNumbersReason
 import com.moonglish.app.designsystem.component.Symbol
+import com.moonglish.app.designsystem.component.liftToSheetBottom
+import com.moonglish.app.designsystem.component.measureSheetBottom
+import com.moonglish.app.designsystem.component.rememberSheetVisibleBottom
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -128,6 +131,9 @@ object StreakTestTags {
     const val SHEET_RETRY = "streak_sheet_retry"
     const val SHEET_FREEZES = "streak_sheet_freezes"
     const val SHEET_CLOSE = "streak_sheet_close"
+
+    /** O rodapé com "Fechar", que sobe até a borda de baixo com o sheet meio aberto (A3). */
+    const val SHEET_FOOTER = "streak_sheet_footer"
 
     fun howItem(index: Int): String = "streak_sheet_how_$index"
 
@@ -332,12 +338,15 @@ internal fun StreakSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = rememberCoroutineScope()
+    val sheetBottom = rememberSheetVisibleBottom()
     MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle() },
+            // Meio aberta, o recuo da barra de navegação vem no rodapé, que sobe até a borda de baixo (A3).
+            contentWindowInsets = { MoonglishSheetDefaults.partialContentWindowInsets },
             // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
             modifier =
                 Modifier
@@ -352,6 +361,7 @@ internal fun StreakSheet(
                 onClose = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
                 shown = shown,
                 onShown = onShown,
+                sheetBottom = sheetBottom,
             )
         }
     }
@@ -362,7 +372,9 @@ private const val STREAK_CONTENT_TRAVERSAL_INDEX = -1f
 
 /**
  * O conteúdo da S-16 sem o sheet, para prévias e testes. [shown] é o último número que o sheet mostrou, lido
- * do aparelho pelo ViewModel; [onShown] guarda o de agora depois da leitura.
+ * do aparelho pelo ViewModel; [onShown] guarda o de agora depois da leitura. Com [sheetBottom] (no sheet), o rodapé
+ * com "Fechar" sobe até a borda de baixo da janela com o sheet meio aberto e cobre, com o recuo da barra de navegação,
+ * o que ficaria atrás dos botões do sistema (ajustes-do-galaxy A3).
  */
 @Composable
 internal fun StreakSheetContent(
@@ -375,6 +387,7 @@ internal fun StreakSheetContent(
     reducedMotion: Boolean = rememberReducedMotion(),
     shown: LastShown = LastShown.NONE,
     onShown: (Int) -> Unit = {},
+    sheetBottom: SheetVisibleBottom? = null,
 ) {
     val title = stringResource(R.string.streak_title)
     // A sequência subiu desde a última vez que o sheet a mostrou: anima uma vez (06b), decidido depois da leitura
@@ -394,6 +407,7 @@ internal fun StreakSheetContent(
         modifier =
             modifier
                 .fillMaxWidth()
+                .then(if (sheetBottom == null) Modifier else Modifier.measureSheetBottom(sheetBottom))
                 .semantics {
                     paneTitle = title
                     isTraversalGroup = true
@@ -432,12 +446,16 @@ internal fun StreakSheetContent(
             StreakFreezes(summary.freezes)
             StreakHowItWorks()
         }
-        // O rodapé acima da barra de gestos do sistema (06b: no Galaxy, o fim do sheet ficava por baixo dela).
+        // O rodapé acima da barra de navegação do sistema (06b; A3: também com o sheet meio aberto, quando sobe até a
+        // borda de baixo e cobre, no fundo do sheet, o conteúdo que ficaria atrás dos botões).
         Box(
             modifier =
                 Modifier
+                    .liftToSheetBottom(sheetBottom)
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.navigationBars)
+                    .testTag(StreakTestTags.SHEET_FOOTER)
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .windowInsetsPadding(MoonglishSheetDefaults.bottomWindowInsets)
                     .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
             contentAlignment = Alignment.CenterEnd,
         ) {

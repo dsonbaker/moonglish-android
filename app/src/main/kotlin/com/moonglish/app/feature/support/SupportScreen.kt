@@ -55,6 +55,7 @@ import com.moonglish.app.data.support.SupportField
 import com.moonglish.app.data.support.SupportFieldError
 import com.moonglish.app.data.support.SupportMessageRules
 import com.moonglish.app.data.support.SupportSubject
+import com.moonglish.app.designsystem.component.BringIntoViewColumn
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -95,7 +96,8 @@ private const val MESSAGE_MIN_LINES = 5
  *   o foco vai para o primeiro campo com erro ([SupportUiState.focusRequest]);
  * - enviando: botão travado com o indicador e "Enviando", lido como mensagem de status; campos só leitura; o voltar da
  *   barra travado (o do sistema, quem chama trava);
- * - erro, sem rede e 429: a faixa acima do botão, anunciada como alerta, com o texto como estava e "Tentar de novo";
+ * - erro, sem rede e 429: a faixa acima do botão, anunciada como alerta, com o texto como estava e "Tentar de novo"; a
+ *   tela rola até a faixa e o botão ficarem inteiros à vista, acima da barra de abas (ajustes-do-galaxy A5);
  * - enviado: o formulário dá lugar à confirmação, com o foco no título e o botão de volta à [origin].
  *
  * Nada fica fixo embaixo: a tela rola inteira, e o `safeDrawing` do [DestinationScaffold] já inclui o teclado.
@@ -177,19 +179,23 @@ private fun SupportForm(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        (state.status as? SupportStatus.Failed)?.let { SupportErrorBanner(it.failure) }
-        val sendingA11y = stringResource(R.string.support_sending_a11y)
-        MoonglishPrimaryButton(
-            text = stringResource(if (state.status is SupportStatus.Failed) R.string.common_retry else R.string.support_send),
-            onClick = onSend,
-            loading = state.sending,
-            loadingText = stringResource(R.string.support_sending),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag(SupportTestTags.SEND)
-                    .semantics { if (state.sending) contentDescription = sendingA11y },
-        )
+        val failure = (state.status as? SupportStatus.Failed)?.failure
+        // Com a faixa de erro, a tela rola até ela e o "Tentar de novo" ficarem inteiros à vista (A5).
+        BringIntoViewColumn(reveal = failure != null, verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
+            failure?.let { SupportErrorBanner(it) }
+            val sendingA11y = stringResource(R.string.support_sending_a11y)
+            MoonglishPrimaryButton(
+                text = stringResource(if (failure != null) R.string.common_retry else R.string.support_send),
+                onClick = onSend,
+                loading = state.sending,
+                loadingText = stringResource(R.string.support_sending),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag(SupportTestTags.SEND)
+                        .semantics { if (state.sending) contentDescription = sendingA11y },
+            )
+        }
     }
 }
 

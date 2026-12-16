@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -47,10 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.findRootCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -89,6 +87,10 @@ import com.moonglish.app.data.lessons.Playback
 import com.moonglish.app.data.lessons.TranscriptCue
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
+import com.moonglish.app.designsystem.component.liftToSheetBottom
+import com.moonglish.app.designsystem.component.measureSheetBottom
+import com.moonglish.app.designsystem.component.rememberSheetVisibleBottom
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -187,6 +189,8 @@ internal fun ErrorExplanationSheet(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle() },
+            // Meio aberta, o recuo da barra de navegação vem no rodapé, que sobe até a borda de baixo (A3).
+            contentWindowInsets = { MoonglishSheetDefaults.partialContentWindowInsets },
             // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
             modifier =
                 modifier
@@ -224,8 +228,9 @@ internal fun ErrorExplanationSheet(
 
 /**
  * O conteúdo da S-10, com a rolagem e o rodapé fixo. Com o sheet parcialmente expandido, a parte de
- * baixo do conteúdo fica fora da tela: "Continuar" sobe até a borda de baixo da tela, por cima do
- * conteúdo, para continuar à vista ([sheetState] nulo nas prévias).
+ * baixo do conteúdo fica fora da tela: o rodapé com "Continuar" sobe até a borda de baixo da tela, por
+ * cima do conteúdo, para continuar à vista, e traz o recuo da barra de navegação, para nada ficar atrás
+ * dos botões do sistema (A3; [sheetState] nulo nas prévias).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -266,18 +271,15 @@ internal fun ErrorExplanationContent(
         if (media.playerIndex == null && closed != null) cardFocus.getOrNull(closed)?.requestFocusAfterFrame()
     }
     // Quanto o rodapé sobe para ficar na borda de baixo da tela com o sheet parcialmente expandido.
-    val hidden = remember { mutableIntStateOf(0) }
+    val sheetBottom = rememberSheetVisibleBottom().takeIf { sheetState != null }
     var footerHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
     Box(
         modifier =
             modifier
                 .fillMaxWidth()
-                .onGloballyPositioned { coordinates ->
-                    val bottom = coordinates.positionInRoot().y + coordinates.size.height
-                    val rootHeight = coordinates.findRootCoordinates().size.height
-                    hidden.intValue = (bottom - rootHeight).toInt().coerceAtLeast(0)
-                }.semantics {
+                .then(if (sheetBottom == null) Modifier else Modifier.measureSheetBottom(sheetBottom))
+                .semantics {
                     paneTitle = answerLine
                     isTraversalGroup = true
                     traversalIndex = EXPLANATION_CONTENT_TRAVERSAL_INDEX
@@ -350,10 +352,11 @@ internal fun ErrorExplanationContent(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset { IntOffset(0, -(if (sheetState == null) 0 else hidden.intValue)) }
+                    .liftToSheetBottom(sheetBottom)
                     .fillMaxWidth()
                     .onSizeChanged { footerHeight = it.height }
                     .background(MaterialTheme.colorScheme.surfaceContainer)
+                    .windowInsetsPadding(MoonglishSheetDefaults.bottomWindowInsets)
                     .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.sm),
         ) {
             MoonglishPrimaryButton(
@@ -370,7 +373,7 @@ internal fun ErrorExplanationContent(
             modifier =
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .offset { IntOffset(0, -((if (sheetState == null) 0 else hidden.intValue) + footerHeight)) },
+                    .offset { IntOffset(0, -((sheetBottom?.hidden ?: 0) + footerHeight)) },
         )
     }
 }

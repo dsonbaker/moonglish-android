@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">Moonglish</string>
 
     <!-- Barra de abas (docs/design/licao/estados.md, seção 7) -->
@@ -954,4 +954,10 @@
     <string name="account_widget_title">Widget na tela inicial</string>
     <string name="account_widget_off">Meta de hoje sem abrir o app</string>
     <string name="account_widget_on">Já está na sua tela inicial</string>
+
+    <!-- Sobrescreve o close_sheet do androidx.compose.ui, que o ModalBottomSheet do Material 3 usa como rótulo do fundo
+         escurecido atrás de toda folha. O TalkBack lia "Fechar planilha" (ajustes-do-galaxy A1). O mesmo texto em
+         values-pt e values-pt-rBR (donottranslate_library_overrides.xml), que vencem as traduções da biblioteca no
+         celular em português. -->
+    <string name="close_sheet" tools:override="true">Fechar</string>
 </resources>

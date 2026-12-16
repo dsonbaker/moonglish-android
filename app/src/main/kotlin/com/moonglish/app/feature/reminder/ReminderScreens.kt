@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -38,8 +37,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.TimePickerDialog
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -78,6 +75,7 @@ import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishCardVariant
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
 import com.moonglish.app.designsystem.component.SettingsGroup
 import com.moonglish.app.designsystem.component.SettingsItem
 import com.moonglish.app.designsystem.component.SettingsSwitchRow
@@ -87,6 +85,7 @@ import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.about.DestinationScaffold
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -383,6 +382,8 @@ fun ReminderSheet(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle() },
+            // O conteúdo fica acima da barra de navegação do sistema, como em toda folha do app (A3).
+            contentWindowInsets = { MoonglishSheetDefaults.contentWindowInsets },
             // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
             modifier =
                 Modifier
@@ -467,12 +468,12 @@ internal fun ReminderSheetContent(
 }
 
 /**
- * S-20 Notificações (estados.md seção 11): barra com voltar e o título; o aviso de bloqueado com "Abrir
+ * S-20 Notificações (estados.md seção 11): no padrão de Ajuda e Sobre ([DestinationScaffold], ajustes-do-galaxy
+ * A4), a barra só com o voltar e o título grande no começo do conteúdo, que rola junto; o aviso de bloqueado com "Abrir
  * ajustes" quando o celular bloqueia; a linha "Lembrete diário" inteira alterna o interruptor
  * (indisponível com o bloqueio); com o lembrete ligado, "Horário" abre o seletor de hora do M3; e a nota do
  * atraso, de até 1 h com a economia de bateria (L29). Sem carregando nem erro de rede: tudo é do aparelho.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun NotificationsScreen(
     state: ReminderUiState,
@@ -485,33 +486,15 @@ fun NotificationsScreen(
     var timeDialogOpen by rememberSaveable { mutableStateOf(false) }
     val on = state.enabled && !state.blocked
     val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    Column(modifier = modifier.fillMaxSize().testTag(ReminderTestTags.NOTIFICATIONS)) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = stringResource(R.string.notifications_title),
-                    style = MoonglishTypography.screenTitle,
-                    modifier = Modifier.semantics { heading() },
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack, modifier = Modifier.testTag(ReminderTestTags.NOTIFICATIONS_BACK)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_arrow_back),
-                        contentDescription = stringResource(R.string.notifications_back_a11y),
-                    )
-                }
-            },
-            colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
-        )
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm),
-            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
-        ) {
+    DestinationScaffold(
+        title = stringResource(R.string.notifications_title),
+        backLabel = stringResource(R.string.notifications_back_a11y),
+        onBack = onBack,
+        screenTag = ReminderTestTags.NOTIFICATIONS,
+        backTag = ReminderTestTags.NOTIFICATIONS_BACK,
+        modifier = modifier,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
             if (state.blocked) {
                 BlockedNotice(
                     body = stringResource(R.string.notifications_blocked_body),

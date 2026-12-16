@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
 import kotlinx.coroutines.launch
 
 /**
@@ -58,6 +59,8 @@ internal fun ChoiceSheet(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         dragHandle = { BottomSheetDefaults.DragHandle() },
+        // O conteúdo fica acima da barra de navegação do sistema, como em toda folha do app (A3).
+        contentWindowInsets = { MoonglishSheetDefaults.contentWindowInsets },
         // A folha abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
         modifier =
             Modifier

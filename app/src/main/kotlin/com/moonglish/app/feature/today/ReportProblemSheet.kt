@@ -72,6 +72,7 @@ import com.moonglish.app.data.reports.CONTENT_REPORT_TEXT_MAX_LENGTH
 import com.moonglish.app.data.reports.ContentReportCategory
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -160,6 +161,8 @@ internal fun ReportProblemSheet(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle() },
+            // O conteúdo fica acima da barra de navegação do sistema, como em toda folha do app (A3).
+            contentWindowInsets = { MoonglishSheetDefaults.contentWindowInsets },
             properties =
                 ModalBottomSheetProperties(
                     shouldDismissOnBackPress = !form.sending,

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Não é uma tradução do app: o texto do app fica todo em values/ (pt-BR). Aqui só sobrescrevemos um texto de
+         biblioteca, o close_sheet do androidx.compose.ui, que o ModalBottomSheet do Material 3 usa como rótulo do fundo
+         escurecido atrás de toda folha. A tradução da biblioteca nesta pasta ("Fechar planilha") vence o values/ do app
+         no celular em português; com o mesmo nome aqui, vence a do app (ajustes-do-galaxy A1). O prefixo
+         donottranslate tira o arquivo da conferência de traduções do lint, que contaria esta pasta como uma tradução
+         do app inteiro. -->
+    <string name="close_sheet" tools:override="true">Fechar</string>
+</resources>

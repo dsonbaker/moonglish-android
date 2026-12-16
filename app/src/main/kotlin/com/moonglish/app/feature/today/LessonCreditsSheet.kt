@@ -41,6 +41,7 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.lessons.Credit
+import com.moonglish.app.designsystem.component.MoonglishSheetDefaults
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -81,6 +82,8 @@ internal fun LessonCreditsSheet(
             sheetState = sheetState,
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             dragHandle = { BottomSheetDefaults.DragHandle() },
+            // O conteúdo fica acima da barra de navegação do sistema, como em toda folha do app (A3).
+            contentWindowInsets = { MoonglishSheetDefaults.contentWindowInsets },
             // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
             modifier =
                 Modifier

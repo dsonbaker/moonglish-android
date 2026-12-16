@@ -44,6 +44,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.isSpecified
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.BringIntoViewColumn
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishSize
@@ -84,7 +85,8 @@ private val BulletSize: Dp = MoonglishSpacing.xs * 3 / 2
  *
  * - Excluindo ([DeleteAccountUiState.busy]): botão travado com o indicador e "Excluindo", anunciado como mensagem de
  *   status; o voltar da barra fica travado (o do sistema, quem chama trava).
- * - Erro e sem internet: a faixa acima do botão, anunciada como alerta, diz que nada foi apagado.
+ * - Erro e sem internet: a faixa acima do botão, anunciada como alerta, diz que nada foi apagado; a tela rola até a
+ *   faixa e o botão ficarem inteiros à vista, acima da barra de abas (ajustes-do-galaxy A5).
  * - Fonte grande: o texto rola e o botão vem no fim dele, sem nada fixo cobrindo o texto.
  */
 @Composable
@@ -111,19 +113,22 @@ fun DeleteAccountScreen(
         BodyText(R.string.delete_restart)
         BodyText(R.string.delete_reports)
         Spacer(Modifier.height(MoonglishSpacing.sm))
-        if (state.failed) DeleteErrorBanner(offline = state.step == DeleteAccountStep.OFFLINE)
-        val deletingA11y = stringResource(R.string.delete_deleting_a11y)
-        MoonglishPrimaryButton(
-            text = stringResource(if (state.failed) R.string.common_retry else R.string.delete_button),
-            onClick = onDeleteClick,
-            loading = state.busy,
-            loadingText = stringResource(R.string.delete_deleting),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag(DeleteAccountTestTags.BUTTON)
-                    .semantics { if (state.busy) contentDescription = deletingA11y },
-        )
+        // Com a faixa de erro, a tela rola até ela e o "Tentar de novo" ficarem inteiros à vista (A5).
+        BringIntoViewColumn(reveal = state.failed, verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+            if (state.failed) DeleteErrorBanner(offline = state.step == DeleteAccountStep.OFFLINE)
+            val deletingA11y = stringResource(R.string.delete_deleting_a11y)
+            MoonglishPrimaryButton(
+                text = stringResource(if (state.failed) R.string.common_retry else R.string.delete_button),
+                onClick = onDeleteClick,
+                loading = state.busy,
+                loadingText = stringResource(R.string.delete_deleting),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .testTag(DeleteAccountTestTags.BUTTON)
+                        .semantics { if (state.busy) contentDescription = deletingA11y },
+            )
+        }
     }
     if (state.confirming) {
         DeleteConfirmDialog(onConfirm = onConfirm, onCancel = onCancel)
