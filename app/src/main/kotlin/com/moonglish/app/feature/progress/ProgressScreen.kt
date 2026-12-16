@@ -20,12 +20,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -33,7 +30,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -62,9 +58,11 @@ import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardSkeleton
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.component.MoonglishTappableCard
+import com.moonglish.app.designsystem.component.ScreenTitle
 import com.moonglish.app.designsystem.component.StaleNumbers
 import com.moonglish.app.designsystem.component.StaleNumbersReason
 import com.moonglish.app.designsystem.component.Symbol
+import com.moonglish.app.designsystem.component.withoutTop
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -136,13 +134,13 @@ private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 fun formatProgressNumber(value: Int): String = NumberFormat.getIntegerInstance(PT_BR).format(value)
 
 /**
- * S-07 Progresso (estados.md seção 9): `LargeTopAppBar` que encolhe na rolagem, no tema do sistema, e o
+ * S-07 Progresso (estados.md seção 9; componentes-cartao-e-abas, P7): no tema do sistema, o título "Progresso"
+ * dentro da tela, logo abaixo da barra de status e rolando com o conteúdo, no mesmo lugar em todos os estados, e o
  * conteúdo do [state]. O bloco da sequência abre a S-16 ([onOpenStreak]); "Tentar de novo" ([onRetry]) busca o
  * progresso de novo; "Ver lições de hoje" ([onSeeTodayLessons]) leva a Hoje. Sem nível CEFR. [streakShown] é o
  * último número de sequência que o bloco mostrou, lido do aparelho pelo ViewModel (06e); [onStreakShown] guarda
  * o de agora depois da leitura.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ProgressScreen(
     state: ProgressUiState,
@@ -153,29 +151,13 @@ fun ProgressScreen(
     streakShown: LastShown = LastShown.NONE,
     onStreakShown: (Int) -> Unit = {},
 ) {
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val colors = MaterialTheme.colorScheme
     Scaffold(
         modifier =
             modifier
                 .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .testTag(ProgressTestTags.SCREEN),
         containerColor = colors.surface,
-        topBar = {
-            // O título grande usa o estilo do próprio LargeTopAppBar: headlineMedium, que é o
-            // typography.screen-title dos tokens; encolhido, vira o título pequeno do M3.
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(R.string.progress_title),
-                        modifier = Modifier.semantics { heading() }.testTag(ProgressTestTags.TITLE),
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface, scrolledContainerColor = colors.surface),
-            )
-        },
     ) { padding ->
         when (state) {
             ProgressUiState.Loading -> ProgressSkeleton(contentPadding = padding)
@@ -194,23 +176,48 @@ fun ProgressScreen(
     }
 }
 
-/** A coluna que rola sob a barra: recuo `space.md` dos lados e entre os grupos. */
+/**
+ * A coluna que rola, em todos os estados (P7): o recuo da barra de status fica fora da rolagem; dentro, `space.md`
+ * acima do título "Progresso", que vem primeiro, e depois o [content], com recuo `space.md` dos lados e entre os itens.
+ */
+@Composable
+private fun ProgressScrollColumn(
+    contentPadding: PaddingValues,
+    content: @Composable () -> Unit,
+) {
+    Column(
+        modifier =
+            Modifier
+                .fillMaxSize()
+                .padding(top = contentPadding.calculateTopPadding())
+                .verticalScroll(rememberScrollState())
+                .padding(contentPadding.withoutTop())
+                .padding(horizontal = MoonglishSpacing.md)
+                .padding(top = MoonglishSpacing.md, bottom = MoonglishSpacing.lg),
+        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
+    ) {
+        // O estilo do título expandido da antiga barra grande: headlineMedium, que é o typography.screen-title.
+        ScreenTitle(
+            text = stringResource(R.string.progress_title),
+            modifier = Modifier.testTag(ProgressTestTags.TITLE),
+        )
+        content()
+    }
+}
+
+/** Os grupos abaixo do título ([modifier] leva a tag do estado): recuo `space.md` entre eles. */
 @Composable
 private fun ProgressColumn(
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    Column(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = MoonglishSpacing.md)
-                .padding(bottom = MoonglishSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
-    ) { content() }
+    ProgressScrollColumn(contentPadding = contentPadding) {
+        Column(
+            modifier = modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
+        ) { content() }
+    }
 }
 
 /**
@@ -710,47 +717,48 @@ private fun ProgressError(
     onRetry: () -> Unit,
     contentPadding: PaddingValues,
 ) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(contentPadding)
-                .padding(horizontal = MoonglishSpacing.lg, vertical = MoonglishSpacing.xl)
-                .testTag(ProgressTestTags.ERROR),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-    ) {
-        // O Lumi pensando parado, decorativo, no lugar do ícone de erro (06b): o título logo abaixo diz o que aconteceu.
-        Mascot(expression = MascotExpression.THINKING, play = false, size = MoonglishSize.touchMin * ERROR_LUMI_SCALE)
+    ProgressScrollColumn(contentPadding = contentPadding) {
+        // Recuo lateral `space.md` da coluna mais `space.sm` aqui: os `space.lg` de antes, a partir da borda.
         Column(
-            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = MoonglishSpacing.sm, vertical = MoonglishSpacing.xl)
+                    .testTag(ProgressTestTags.ERROR),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         ) {
-            Text(
-                text = stringResource(R.string.progress_error_title),
-                style = MoonglishTypography.sectionTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = stringResource(R.string.progress_error_body),
-                style = MoonglishTypography.body,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
+            // O Lumi pensando parado, decorativo, no lugar do ícone de erro (06b): o título logo abaixo diz o que aconteceu.
+            Mascot(expression = MascotExpression.THINKING, play = false, size = MoonglishSize.touchMin * ERROR_LUMI_SCALE)
+            Column(
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+            ) {
+                Text(
+                    text = stringResource(R.string.progress_error_title),
+                    style = MoonglishTypography.sectionTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = stringResource(R.string.progress_error_body),
+                    style = MoonglishTypography.body,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            MoonglishPrimaryButton(
+                text = stringResource(R.string.common_retry),
+                onClick = onRetry,
+                modifier =
+                    Modifier
+                        .padding(top = MoonglishSpacing.sm)
+                        .fillMaxWidth()
+                        .testTag(ProgressTestTags.ERROR_RETRY),
             )
         }
-        MoonglishPrimaryButton(
-            text = stringResource(R.string.common_retry),
-            onClick = onRetry,
-            modifier =
-                Modifier
-                    .padding(top = MoonglishSpacing.sm)
-                    .fillMaxWidth()
-                    .testTag(ProgressTestTags.ERROR_RETRY),
-        )
     }
 }
 

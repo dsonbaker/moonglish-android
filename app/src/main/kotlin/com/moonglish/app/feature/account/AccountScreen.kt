@@ -14,14 +14,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -31,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -44,9 +40,11 @@ import com.moonglish.app.R
 import com.moonglish.app.data.account.AvatarPhase
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.designsystem.component.ScreenTitle
 import com.moonglish.app.designsystem.component.SettingsGroup
 import com.moonglish.app.designsystem.component.SettingsRow
 import com.moonglish.app.designsystem.component.SettingsRowTrailing
+import com.moonglish.app.designsystem.component.withoutTop
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -69,9 +67,10 @@ object AccountGoalTestTags {
 }
 
 /**
- * S-08 Conta com rosto (componentes-cartao-e-abas, H3 e P1 a P6; conta/estados.md): `LargeTopAppBar` "Conta" como no
- * Progresso; o topo com o avatar de fase da lua ([face]`.avatar`), "Aluno Moonglish" e "Plano grátis"; o cartão tocável
- * dos 3 números da S-07, que abre o Progresso ([onOpenProgress]); o cartão tocável da maior sequência, que abre a S-16
+ * S-08 Conta com rosto (componentes-cartao-e-abas, H3 e P1 a P7; conta/estados.md): o título "Conta" dentro da tela,
+ * como no Progresso, logo abaixo da barra de status e rolando com o conteúdo (P7); o topo com o avatar de fase da lua
+ * ([face]`.avatar`), "Aluno Moonglish" e "Plano grátis"; o cartão tocável dos 3 números da S-07, que abre o Progresso
+ * ([onOpenProgress]); o cartão tocável da maior sequência, que abre a S-16
  * ([onOpenStreak]); e os ajustes de sempre, na mesma ordem e com os mesmos destinos, em lista segmentada com o disco do
  * ícone em cada linha (P6), sem divisória.
  *
@@ -89,7 +88,6 @@ object AccountGoalTestTags {
  * Ajuda (S-23, [onOpenHelp]) e Sobre (S-25, [onOpenAbout]); e, no fim, "Excluir conta e dados" (S-27,
  * [onOpenDeleteAccount]), com o mesmo disco das outras linhas, sem parecer alarme.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(
     dailyGoal: Int,
@@ -115,39 +113,32 @@ fun AccountScreen(
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var avatarSheetOpen by rememberSaveable { mutableStateOf(false) }
     val avatarFocus = remember { FocusRequester() }
-    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val colors = MaterialTheme.colorScheme
     Scaffold(
         modifier =
             modifier
                 .fillMaxSize()
-                .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .testTag(AccountScreenTestTags.SCREEN),
         containerColor = colors.surface,
-        topBar = {
-            // O título no mesmo tamanho e lugar do "Progresso" (conta/estados.md, seção 1): as abas só têm ícone.
-            LargeTopAppBar(
-                title = {
-                    Text(
-                        text = stringResource(TopLevelDestination.ACCOUNT.labelRes),
-                        modifier = Modifier.semantics { heading() },
-                    )
-                },
-                scrollBehavior = scrollBehavior,
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface, scrolledContainerColor = colors.surface),
-            )
-        },
     ) { padding ->
+        // Sem barra no topo (P7): o recuo da barra de status fica fora da rolagem; `space.md` acima do título, que rola
+        // com o resto.
         Column(
             modifier =
                 Modifier
                     .fillMaxSize()
+                    .padding(top = padding.calculateTopPadding())
                     .verticalScroll(rememberScrollState())
-                    .padding(padding)
+                    .padding(padding.withoutTop())
                     .padding(horizontal = MoonglishSpacing.md)
-                    .padding(bottom = MoonglishSpacing.lg),
+                    .padding(top = MoonglishSpacing.md, bottom = MoonglishSpacing.lg),
             verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
         ) {
+            // O título no mesmo tamanho do "Progresso" (conta/estados.md, seção 1): as abas só têm ícone.
+            ScreenTitle(
+                text = stringResource(TopLevelDestination.ACCOUNT.labelRes),
+                modifier = Modifier.testTag(AccountScreenTestTags.TITLE),
+            )
             AccountTop(avatar = face.avatar, onAvatarClick = { avatarSheetOpen = true }, avatarFocus = avatarFocus)
             AccountNumbersBlock(numbers = face.numbers, onOpenProgress = onOpenProgress, onRetry = onRetryNumbers)
             RecordCard(longest = face.longestStreak, onOpenStreak = onOpenStreak)
@@ -195,6 +186,9 @@ fun AccountScreen(
 /** Tags estáveis da tela da S-08. */
 object AccountScreenTestTags {
     const val SCREEN = "account_screen"
+
+    /** O título "Conta", primeiro item do conteúdo que rola (P7). */
+    const val TITLE = "account_title"
 }
 
 /** Grupo "Ajuda e informações" (telas da loja, estados.md seção 4): "Ajuda" (S-23) e, depois, "Sobre" (S-25). */
