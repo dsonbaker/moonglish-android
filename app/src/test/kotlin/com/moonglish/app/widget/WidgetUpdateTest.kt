@@ -507,6 +507,8 @@ class WidgetUpdateTest {
         val midnight = receivers.single { it.name == WidgetMidnightReceiver::class.java.name }
         assertFalse("só o alarme do app chega à meia-noite", midnight.exported)
         assertTrue(receivers.any { it.name == MoonglishWidgetProvider::class.java.name })
+        // O médio ("Meta e sequência", spec adicionar-widget P5) também, conferido em WidgetTwoProvidersTest.
+        assertTrue(receivers.any { it.name == MoonglishMediumWidgetProvider::class.java.name })
 
         // widget_info: sem atualização periódica do sistema, 2 x 2 ao adicionar (P4).
         val parser = context.resources.getXml(R.xml.widget_info)

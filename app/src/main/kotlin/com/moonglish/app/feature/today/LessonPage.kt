@@ -186,6 +186,7 @@ import com.moonglish.app.feature.lesson.pageClipStatus
 import com.moonglish.app.feature.lesson.shownInARow
 import com.moonglish.app.feature.reminder.ReminderCardLeaveEffect
 import com.moonglish.app.feature.reminder.ReminderCardSlot
+import com.moonglish.app.feature.widget.WidgetSuggestionSlot
 import com.moonglish.app.media.ClipFrame
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
@@ -314,6 +315,8 @@ object LessonTestTags {
  * `scrim` da S-11, nunca com o exercício aberto. Nula fora de Hoje. [streak] é a sequência na faixa, que
  * abre a S-16; [notice] é o aviso da abertura, logo abaixo da faixa e no lugar do rótulo da etapa enquanto
  * estiver aberto. [reminder] é o card "Ativar lembrete" da S-11, que só aparece na conclusão que o abriu.
+ * [widgetSuggestion] é a sugestão única do widget (adicionar-widget, H3): a S-11 avisa Hoje quando aparece, e o
+ * cartão fica no lugar do card do lembrete só na visita que Hoje escolheu.
  * [streakWeek] é a semana da sequência, para o +1 dia em tela cheia depois da S-11 (06b); [dayUp] é o +1 dia
  * como estado de Hoje (06e, do TodayViewModel), e a S-11 avisa a ele que o +1 dia desta visita é devido.
  * [noLessonCompletedYet]: nenhuma lição concluída no feed (servidor e aparelho). O valor do começo da visita
@@ -350,6 +353,7 @@ fun LessonPage(
     streak: StripStreak? = null,
     notice: NoticeSlot? = null,
     reminder: ReminderCardSlot? = null,
+    widgetSuggestion: WidgetSuggestionSlot? = null,
     noLessonCompletedYet: Boolean = false,
     streakWeek: List<StreakWeekDay> = emptyList(),
     dayUp: StreakDayUpSlot? = null,
@@ -379,6 +383,12 @@ fun LessonPage(
     val shownCompletion = rememberShownCompletion()
     // A primeira lição do app: nenhuma lição concluída quando esta visita começou (guardado com a tela).
     val firstLesson = rememberSaveable(visitId) { noLessonCompletedYet }
+    // A S-11 desta visita apareceu: Hoje decide se ela mostra a sugestão do widget (adicionar-widget, H3).
+    val completionShown = session?.result != null
+    val latestWidgetSuggestion by rememberUpdatedState(widgetSuggestion)
+    LaunchedEffect(visitId, completionShown) {
+        if (completionShown) latestWidgetSuggestion?.onCompletionShown?.invoke(visitId, session?.dailyGoal, firstLesson)
+    }
     if (ready && session.exercise != null) PreloadMascotAnimations()
     // A dica de deslizar da S-11 só vale com a próxima lição logo abaixo (08e): a página encaixada conta à lição.
     val hasNextLesson = onNextLesson != null
@@ -478,6 +488,8 @@ fun LessonPage(
         val result = session?.result
         // O card só na S-11 da conclusão que o abriu, enquanto ele não teve resposta.
         val reminderCard = reminder?.takeIf { session?.dailyGoal?.reminderOffer != null }
+        // A sugestão do widget só na S-11 da visita que a mostra, e nunca junto do card do lembrete (P3).
+        val widgetCard = widgetSuggestion?.takeIf { visitId.isNotEmpty() && it.visitId == visitId && reminderCard == null }
         when {
             exerciseArrangement && session != null -> ExerciseLayout(content, session, topHeight, panelState)
             // S-11 sobre a página, depois que o painel do exercício desceu (seção 12).
@@ -498,6 +510,7 @@ fun LessonPage(
                     goalStrip = dailyGoal,
                     stripStreak = streak?.days,
                     reminder = reminderCard,
+                    widgetOffer = widgetCard,
                     firstLesson = firstLesson,
                     lessonTimeMillis = session?.exercise?.lessonTimeMillis,
                     // A dica de deslizar, decidida e contada pela lição (08b, 08e).

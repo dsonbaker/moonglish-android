@@ -71,9 +71,14 @@ import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
 import com.moonglish.app.feature.lesson.FirstAnswers
 import com.moonglish.app.feature.lesson.InARowCounter
 import com.moonglish.app.feature.lesson.SwipeHintCounter
+import com.moonglish.app.widget.AndroidHomeWidgets
 import com.moonglish.app.widget.DataStoreWidgetIdsStore
+import com.moonglish.app.widget.DataStoreWidgetSuggestionStore
 import com.moonglish.app.widget.DeviceWidgetInputs
+import com.moonglish.app.widget.HomeWidgets
+import com.moonglish.app.widget.WidgetPinResults
 import com.moonglish.app.widget.WidgetPresence
+import com.moonglish.app.widget.WidgetSuggestionStore
 import com.moonglish.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -136,6 +141,11 @@ private val Context.appConfigDataStore: DataStore<Preferences> by preferencesDat
 
 private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreWidgetIdsStore.FILE_NAME,
+)
+
+// Interno só para o teste conferir que a exclusão da conta recebe este arquivo (WidgetSuggestionTest).
+internal val Context.widgetSuggestionDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreWidgetSuggestionStore.FILE_NAME,
 )
 
 private val Context.avatarDataStore: DataStore<Preferences> by preferencesDataStore(
@@ -330,6 +340,18 @@ class AppContainer(
         )
     }
 
+    /** O pedido do sistema para pôr o widget e os widgets na tela (folha S-42, spec adicionar-widget). */
+    val homeWidgets: HomeWidgets by lazy { AndroidHomeWidgets(appContext) }
+
+    /** Os avisos de widget que entrou pela S-42, do [com.moonglish.app.widget.WidgetPinnedReceiver] para a folha. */
+    val widgetPins: WidgetPinResults by lazy { WidgetPinResults() }
+
+    /**
+     * A marca da sugestão do widget já mostrada na S-11 (spec adicionar-widget, H3): só no aparelho, num arquivo próprio;
+     * sai na exclusão da conta com os [localDataStores].
+     */
+    val widgetSuggestionStore: WidgetSuggestionStore by lazy { DataStoreWidgetSuggestionStore(appContext.widgetSuggestionDataStore) }
+
     /**
      * Teste de nível da S-03: começar, responder e renovar a reprodução do trecho de um item. Nada fica guardado
      * no aparelho: o teste vive só na memória da primeira abertura.
@@ -381,6 +403,7 @@ class AppContainer(
                     appConfigDataStore,
                     widgetDataStore,
                     avatarDataStore,
+                    widgetSuggestionDataStore,
                 )
             }
 

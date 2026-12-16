@@ -36,6 +36,7 @@ import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.security.SecretCipher
 import com.moonglish.app.widget.AlarmWidgetMidnight
 import com.moonglish.app.widget.DataStoreWidgetIdsStore
+import com.moonglish.app.widget.DataStoreWidgetSuggestionStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -85,9 +86,10 @@ class LocalDataWipeTest {
         }
 
     /**
-     * Os 14 arquivos DataStore do app (o 14º é o avatar da Conta), com os nomes de verdade, nas pastas deste teste. Os do
-     * [AppContainer] ficam presos às pastas do primeiro teste do Robolectric (o delegate é estático); o
-     * [AppContainer.localDataStores] tem os mesmos 14, conferidos em [theContainerHandsEveryDataStoreToTheWipe].
+     * Os 15 arquivos DataStore do app (o 14º é o avatar da Conta; o 15º, a marca da sugestão do widget, spec
+     * adicionar-widget), com os nomes de verdade, nas pastas deste teste. Os do [AppContainer] ficam presos às pastas do
+     * primeiro teste do Robolectric (o delegate é estático); o [AppContainer.localDataStores] tem os mesmos 15,
+     * conferidos em [theContainerHandsEveryDataStoreToTheWipe].
      */
     private val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dataStores: Map<String, DataStore<Preferences>> =
@@ -106,6 +108,7 @@ class LocalDataWipeTest {
             DataStoreAppConfigStore.FILE_NAME,
             DataStoreWidgetIdsStore.FILE_NAME,
             DataStoreAvatarStore.FILE_NAME,
+            DataStoreWidgetSuggestionStore.FILE_NAME,
         ).associateWith { name -> PreferenceDataStoreFactory.create(scope = dataStoreScope) { context.preferencesDataStoreFile(name) } }
 
     @After

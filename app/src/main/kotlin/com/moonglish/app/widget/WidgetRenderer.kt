@@ -11,6 +11,12 @@ import androidx.core.content.ContextCompat
 import com.moonglish.app.R
 
 /**
+ * A partir desta escala da fonte do celular, o widget usa o desenho de fonte grande: "1 de 3 lições" já não cabe
+ * numa linha do pequeno (prévia, fonte grande). A prévia da folha S-42 segue a mesma regra.
+ */
+internal const val WIDGET_LARGE_FONT_SCALE = 1.3f
+
+/**
  * O widget (S-41) em `RemoteViews`, como na prévia aprovada (hub `docs/design/widget/previa`). Textos e plurais
  * do `strings.xml` (hub `docs/design/widget/textos.md`); a quantidade dos plurais da meta é a meta.
  *
@@ -131,7 +137,7 @@ class WidgetRenderer(
         }
 
     /** Fonte do celular a partir de 130%: "1 de 3 lições" já não cabe numa linha do pequeno (prévia, fonte grande). */
-    fun isLargeFont(): Boolean = resources.configuration.fontScale >= LARGE_FONT_SCALE
+    fun isLargeFont(): Boolean = resources.configuration.fontScale >= WIDGET_LARGE_FONT_SCALE
 
     private fun renderStart(
         views: RemoteViews,
@@ -251,8 +257,6 @@ class WidgetRenderer(
     )
 
     private companion object {
-        const val LARGE_FONT_SCALE = 1.3f
-
         val DOTS =
             listOf(
                 Dot(R.id.widget_dot_1, R.id.widget_dot_1_done, R.id.widget_dot_1_todo),

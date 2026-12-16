@@ -61,12 +61,14 @@
             </intent-filter>
         </receiver>
 
-        <!-- Widget da tela inicial (S-41). Exportado porque o sistema entrega a atualização do widget; hora e
-             fuso mudados são ações protegidas, só o sistema envia. Sem atualização periódica (widget_info). -->
+        <!-- Widget "Meta de hoje" da tela inicial (S-41, o pequeno). Exportado porque o sistema entrega a atualização
+             do widget; hora e fuso mudados são ações protegidas, só o sistema envia, e redesenham os dois widgets.
+             Sem atualização periódica (widget_info). A classe e o nome ficam os mesmos: os widgets já na tela
+             continuam ligados a ele. -->
         <receiver
             android:name=".widget.MoonglishWidgetProvider"
             android:exported="true"
-            android:label="@string/app_name">
+            android:label="@string/widget_small_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="android.intent.action.TIME_SET" />
@@ -76,6 +78,27 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_info" />
         </receiver>
+
+        <!-- Widget "Meta e sequência" (S-41, o médio, spec adicionar-widget P5): o mesmo desenho, com o tamanho
+             padrão de 4 x 2 para o pedido do sistema pôr o médio. Exportado pelo mesmo motivo do outro; a hora e o
+             fuso já chegam pelo "Meta de hoje", que redesenha os dois. -->
+        <receiver
+            android:name=".widget.MoonglishMediumWidgetProvider"
+            android:exported="true"
+            android:label="@string/widget_medium_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_info_medium" />
+        </receiver>
+
+        <!-- O aviso de que o widget pedido pela S-42 entrou na tela inicial: só o PendingIntent do próprio app, que
+             a launcher devolve, chega aqui, então não é exportado. -->
+        <receiver
+            android:name=".widget.WidgetPinnedReceiver"
+            android:exported="false" />
 
         <!-- Meia-noite do widget: só o alarme do próprio app (PendingIntent) chega aqui, então não é exportado. -->
         <receiver

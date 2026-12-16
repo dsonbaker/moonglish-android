@@ -58,6 +58,7 @@ import com.moonglish.app.feature.progress.ProgressViewModel
 import com.moonglish.app.feature.reminder.ReminderTestTags
 import com.moonglish.app.feature.today.StreakTestTags
 import com.moonglish.app.feature.today.TodayViewModel
+import com.moonglish.app.feature.widget.AddWidgetTestTags
 import com.moonglish.app.navigation.MoonglishApp
 import com.moonglish.app.navigation.TopLevelDestination
 import com.moonglish.app.testing.FakeConnectivityMonitor
@@ -132,6 +133,7 @@ class AccountScreenTest {
                         onOpenDeleteAccount = { opened += "S-27" },
                         onOpenHelp = { opened += "S-23" },
                         onOpenDataRequest = { opened += "S-24" },
+                        onOpenWidget = { opened += "S-42" },
                     )
                 }
             }
@@ -321,6 +323,7 @@ class AccountScreenTest {
             listOf(
                 AccountGoalTestTags.GOAL_ROW to null,
                 ReminderTestTags.ACCOUNT_ROW to "S-20",
+                AddWidgetTestTags.ACCOUNT_ROW to "S-42",
                 AccountTestTags.ANALYTICS_TOGGLE to null,
                 AccountTestTags.DATA_REQUEST to "S-24",
                 ComingSoonTestTags.PRIVACY_POLICY to "S-29",
@@ -347,7 +350,7 @@ class AccountScreenTest {
             if (destination != null) row.performClick()
         }
 
-        assertEquals(listOf("S-20", "S-24", "S-29", "S-23", "S-25", "S-27"), opened)
+        assertEquals(listOf("S-20", "S-42", "S-24", "S-29", "S-23", "S-25", "S-27"), opened)
     }
 
     // Seta no fim da linha
@@ -391,7 +394,7 @@ class AccountScreenTest {
         setAccount(withUse)
         val groups =
             listOf(
-                listOf(AccountGoalTestTags.GOAL_ROW, ReminderTestTags.ACCOUNT_ROW),
+                listOf(AccountGoalTestTags.GOAL_ROW, ReminderTestTags.ACCOUNT_ROW, AddWidgetTestTags.ACCOUNT_ROW),
                 listOf(AccountTestTags.ANALYTICS_TOGGLE, AccountTestTags.DATA_REQUEST, ComingSoonTestTags.PRIVACY_POLICY),
                 listOf(AccountTestTags.HELP, AccountTestTags.ABOUT),
             )
@@ -445,7 +448,8 @@ class AccountScreenTest {
         node(AccountFaceTestTags.NUMBERS).assertHeightIsAtLeast(MoonglishSize.touchMin).assertWidthIsAtLeast(MoonglishSize.touchMin)
         node(AccountFaceTestTags.RECORD).assertHeightIsAtLeast(MoonglishSize.touchMin)
         composeRule.onAllNodesWithTag(SettingsRowTestTags.LEADING_ICON, useUnmergedTree = true).fetchSemanticsNodes().also {
-            assertEquals("um disco por linha de ajuste", 8, it.size)
+            // 9 com o "Widget na tela inicial" (spec adicionar-widget).
+            assertEquals("um disco por linha de ajuste", 9, it.size)
         }
     }
 

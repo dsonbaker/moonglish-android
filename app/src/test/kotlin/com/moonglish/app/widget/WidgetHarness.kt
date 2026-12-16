@@ -35,19 +35,38 @@ class MovableClock(
 internal object WidgetHarness {
     fun widgets(context: Context): ShadowAppWidgetManager = shadowOf(AppWidgetManager.getInstance(context))
 
-    /** Põe um widget do Moonglish na tela inicial falsa; o sistema pede a primeira atualização ao provedor. */
-    fun addWidget(context: Context): Int = widgets(context).createWidget(MoonglishWidgetProvider::class.java, R.layout.widget_small)
+    /**
+     * Põe um widget do Moonglish na tela inicial falsa; o sistema pede a primeira atualização ao provedor. [entered] é o
+     * widget da lista do celular: "Meta de hoje" (o pequeno, o provedor de sempre) ou "Meta e sequência" (o médio).
+     */
+    fun addWidget(
+        context: Context,
+        entered: WidgetSize = WidgetSize.SMALL,
+    ): Int =
+        widgets(context).createWidget(
+            WidgetProviders.providerFor(entered),
+            if (entered == WidgetSize.SMALL) R.layout.widget_small else R.layout.widget_medium,
+        )
 
-    /** Os widgets do Moonglish na tela inicial falsa, como o sistema responde ao app. */
+    /** Os widgets do Moonglish na tela inicial falsa, dos dois provedores, como o sistema responde ao app. */
     fun idsOnScreen(context: Context): Set<Int> =
-        AppWidgetManager
-            .getInstance(context)
-            .getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
-            .toSet()
+        WidgetSize.entries
+            .flatMap { size ->
+                AppWidgetManager
+                    .getInstance(context)
+                    .getAppWidgetIds(ComponentName(context, WidgetProviders.providerFor(size)))
+                    .toList()
+            }.toSet()
+
+    /** Os widgets de um provedor só ([provider]) na tela inicial falsa. */
+    private fun idsOf(
+        context: Context,
+        provider: Class<*>,
+    ): IntArray = AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, provider))
 
     /**
      * O aluno tira o widget [id] da tela inicial falsa, como o sistema faz: o widget sai da lista de
-     * `getAppWidgetIds` e só depois o provedor recebe `APPWIDGET_DELETED` e, se era o último,
+     * `getAppWidgetIds` e só depois o provedor dele recebe `APPWIDGET_DELETED` e, se era o último daquele provedor,
      * `APPWIDGET_DISABLED`. O Robolectric não tem a remoção: o widget sai da tabela dele por reflexão.
      */
     fun removeWidget(
@@ -55,6 +74,7 @@ internal object WidgetHarness {
         id: Int,
     ) {
         val shadow = widgets(context)
+        val provider = shadow.getAppWidgetProviderFor(id).javaClass
         val infos =
             shadow.javaClass
                 .getDeclaredField("widgetInfos")
@@ -64,11 +84,11 @@ internal object WidgetHarness {
         while (keys.hasNext()) if (keys.next() == id) keys.remove()
         context.sendBroadcast(
             Intent(AppWidgetManager.ACTION_APPWIDGET_DELETED)
-                .setClass(context, MoonglishWidgetProvider::class.java)
+                .setClass(context, provider)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id),
         )
-        if (idsOnScreen(context).isEmpty()) {
-            context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_DISABLED).setClass(context, MoonglishWidgetProvider::class.java))
+        if (idsOf(context, provider).isEmpty()) {
+            context.sendBroadcast(Intent(AppWidgetManager.ACTION_APPWIDGET_DISABLED).setClass(context, provider))
         }
         shadowOf(Looper.getMainLooper()).idle()
     }

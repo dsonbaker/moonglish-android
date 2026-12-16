@@ -902,4 +902,46 @@
     <!-- %1$s = app_name. -->
     <string name="widget_a11y_name" translatable="false">%1$s.</string>
     <string name="widget_a11y_join" translatable="false">%1$s %2$s</string>
+
+    <!-- Os dois widgets na lista do celular (spec adicionar-widget, P5): o pequeno, só a meta, e o médio, com a
+         sequência e o botão da lição. Mesmo desenho; cada um com o seu tamanho ao entrar na tela inicial. -->
+    <string name="widget_small_name">Meta de hoje</string>
+    <string name="widget_small_description">Meta de hoje na tela inicial.</string>
+    <string name="widget_medium_name">Meta e sequência</string>
+
+    <!-- S-42 Adicionar widget (hub docs/design/adicionar-widget/textos.md, mesmas chaves). -->
+    <string name="widget_add_title">Widget na tela inicial</string>
+    <string name="widget_add_body">Veja a meta de hoje na tela inicial do celular, sem abrir o app. Escolha um tamanho.</string>
+    <string name="widget_add_body_has_widget">Você já tem o widget na tela inicial. Dá para pôr outro tamanho também.</string>
+    <string name="widget_add_small_title">Pequeno</string>
+    <string name="widget_add_small_body">Só a meta de hoje. Ocupa o lugar de 4 ícones.</string>
+    <string name="widget_add_medium_title">Médio</string>
+    <string name="widget_add_medium_body">Meta, sequência e o botão da lição. Ocupa o lugar de 8 ícones.</string>
+    <string name="widget_add_small_button">Adicionar o pequeno</string>
+    <string name="widget_add_medium_button">Adicionar o médio</string>
+    <string name="widget_add_small_button_a11y">Adicionar o widget pequeno</string>
+    <string name="widget_add_medium_button_a11y">Adicionar o widget médio</string>
+    <!-- %1$s = a frase do widget para o estado (widget_goal_a11y ou widget_goal_met_a11y; no médio, mais
+         widget_streak_a11y com 1 dia ou mais, juntas por widget_a11y_join). -->
+    <string name="widget_add_preview_small_a11y">Prévia do widget pequeno. %1$s</string>
+    <string name="widget_add_preview_medium_a11y">Prévia do widget médio. %1$s</string>
+    <string name="widget_add_steps_title">Como pôr o widget</string>
+    <string name="widget_add_steps_body">Este celular não deixa o app pôr o widget sozinho. Dá para pôr em 3 passos.</string>
+    <string name="widget_add_step_1">Segure o dedo num espaço vazio da tela inicial.</string>
+    <string name="widget_add_step_2">Toque em Widgets.</string>
+    <string name="widget_add_step_3">Procure Moonglish e escolha o tamanho.</string>
+    <string name="widget_add_sizes_label">Os tamanhos</string>
+    <string name="widget_add_done_title">O widget está na sua tela inicial</string>
+    <string name="widget_add_done_small">O pequeno mostra a meta de hoje e muda sozinho quando você faz uma lição.</string>
+    <string name="widget_add_done_medium">O médio mostra a meta de hoje e a sequência e muda sozinho quando você faz uma lição.</string>
+    <string name="widget_add_done_button">Fechar</string>
+    <!-- Sugestão única na S-11, depois da meta cumprida. -->
+    <string name="widget_add_offer_title">Widget na tela inicial</string>
+    <string name="widget_add_offer_body">Veja a meta de hoje e a sequência na tela inicial do celular, sem abrir o app.</string>
+    <string name="widget_add_offer_open">Ver os tamanhos</string>
+    <string name="widget_add_offer_later">Agora não</string>
+    <!-- Linha da Conta (S-08), grupo Prática diária. -->
+    <string name="account_widget_title">Widget na tela inicial</string>
+    <string name="account_widget_off">Meta de hoje sem abrir o app</string>
+    <string name="account_widget_on">Já está na sua tela inicial</string>
 </resources>

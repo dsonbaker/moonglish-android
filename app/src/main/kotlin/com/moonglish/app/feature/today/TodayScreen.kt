@@ -94,6 +94,7 @@ import com.moonglish.app.feature.lesson.LessonDetailState
 import com.moonglish.app.feature.lesson.LessonFeedState
 import com.moonglish.app.feature.lesson.LessonTiming
 import com.moonglish.app.feature.reminder.ReminderCardSlot
+import com.moonglish.app.feature.widget.WidgetSuggestionSlot
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
@@ -160,6 +161,8 @@ private const val REDO_KEY_PREFIX = "today_redo_"
  *
  * Lembrete diário (ticket 04): [lessonReminder] é o card "Ativar lembrete" da S-11 da 2ª conclusão, e
  * [goalReminder], a oferta única na página "Meta do dia cumprida" de outro dia, para quem recusou.
+ *
+ * Widget pelo app (spec adicionar-widget): [widgetSuggestion] é a sugestão única do widget na S-11 da meta cumprida.
  */
 @Composable
 fun TodayScreen(
@@ -188,6 +191,7 @@ fun TodayScreen(
     onNoticeDismiss: () -> Unit = {},
     lessonReminder: ReminderCardSlot? = null,
     goalReminder: ReminderCardSlot? = null,
+    widgetSuggestion: WidgetSuggestionSlot? = null,
 ) {
     val screenReader = rememberScreenReaderEnabled()
     LaunchedEffect(screenReader) { lessonActions.onScreenReaderChanged(screenReader) }
@@ -243,6 +247,7 @@ fun TodayScreen(
                         onNoticeDismiss = onNoticeDismiss,
                         lessonReminder = lessonReminder,
                         goalReminder = goalReminder,
+                        widgetSuggestion = widgetSuggestion,
                     )
                 // Nos estados de Hoje, a faixa da meta com os números da última vez, e o estado abaixo dela
                 // (no feed, cada página tem a sua).
@@ -326,6 +331,7 @@ private fun TodayFeed(
     lessonReminder: ReminderCardSlot?,
     goalReminder: ReminderCardSlot?,
     modifier: Modifier = Modifier,
+    widgetSuggestion: WidgetSuggestionSlot? = null,
     streakWeek: List<StreakWeekDay> = emptyList(),
     dayUp: StreakDayUpSlot? = null,
 ) {
@@ -580,6 +586,7 @@ private fun TodayFeed(
                     streak = streak,
                     notice = notice.takeIf { page == noticePage },
                     reminder = lessonReminder,
+                    widgetSuggestion = widgetSuggestion,
                     noLessonCompletedYet = feed.lessons.noneCompleted(),
                     streakWeek = streakWeek,
                     dayUp = dayUp,

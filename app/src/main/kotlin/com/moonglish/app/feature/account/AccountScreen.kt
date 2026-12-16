@@ -55,6 +55,7 @@ import com.moonglish.app.feature.progress.ProgressStaleNotice
 import com.moonglish.app.feature.reminder.NotificationsValue
 import com.moonglish.app.feature.reminder.ReminderTestTags
 import com.moonglish.app.feature.reminder.notificationsValueText
+import com.moonglish.app.feature.widget.AddWidgetTestTags
 import com.moonglish.app.navigation.TopLevelDestination
 
 /** Tags estáveis da Meta diária em Conta. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
@@ -80,7 +81,9 @@ object AccountGoalTestTags {
  * ([onAvatarSelect]) e o foco volta ao avatar.
  *
  * Os ajustes (estados.md do Progresso diário, seção 10; telas da loja, estados.md seção 4): "Prática diária" com a Meta
- * diária (sheet com 3 opções que aplica na hora, [onDailyGoalChange]) e "Notificações" (S-20, [onOpenNotifications]);
+ * diária (sheet com 3 opções que aplica na hora, [onDailyGoalChange]), "Notificações" (S-20, [onOpenNotifications]) e
+ * "Widget na tela inicial" (spec adicionar-widget: abre a folha S-42, [onOpenWidget]; o apoio diz se já há widget na
+ * tela, [widgetOnScreen]);
  * "Privacidade e dados" (S-22, P2 A) com a Análise de uso, o pedido de cópia ou correção dos dados (S-24,
  * [onOpenDataRequest]) e a Política ([onOpenPrivacyPolicy]; sem ela, a linha some, P-D2); "Ajuda e informações" com
  * Ajuda (S-23, [onOpenHelp]) e Sobre (S-25, [onOpenAbout]); e, no fim, "Excluir conta e dados" (S-27,
@@ -106,6 +109,8 @@ fun AccountScreen(
     onOpenDeleteAccount: () -> Unit = {},
     onOpenHelp: () -> Unit = {},
     onOpenDataRequest: () -> Unit = {},
+    widgetOnScreen: Boolean = false,
+    onOpenWidget: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var avatarSheetOpen by rememberSaveable { mutableStateOf(false) }
@@ -152,6 +157,8 @@ fun AccountScreen(
                     onOpenGoal = { sheetOpen = true },
                     notifications = notifications,
                     onOpenNotifications = onOpenNotifications,
+                    widgetOnScreen = widgetOnScreen,
+                    onOpenWidget = onOpenWidget,
                 )
                 AccountPrivacySection(
                     analyticsEnabled = analyticsEnabled,
@@ -238,9 +245,11 @@ private fun AccountDeleteSection(onOpenDeleteAccount: () -> Unit) {
 }
 
 /**
- * Grupo "Prática diária": a linha "Meta diária" e a linha "Notificações" (ticket 04), cada uma com o valor
- * embaixo do rótulo (que cabe com fonte grande). "Notificações" diz o estado do lembrete ("Desligadas",
- * "Lembrete às 19:30" ou "Bloqueadas no celular") e abre a S-20.
+ * Grupo "Prática diária": a linha "Meta diária", a linha "Notificações" (ticket 04) e a linha "Widget na tela
+ * inicial" (spec adicionar-widget), cada uma com o valor embaixo do rótulo (que cabe com fonte grande).
+ * "Notificações" diz o estado do lembrete ("Desligadas", "Lembrete às 19:30" ou "Bloqueadas no celular") e abre a
+ * S-20. "Widget na tela inicial" diz "Meta de hoje sem abrir o app" ou, com um widget na tela ([widgetOnScreen]), "Já
+ * está na sua tela inicial", e sempre abre a S-42, que deixa pôr outro. Sem ponto, selo nem marca de feito.
  */
 @Composable
 private fun DailyPracticeSection(
@@ -248,6 +257,8 @@ private fun DailyPracticeSection(
     onOpenGoal: () -> Unit,
     notifications: NotificationsValue,
     onOpenNotifications: () -> Unit,
+    widgetOnScreen: Boolean,
+    onOpenWidget: () -> Unit,
 ) {
     val goalValue = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal)
     val notificationsValue = notificationsValueText(notifications)
@@ -270,6 +281,16 @@ private fun DailyPracticeSection(
                 onClick = onOpenNotifications,
                 leadingIcon = R.drawable.ic_settings_notifications,
                 modifier = Modifier.testTag(ReminderTestTags.ACCOUNT_ROW),
+            )
+        }
+        item(key = AddWidgetTestTags.ACCOUNT_ROW) {
+            SettingsRow(
+                title = stringResource(R.string.account_widget_title),
+                supporting = stringResource(if (widgetOnScreen) R.string.account_widget_on else R.string.account_widget_off),
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenWidget,
+                leadingIcon = R.drawable.ic_settings_widgets,
+                modifier = Modifier.testTag(AddWidgetTestTags.ACCOUNT_ROW),
             )
         }
     }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Widget "Meta e sequência" (S-41, médio, spec adicionar-widget P5): o mesmo desenho do "Meta de hoje"
+    (widget_info), com outro tamanho padrão, 4 x 2, para o pedido do sistema (requestPinAppWidget) pôr o médio.
+    Redimensionável até o pequeno, como o outro. Sem atualização periódica: o app redesenha os dois juntos.
+    O tamanho padrão no Android 8 a 11 é o mínimo (minWidth x minHeight): 4 x 2 células pela conta do Android
+    para widgets (70 dp por célula menos 30 dp).
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_description"
+    android:initialLayout="@layout/widget_medium"
+    android:minHeight="@dimen/widget_min_size"
+    android:minResizeHeight="@dimen/widget_min_size"
+    android:minResizeWidth="@dimen/widget_min_size"
+    android:minWidth="@dimen/widget_medium_default_width"
+    android:previewImage="@drawable/ill_lumi_neutro"
+    android:previewLayout="@layout/widget_medium"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

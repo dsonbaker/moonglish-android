@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Medidas da folha S-42 Adicionar widget (hub docs/design/adicionar-widget/estados.md, seções 2 e 3) que não
+    são token. As prévias ficam no tamanho de verdade do widget no Galaxy A26 (prévia aprovada, P1): o pequeno
+    160 x 160 dp e o médio 336 x 160 dp; com a folha mais estreita que o médio mais o palco, a prévia encolhe
+    inteira, sem mudar o desenho. O resto do desenho usa as medidas do próprio widget (widget_dimens.xml).
+-->
+<resources>
+    <dimen name="add_widget_preview_small_width">160dp</dimen>
+    <dimen name="add_widget_preview_medium_width">336dp</dimen>
+    <dimen name="add_widget_preview_height">160dp</dimen>
+    <!-- O disco do número de cada passo: 28 dp; com a fonte grande, 36 dp (cresce com o texto). -->
+    <dimen name="add_widget_step_disc">28dp</dimen>
+    <dimen name="add_widget_step_disc_large_font">36dp</dimen>
+</resources>

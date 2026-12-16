@@ -52,4 +52,11 @@
         que isso (fonte maior que a padrão), a meta quebra em duas linhas antes de cortar.
     -->
     <dimen name="widget_medium_min_width">312dp</dimen>
+
+    <!--
+        Tamanho padrão do widget "Meta e sequência" (médio, spec adicionar-widget P5) no Android 8 a 11, que não
+        lê targetCellWidth: 4 células pela conta do Android para widgets (70 dp por célula menos 30 dp). Não é
+        token: é a regra do sistema, como widget_min_size.
+    -->
+    <dimen name="widget_medium_default_width">250dp</dimen>
 </resources>

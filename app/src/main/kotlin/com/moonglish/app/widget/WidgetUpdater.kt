@@ -3,7 +3,6 @@ package com.moonglish.app.widget
 import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -110,7 +109,10 @@ class AlarmWidgetMidnight(
  *
  * Pequeno ou médio pelo tamanho que o launcher dá ao widget ([WidgetSizeRules]): no Android 12 ou mais novo
  * ([responsiveLayouts]), os dois desenhos vão juntos e o launcher escolhe; antes dele, um desenho por widget,
- * pelas medidas do launcher.
+ * pelas medidas do launcher (sem elas, o tamanho com que o widget entrou).
+ *
+ * Os widgets são os dos dois provedores ([WidgetProviders], spec adicionar-widget P5): "Meta de hoje" e "Meta e
+ * sequência", com o mesmo desenho. Ids, remoção e o último widget fora da tela contam os dois juntos.
  *
  * Sem widget na tela, não lê nada e tira o alarme da meia-noite. Antes do teste de nível o widget não depende do
  * dia, e também fica sem alarme. Um redesenho por vez; o dia é o do [clock] no fuso [zone] lido a cada vez.
@@ -244,17 +246,35 @@ class WidgetUpdater(
         }
     }
 
+    /**
+     * O que o widget mostraria agora, com os mesmos dados do aparelho, o mesmo dia e o mesmo fuso do redesenho: a
+     * prévia da folha S-42 (spec adicionar-widget, H1). Dado ilegível vira o estado inicial, como no widget. Lê em
+     * [ioDispatcher], como o redesenho.
+     */
+    suspend fun currentState(): WidgetState = withContext(ioDispatcher) { WidgetStateRules.stateOf(readInputs(), clock.instant(), zone()) }
+
     /** O toque no widget ou no botão abriu o app ([com.moonglish.app.MainActivity]): `widget_opened`. */
     fun onOpened() {
         scope.launch { presence.onOpened() }
     }
 
-    /** Os ids dos widgets do Moonglish que o sistema mostra agora (vazio sem o serviço de widgets). Chamada ao sistema. */
-    private fun widgetIds(): IntArray =
-        AppWidgetManager
-            .getInstance(context)
-            ?.getAppWidgetIds(ComponentName(context, MoonglishWidgetProvider::class.java))
-            ?: IntArray(0)
+    /**
+     * Os ids dos widgets do Moonglish que o sistema mostra agora, dos dois provedores (vazio sem o serviço de
+     * widgets). Chamada ao sistema.
+     */
+    private fun widgetIds(): IntArray {
+        val manager = AppWidgetManager.getInstance(context) ?: return IntArray(0)
+        return WidgetProviders.ids(context, manager)
+    }
+
+    private suspend fun readInputs(): WidgetInputs =
+        try {
+            inputs.read()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            WidgetInputs.UNREADABLE
+        }
 
     /** Redesenha e devolve os ids dos widgets na tela, fora da thread de quem chamou ([ioDispatcher]). */
     private suspend fun redraw(): IntArray = withContext(ioDispatcher) { draw() }
@@ -267,14 +287,7 @@ class WidgetUpdater(
             midnight.cancel()
             return ids
         }
-        val read =
-            try {
-                fixed ?: inputs.read()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                WidgetInputs.UNREADABLE
-            }
+        val read = fixed ?: readInputs()
         val now = clock.instant()
         val zone = zone()
         val state = WidgetStateRules.stateOf(read, now, zone)
@@ -282,9 +295,12 @@ class WidgetUpdater(
         if (responsiveLayouts && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             manager.updateAppWidget(ids, renderer.renderResponsive(state, largeFont))
         } else {
-            ids.forEach { id ->
-                val size = WidgetSizeRules.sizeFromOptions(manager.getAppWidgetOptions(id), context.resources)
-                manager.updateAppWidget(id, renderer.renderFor(size, state, largeFont))
+            // Sem as medidas do launcher, cada widget fica no tamanho com que entrou (o do provedor dele).
+            WidgetSize.entries.forEach { entered ->
+                WidgetProviders.ids(context, manager, entered).forEach { id ->
+                    val size = WidgetSizeRules.sizeFromOptions(manager.getAppWidgetOptions(id), context.resources, unknown = entered)
+                    manager.updateAppWidget(id, renderer.renderFor(size, state, largeFont))
+                }
             }
         }
         if (state is WidgetState.Goal) midnight.schedule(WidgetStateRules.nextMidnight(now, zone)) else midnight.cancel()

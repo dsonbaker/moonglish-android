@@ -125,6 +125,10 @@ import com.moonglish.app.feature.today.StreakDayUpSlot
 import com.moonglish.app.feature.today.StreakSheet
 import com.moonglish.app.feature.today.TodayScreen
 import com.moonglish.app.feature.today.TodayViewModel
+import com.moonglish.app.feature.widget.AddWidgetSheet
+import com.moonglish.app.feature.widget.AddWidgetViewModel
+import com.moonglish.app.feature.widget.WidgetOrigin
+import com.moonglish.app.feature.widget.WidgetSuggestionSlot
 import com.moonglish.app.links.EmailOpenResult
 import com.moonglish.app.links.EmailOpener
 import com.moonglish.app.links.LinkOpenResult
@@ -176,6 +180,10 @@ object MoonglishAppTestTags {
  * ([emailOpener]; sem app de e-mail, o endereço é copiado e uma snackbar avisa) e a S-24 com o assunto Ajuda. O pedido
  * de dados da Privacidade abre a S-24 com Meus dados. A S-24 é do [supportViewModel]: o voltar fica travado durante o
  * envio, e o rascunho fica guardado ao sair (P7 A).
+ *
+ * Widget pelo app (spec adicionar-widget): a linha "Widget na tela inicial" da Conta e a sugestão única da S-11 abrem a
+ * folha S-42 ([addWidgetViewModel]), no tema do sistema, por cima da aba. Na volta ao app, os widgets na tela são lidos
+ * de novo.
  */
 @Composable
 fun MoonglishApp(
@@ -191,6 +199,7 @@ fun MoonglishApp(
     appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
     deleteAccountViewModel: DeleteAccountViewModel = viewModel(factory = DeleteAccountViewModel.Factory),
     supportViewModel: SupportViewModel = viewModel(factory = SupportViewModel.Factory),
+    addWidgetViewModel: AddWidgetViewModel = viewModel(factory = AddWidgetViewModel.Factory),
     emailOpener: EmailOpener = rememberEmailOpener(),
     appVersion: AppVersion = AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
     todayOpens: Int = 0,
@@ -300,6 +309,7 @@ fun MoonglishApp(
     val explanationSurface by lessonViewModel.explanationSurface.collectAsStateWithLifecycle()
     val firstFramePages by lessonViewModel.firstFramePages.collectAsStateWithLifecycle()
     val reminderState by reminderViewModel.uiState.collectAsStateWithLifecycle()
+    val addWidgetState by addWidgetViewModel.uiState.collectAsStateWithLifecycle()
     // Guardado como o feed guarda o último pedido atendido: recriar a tela não vira um pedido novo.
     var todayReselectRequests by rememberSaveable { mutableIntStateOf(0) }
     var todayFocusRequests by remember { mutableIntStateOf(0) }
@@ -325,7 +335,11 @@ fun MoonglishApp(
         todayViewModel.onForeground()
     }
     // A volta dos ajustes do sistema (S-38) ou de outro app: a permissão de notificação é lida de novo.
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { reminderViewModel.refresh(notificationRationale()) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        reminderViewModel.refresh(notificationRationale())
+        // O aluno pode ter posto ou tirado um widget na tela inicial: a linha da Conta e a sugestão leem de novo.
+        addWidgetViewModel.refresh()
+    }
 
     // Lembrete diário (ticket 04). O pedido de POST_NOTIFICATIONS só sai depois do toque em "Ativar lembrete"
     // na S-21, nunca na abertura (OB-02).
@@ -390,6 +404,17 @@ fun MoonglishApp(
             }
         }
 
+    // A sugestão única do widget na S-11 (adicionar-widget, H3): Hoje decide pela visita da S-11 que apareceu.
+    val widgetSuggestion =
+        remember(addWidgetState.suggestionVisit, addWidgetViewModel) {
+            WidgetSuggestionSlot(
+                visitId = addWidgetState.suggestionVisit,
+                onCompletionShown = addWidgetViewModel::onCompletionShown,
+                onOpen = addWidgetViewModel::onSuggestionOpen,
+                onLater = addWidgetViewModel::onSuggestionLater,
+            )
+        }
+
     LaunchedEffect(consentState.saveFailed) {
         if (consentState.saveFailed) {
             // No escopo da tela: consumir o erro muda a chave deste efeito, e a snackbar não pode
@@ -428,6 +453,7 @@ fun MoonglishApp(
                     onNoticeDismiss = todayViewModel::onNoticeDismissed,
                     lessonReminder = lessonReminder,
                     goalReminder = goalReminder,
+                    widgetSuggestion = widgetSuggestion,
                 )
             }
             entry(TopLevelDestination.FRIENDS.route) {
@@ -471,6 +497,8 @@ fun MoonglishApp(
                     onOpenDeleteAccount = { navigator.navigate(DeleteAccountRoute) },
                     onOpenHelp = { navigator.navigate(HelpRoute) },
                     onOpenDataRequest = { openSupport(SupportOrigin.MY_DATA) },
+                    widgetOnScreen = addWidgetState.hasWidget,
+                    onOpenWidget = { addWidgetViewModel.openSheet(WidgetOrigin.ACCOUNT) },
                 )
             }
             entry(HelpRoute) {
@@ -644,6 +672,16 @@ fun MoonglishApp(
             onEnable = reminderViewModel::onSheetEnable,
             onDismiss = reminderViewModel::onSheetDismiss,
             onOpenSettings = openNotificationSettings,
+        )
+    }
+
+    // S-42 Adicionar widget, no tema do sistema, aberta pela Conta ou pela sugestão da S-11.
+    addWidgetState.sheet?.let { sheet ->
+        AddWidgetSheet(
+            sheet = sheet,
+            hasWidget = addWidgetState.hasWidget,
+            onAdd = addWidgetViewModel::onAdd,
+            onDismiss = addWidgetViewModel::onSheetDismiss,
         )
     }
 

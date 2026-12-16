@@ -35,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -80,7 +81,10 @@ import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.LessonResult
 import com.moonglish.app.feature.reminder.ReminderCardSlot
 import com.moonglish.app.feature.reminder.ReminderOfferCard
+import com.moonglish.app.feature.widget.WidgetOfferCard
+import com.moonglish.app.feature.widget.WidgetSuggestionSlot
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -166,6 +170,7 @@ internal fun LessonCompletedLayout(
     stripStreak: Int? = null,
     lastLessonNote: Boolean = true,
     reminder: ReminderCardSlot? = null,
+    widgetOffer: WidgetSuggestionSlot? = null,
     firstLesson: Boolean = false,
     lessonTimeMillis: Long? = null,
     swipeHint: Boolean = false,
@@ -246,6 +251,7 @@ internal fun LessonCompletedLayout(
                     goal = goal,
                     lastLessonNote = lastLessonNote,
                     reminder = reminder,
+                    widgetOffer = widgetOffer,
                     reducedMotion = reducedMotion,
                     celebration = celebration,
                     anchor = anchor,
@@ -293,6 +299,7 @@ private fun LessonCompletedContent(
     modifier: Modifier = Modifier,
     lastLessonNote: Boolean = true,
     reminder: ReminderCardSlot? = null,
+    widgetOffer: WidgetSuggestionSlot? = null,
     celebration: CompletionCelebration =
         remember { CompletionCelebration(CompletionVariant.of(result, firstLesson = false), CelebrationMode.STILL) },
     anchor: LumiSlotAnchor = remember { LumiSlotAnchor() },
@@ -302,6 +309,9 @@ private fun LessonCompletedContent(
 ) {
     val titleFocus = remember { FocusRequester() }
     LaunchedEffect(titleFocus) { titleFocus.requestFocusAfterFrame() }
+    // "Agora não" na sugestão do widget tira o cartão e leva o foco a "Mais uma lição" (adicionar-widget, seção 8).
+    val buttonFocus = remember { FocusRequester() }
+    val scope = rememberCoroutineScope()
     val goalMet = goal?.metNow == true
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         Column(
@@ -345,6 +355,18 @@ private fun LessonCompletedContent(
                 // Card do lembrete na 2ª conclusão (seção 7): abaixo de "Meta do dia cumprida" quando os dois
                 // aparecem (L9), antes do botão.
                 reminder?.let { ReminderOfferCard(slot = it) }
+                // A sugestão única do widget (adicionar-widget, seção 6): no mesmo lugar do card do lembrete, que
+                // nunca aparece junto. Entra com o botão, quando a comemoração da meta termina, sem animação própria.
+                widgetOffer?.let { offer ->
+                    WidgetOfferCard(
+                        onOpen = offer.onOpen,
+                        onLater = {
+                            offer.onLater()
+                            scope.launch { buttonFocus.requestFocusAfterFrame() }
+                        },
+                        modifier = Modifier.graphicsLayer { alpha = celebration.buttonAlpha() },
+                    )
+                }
             }
             Column(
                 modifier = Modifier.fillMaxWidth().padding(top = MoonglishSpacing.md).graphicsLayer { alpha = celebration.buttonAlpha() },
@@ -361,6 +383,7 @@ private fun LessonCompletedContent(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
+                                    .focusRequester(buttonFocus)
                                     .testTag(if (goalMet) LessonCompletedTestTags.MORE else LessonCompletedTestTags.NEXT),
                         )
                     } else if (lastLessonNote) {
