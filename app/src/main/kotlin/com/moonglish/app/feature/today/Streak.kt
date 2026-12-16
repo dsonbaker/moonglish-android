@@ -2,7 +2,6 @@ package com.moonglish.app.feature.today
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -10,7 +9,6 @@ import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
@@ -30,13 +28,11 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -93,11 +89,16 @@ import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishCardVariant
+import com.moonglish.app.designsystem.component.StaleNumbers
+import com.moonglish.app.designsystem.component.StaleNumbersReason
+import com.moonglish.app.designsystem.component.Symbol
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.text.pluralQuantity
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -143,15 +144,6 @@ object StreakTestTags {
         filled: Boolean,
     ): String = "streak_freeze_slot_${index}_${if (filled) "on" else "off"}"
 }
-
-/**
- * A quantidade do plural para [count]: zero vai para a forma "outros" ("0 dias"), que é como o design
- * escreve ("Sequência de 0 dias"); o pt do CLDR põe o 0 na forma "um".
- */
-internal fun pluralQuantity(count: Int): Int = if (count == 0) ZERO_AS_OTHER else count
-
-/** Um número que cai na forma "outros" em pt e em en. */
-private const val ZERO_AS_OTHER = 2
 
 /** Abaixo desta largura útil, com fonte grande, o aviso fica sem o Lumi para o texto caber (seção 6). */
 private const val NOTICE_LUMI_MIN_WIDTH_DP = 360
@@ -428,7 +420,14 @@ internal fun StreakSheetContent(
                         .semantics { heading() }
                         .testTag(StreakTestTags.SHEET_TITLE),
             )
-            StaleNumbers(status = status, onRetry = onRetry)
+            staleNumbersReasonOf(status)?.let { reason ->
+                StaleNumbers(
+                    reason = reason,
+                    onRetry = onRetry,
+                    tag = StreakTestTags.SHEET_STALE,
+                    retryTag = StreakTestTags.SHEET_RETRY,
+                )
+            }
             StreakNumbers(summary = summary, goal = goal, rise = rise)
             if (summary.week.isNotEmpty()) StreakWeek(summary.week, rise)
             StreakFreezes(summary.freezes)
@@ -455,65 +454,13 @@ internal fun StreakSheetContent(
     }
 }
 
-/**
- * Erro: "Não deu para atualizar" com "Tentar de novo"; sem internet: "Sem internet", sem ação (06b): o símbolo
- * próprio (`aviso` ou `sem-internet`, 24 dp, `on-surface-variant`, decorativo) e o texto, num cartão
- * `highlight-container` com texto `on-highlight` (número desatualizado não é erro do aluno: sem cor de erro),
- * anunciado como mensagem educada. "Tentar de novo" é um botão de contorno de 2 dp, 40 dp de desenho e 48 de
- * alvo (aqui com os 48 dp no desenho, como os outros botões de 48). A S-07 usa o mesmo aviso, com as tags dela; a
- * S-08 também, e troca o texto ([message]) quando não há números guardados.
- */
-@Composable
-internal fun StaleNumbers(
-    status: ProgressSyncState,
-    onRetry: () -> Unit,
-    tag: String = StreakTestTags.SHEET_STALE,
-    retryTag: String = StreakTestTags.SHEET_RETRY,
-    @StringRes message: Int? = null,
-) {
-    val (icon, defaultText) =
-        when (status) {
-            ProgressSyncState.FAILED -> R.drawable.ic_sym_aviso to R.string.progress_stale_error
-            ProgressSyncState.OFFLINE -> R.drawable.ic_sym_sem_internet to R.string.progress_stale_offline
-            ProgressSyncState.LOADING, ProgressSyncState.FRESH -> return
-        }
-    val text = message ?: defaultText
-    val extended = MoonglishTheme.extendedColors
-    Surface(
-        color = extended.highlightContainer,
-        contentColor = extended.onHighlight,
-        shape = MoonglishCardShape,
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }
-                .testTag(tag),
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = MoonglishSpacing.md, vertical = STALE_PADDING_VERTICAL),
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-        ) {
-            Symbol(icon, MaterialTheme.colorScheme.onSurfaceVariant, MoonglishSpacing.lg)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
-                Text(text = stringResource(text), style = MoonglishTypography.supporting, color = extended.onHighlight)
-                if (status == ProgressSyncState.FAILED) {
-                    OutlinedButton(
-                        onClick = onRetry,
-                        border = BorderStroke(RING_WIDTH, extended.onHighlight),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = extended.onHighlight),
-                        modifier =
-                            Modifier
-                                .heightIn(min = MoonglishSize.touchMin)
-                                .testTag(retryTag),
-                    ) { Text(text = stringResource(R.string.common_retry), style = MoonglishTypography.label) }
-                }
-            }
-        }
+/** O aviso de números antigos para a última conversa com o servidor: nenhum enquanto busca ou depois de dar certo. */
+private fun staleNumbersReasonOf(status: ProgressSyncState): StaleNumbersReason? =
+    when (status) {
+        ProgressSyncState.FAILED -> StaleNumbersReason.ERROR
+        ProgressSyncState.OFFLINE -> StaleNumbersReason.OFFLINE
+        ProgressSyncState.LOADING, ProgressSyncState.FRESH -> null
     }
-}
-
-/** O recuo vertical do aviso de números antigos: 12 dp. */
-private val STALE_PADDING_VERTICAL = MoonglishSpacing.sm + MoonglishSpacing.xs
 
 /** Anéis de 2 dp: dia de hoje, lugar de congelamento vago, contorno do "Tentar de novo". */
 internal val RING_WIDTH = MoonglishSpacing.xs / 2

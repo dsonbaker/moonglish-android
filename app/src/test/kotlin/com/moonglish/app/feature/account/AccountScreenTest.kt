@@ -39,7 +39,6 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
 import com.moonglish.app.data.account.AvatarPhase
-import com.moonglish.app.data.account.AvatarStore
 import com.moonglish.app.data.consent.AnalyticsConsent
 import com.moonglish.app.data.consent.ConsentPreferences
 import com.moonglish.app.data.consent.ConsentPromptGate
@@ -47,6 +46,7 @@ import com.moonglish.app.data.network.ApiResult
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.StreakSummary
+import com.moonglish.app.designsystem.component.SettingsRowTestTags
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.comingsoon.ComingSoonTestTags
@@ -64,6 +64,8 @@ import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.FakeDailyProgressSource
 import com.moonglish.app.testing.FakeLessonsRepository
+import com.moonglish.app.testing.InMemoryAvatarStore
+import com.moonglish.app.testing.ViewModelsRule
 import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
 import com.moonglish.app.testing.hasTextLabel
@@ -88,7 +90,10 @@ import kotlin.math.abs
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h780dp-xhdpi")
 class AccountScreenTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val viewModels = ViewModelsRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -150,9 +155,11 @@ class AccountScreenTest {
             .assert(hasTextLabel("Aluno Moonglish"))
             .assert(hasTextLabel("Plano grátis"))
         node(AccountFaceTestTags.NUMBERS)
-            .assert(hasContentDescription("0 XP no total, 0 lições concluídas, 0 reduções entendidas. Abre o Progresso."))
+            .assert(hasContentDescription("0 XP no total, 0 lições concluídas, 0 reduções entendidas."))
+            .assert(hasClickLabel("abrir o Progresso"))
         node(AccountFaceTestTags.RECORD)
-            .assert(hasContentDescription("Maior sequência: 0 dias. Conta os dias seguidos com a meta cumprida. Abre a sequência."))
+            .assert(hasContentDescription("Maior sequência: 0 dias. Conta os dias seguidos com a meta cumprida."))
+            .assert(hasClickLabel("abrir a sequência"))
         // O zero é só o número: nada de "ainda", "comece já" ou cobrança na tela.
         val shown = composeRule.onRoot(useUnmergedTree = true).captureSemanticsTexts()
         listOf("ainda", "comece", "Comece").forEach { word -> assertFalse(word, shown.any { it.contains(word) }) }
@@ -166,10 +173,26 @@ class AccountScreenTest {
         node(AccountFaceTestTags.AVATAR)
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Quarto crescente"))
         node(AccountFaceTestTags.NUMBERS)
-            .assert(hasContentDescription("1.240 XP no total, 23 lições concluídas, 9 reduções entendidas. Abre o Progresso."))
+            .assert(hasContentDescription("1.240 XP no total, 23 lições concluídas, 9 reduções entendidas."))
+            .assert(hasClickLabel("abrir o Progresso"))
         node(AccountFaceTestTags.RECORD)
-            .assert(hasContentDescription("Maior sequência: 12 dias. Fica guardada mesmo quando a sequência recomeça. Abre a sequência."))
+            .assert(hasContentDescription("Maior sequência: 12 dias. Fica guardada mesmo quando a sequência recomeça."))
         node(AccountFaceTestTags.NUMBERS_SKELETON).assertDoesNotExist()
+    }
+
+    @Test
+    fun talkBackReadsEachCardActionOnceAsTheClickLabel() {
+        setAccount(withUse)
+
+        listOf(
+            AccountFaceTestTags.NUMBERS to "abrir o Progresso",
+            AccountFaceTestTags.RECORD to "abrir a sequência",
+        ).forEach { (tag, action) ->
+            val card = node(tag).assert(isButton).assert(hasClickLabel(action)).fetchSemanticsNode()
+            // A ação fica só no rótulo do clique: o nome do cartão não a repete ("Abre o Progresso." saiu dele).
+            val name = card.config[SemanticsProperties.ContentDescription].joinToString()
+            listOf("Abre", "abrir").forEach { word -> assertFalse("$tag: $name", name.contains(word)) }
+        }
     }
 
     @Test
@@ -253,7 +276,7 @@ class AccountScreenTest {
         // O recorde e os ajustes vêm do aparelho e continuam lá.
         node(
             AccountFaceTestTags.RECORD,
-        ).assert(hasContentDescription("Maior sequência: 3 dias. Fica guardada mesmo quando a sequência recomeça. Abre a sequência."))
+        ).assert(hasContentDescription("Maior sequência: 3 dias. Fica guardada mesmo quando a sequência recomeça."))
         node(AccountTestTags.ANALYTICS_TOGGLE).assertExists()
     }
 
@@ -457,11 +480,13 @@ class AccountScreenTest {
             FakeDailyProgressSource(streak = StreakSummary(current = 2, longest = 12, freezes = 1), totals = used)
         val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
         val todayViewModel =
-            TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor(), progress = progress)
-        val accountViewModel = AccountViewModel(progress, AvatarStore.inMemory())
-        val consentViewModel = ConsentViewModel(consent, ConsentPromptGate(consent))
-        val lessonViewModel = fakeLessonFeedViewModel()
-        val progressViewModel = ProgressViewModel(progress)
+            viewModels.add {
+                TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor(), progress = progress)
+            }
+        val accountViewModel = viewModels.add { AccountViewModel(progress, InMemoryAvatarStore()) }
+        val consentViewModel = viewModels.add { ConsentViewModel(consent, ConsentPromptGate(consent)) }
+        val lessonViewModel = viewModels.add { fakeLessonFeedViewModel() }
+        val progressViewModel = viewModels.add { ProgressViewModel(progress) }
         composeRule.setContent {
             MoonglishTheme {
                 MoonglishApp(
@@ -476,12 +501,14 @@ class AccountScreenTest {
                 )
             }
         }
+        composeRule.waitForIdle()
+        val before = progress.refreshes
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
         composeRule.waitForIdle()
-        assertTrue("abrir a aba busca os números de novo", progress.refreshes >= 1)
+        assertEquals("abrir a Conta busca os números de novo, uma vez", before + 1, progress.refreshes)
         node(
             AccountFaceTestTags.RECORD,
-        ).assert(hasContentDescription("Maior sequência: 12 dias. Fica guardada mesmo quando a sequência recomeça. Abre a sequência."))
+        ).assert(hasContentDescription("Maior sequência: 12 dias. Fica guardada mesmo quando a sequência recomeça."))
 
         node(AccountFaceTestTags.RECORD).performClick()
         node(StreakTestTags.SHEET).assertExists()
@@ -509,6 +536,10 @@ class AccountScreenTest {
         val EDGE_SAMPLE = 4.dp
     }
 }
+
+/** O rótulo da ação de toque, que o TalkBack lê como "Toque duas vezes para [label]". */
+private fun hasClickLabel(label: String): SemanticsMatcher =
+    SemanticsMatcher("rótulo do clique \"$label\"") { it.config.getOrNull(SemanticsActions.OnClick)?.label == label }
 
 /** Todos os textos e descrições da árvore, para conferir palavras que não podem aparecer. */
 private fun SemanticsNodeInteraction.captureSemanticsTexts(): List<String> {

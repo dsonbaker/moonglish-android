@@ -140,6 +140,7 @@ private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataSt
 
 private val Context.avatarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreAvatarStore.FILE_NAME,
+    corruptionHandler = DataStoreAvatarStore.CORRUPTION_HANDLER,
 )
 
 /**

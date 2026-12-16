@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -29,7 +30,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -44,6 +45,7 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /**
@@ -86,17 +88,18 @@ class MoonglishTabIndicatorState {
 /**
  * O ícone de uma aba (seção 2.1): registra onde ele fica para o traço e, com [pressed] (o dedo em cima), desenha
  * atrás dele o círculo de toque de 40 dp (`size.tab-press`) em [pressedColor] (`tab-pressed`), centrado no
- * ícone, sem onda nem crescimento. Com "Reduzir movimento", o mesmo: o círculo não se move.
+ * ícone, sem onda nem crescimento. Com "Reduzir movimento", o mesmo: o círculo não se move. [pressed] é lido só
+ * no desenho: tocar redesenha o ícone sem recompor a aba.
  */
 fun Modifier.moonglishTabIcon(
     state: MoonglishTabIndicatorState,
     index: Int,
-    pressed: Boolean,
+    pressed: () -> Boolean,
     pressedColor: Color,
 ): Modifier =
-    onGloballyPositioned { state.onIconPlaced(index, it) }
+    onPlaced { state.onIconPlaced(index, it) }
         .drawBehind {
-            if (pressed) drawCircle(color = pressedColor, radius = MoonglishSize.tabPress.toPx() / 2)
+            if (pressed()) drawCircle(color = pressedColor, radius = MoonglishSize.tabPress.toPx() / 2)
         }
 
 /**
@@ -117,7 +120,8 @@ fun Modifier.moonglishTabFocusRing(
  * - Troca de aba: o traço desliza da aba antiga até a nova em 200 ms (`motion.duration.short`) com a curva de
  *   entrada, sem esticar. Uma troca antes do fim muda o rumo a partir de onde ele está.
  * - [reducedMotion] ("Remover animações"): o traço não desliza; esmaece sob a aba antiga enquanto aparece sob a
- *   nova, nos mesmos 200 ms.
+ *   nova, nos mesmos 200 ms. O esmaecer roda com a escala de animação fixa em 1, porque o sistema zera a escala
+ *   com "Remover animações" e o Compose terminaria a animação no primeiro quadro.
  * - Ao abrir, ao girar a tela ou ao mudar de largura, o traço já aparece sob a aba atual, sem deslizar; tocar na
  *   aba atual não o move.
  *
@@ -154,7 +158,9 @@ fun MoonglishTabIndicatorHost(
                 leaving = LeavingIndicator(position.value, arrival.value)
                 position.snapTo(target)
                 arrival.snapTo(0f)
-                arrival.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
+                withContext(FullMotionDurationScale) {
+                    arrival.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter))
+                }
                 leaving = null
             }
             else -> {
@@ -165,7 +171,7 @@ fun MoonglishTabIndicatorHost(
         }
     }
 
-    Box(modifier.onGloballyPositioned(state::onHostPlaced)) {
+    Box(modifier.onPlaced(state::onHostPlaced)) {
         content()
         if (shownIndex != null) {
             // Sempre na composição, invisível quando não há o que esmaecer: o traço que sai aparece no mesmo
@@ -182,6 +188,14 @@ fun MoonglishTabIndicatorHost(
             )
         }
     }
+}
+
+/**
+ * Escala de animação fixa em 1, só para o esmaecer do traço com "Remover animações": com a escala do sistema (0),
+ * ele viraria uma troca na hora. O deslize normal segue a escala do sistema.
+ */
+private object FullMotionDurationScale : MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
 }
 
 /** O traço que esmaece sob a aba antiga com "Reduzir movimento", a partir da opacidade que tinha. */
@@ -243,7 +257,7 @@ private fun MoonglishTabBarPreview() {
                                     Modifier.moonglishTabIcon(
                                         state,
                                         index,
-                                        pressed = index == 1,
+                                        pressed = { index == 1 },
                                         pressedColor = extended.tabPressed,
                                     ),
                             )

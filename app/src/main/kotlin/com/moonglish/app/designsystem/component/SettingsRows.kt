@@ -1,4 +1,4 @@
-package com.moonglish.app.feature.account
+package com.moonglish.app.designsystem.component
 
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
@@ -23,6 +23,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,7 +39,6 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import com.moonglish.app.R
-import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -62,13 +62,25 @@ internal enum class SettingsRowTrailing {
 
 /** As linhas de um [SettingsGroup], na ordem em que aparecem. Cada [item] é uma peça da lista. */
 internal class SettingsGroupScope {
-    internal val items = mutableListOf<@Composable () -> Unit>()
+    internal val items = mutableListOf<SettingsGroupItem>()
 
-    /** Uma linha do grupo ([SettingsRow], [SettingsSwitchRow] ou [SettingsItem]). */
-    fun item(content: @Composable () -> Unit) {
-        items += content
+    /**
+     * Uma linha do grupo ([SettingsRow], [SettingsSwitchRow] ou [SettingsItem]). [key] identifica a linha (a testTag
+     * dela serve): quando uma linha some ou volta, as outras guardam o próprio estado em vez de herdar o da vizinha.
+     */
+    fun item(
+        key: Any,
+        content: @Composable () -> Unit,
+    ) {
+        items += SettingsGroupItem(key, content)
     }
 }
+
+/** Uma linha do [SettingsGroup] com a chave estável dela. */
+internal class SettingsGroupItem(
+    val key: Any,
+    val content: @Composable () -> Unit,
+)
 
 /** Os cantos da peça de agora, dados pelo [SettingsGroup] conforme a posição dela no grupo. */
 private val LocalSettingsSegmentShapes = staticCompositionLocalOf<ListItemShapes?> { null }
@@ -78,8 +90,9 @@ private val LocalSettingsSegmentShapes = staticCompositionLocalOf<ListItemShapes
  * cabeçalho opcional em `label` com `heading()` e, embaixo, cada linha como uma peça própria em `surface-container`,
  * com 2 dp entre as peças (`ListItemDefaults.SegmentedGap`) e sem divisória. Cantos de 16 dp (`radius.card`) nas
  * pontas do grupo e de 8 dp (`radius.sm`) entre as peças; ao tocar ou com foco, a peça arredonda os 4 cantos para
- * 16 dp. Quem chama põe cada linha num [SettingsGroupScope.item]; as linhas que somem (endereço `null`, P-D2) ficam
- * fora, e as pontas acompanham a primeira e a última que aparecem.
+ * 16 dp. Quem chama põe cada linha num [SettingsGroupScope.item], com uma chave estável; as linhas que somem
+ * (endereço `null`, P-D2) ficam fora, e as pontas acompanham a primeira e a última que aparecem. Serve a Conta (S-08),
+ * as Notificações (S-20), a Ajuda (S-23) e o Sobre (S-25).
  */
 @Composable
 internal fun SettingsGroup(
@@ -105,8 +118,10 @@ internal fun SettingsGroup(
             verticalArrangement = Arrangement.spacedBy(ListItemDefaults.SegmentedGap),
         ) {
             items.forEachIndexed { index, item ->
-                CompositionLocalProvider(LocalSettingsSegmentShapes provides settingsSegmentShapes(index, items.size)) {
-                    item()
+                key(item.key) {
+                    CompositionLocalProvider(LocalSettingsSegmentShapes provides settingsSegmentShapes(index, items.size)) {
+                        item.content()
+                    }
                 }
             }
         }

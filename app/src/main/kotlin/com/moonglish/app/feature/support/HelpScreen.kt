@@ -8,11 +8,11 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.SettingsGroup
+import com.moonglish.app.designsystem.component.SettingsRow
+import com.moonglish.app.designsystem.component.SettingsRowTrailing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.about.DestinationScaffold
-import com.moonglish.app.feature.account.SettingsGroup
-import com.moonglish.app.feature.account.SettingsRow
-import com.moonglish.app.feature.account.SettingsRowTrailing
 
 /** Tags estáveis da S-23. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object HelpTestTags {
@@ -50,7 +50,7 @@ fun HelpScreen(
     ) {
         SettingsGroup(header = null) {
             if (onOpenFaq != null) {
-                item {
+                item(key = HelpTestTags.FAQ) {
                     SettingsRow(
                         title = stringResource(R.string.help_faq),
                         trailing = SettingsRowTrailing.OPEN_IN_NEW,
@@ -59,7 +59,7 @@ fun HelpScreen(
                     )
                 }
             }
-            item {
+            item(key = HelpTestTags.CONTACT) {
                 SettingsRow(
                     title = stringResource(R.string.help_contact_title),
                     supporting = stringResource(R.string.help_contact_body),
@@ -69,7 +69,7 @@ fun HelpScreen(
                 )
             }
             if (supportEmail != null) {
-                item {
+                item(key = HelpTestTags.EMAIL) {
                     SettingsRow(
                         title = stringResource(R.string.help_email_title),
                         supporting = supportEmail,

@@ -34,13 +34,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.licenses.OssLibrary
 import com.moonglish.app.data.licenses.OssLicense
+import com.moonglish.app.designsystem.component.SettingsGroup
+import com.moonglish.app.designsystem.component.SettingsRow
+import com.moonglish.app.designsystem.component.SettingsRowTrailing
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.account.SettingsGroup
-import com.moonglish.app.feature.account.SettingsRow
-import com.moonglish.app.feature.account.SettingsRowTrailing
 
 /** Tags estáveis de Sobre, Licenças e da licença aberta. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object AboutTestTags {
@@ -96,7 +96,7 @@ fun AboutScreen(
         modifier = modifier,
     ) {
         SettingsGroup(header = null) {
-            item {
+            item(key = AboutTestTags.VERSION) {
                 SettingsRow(
                     title = stringResource(R.string.about_version_title),
                     supporting = stringResource(R.string.about_version_value, version.name, version.code),
@@ -104,7 +104,7 @@ fun AboutScreen(
                 )
             }
             if (onOpenTerms != null) {
-                item {
+                item(key = AboutTestTags.TERMS) {
                     SettingsRow(
                         title = stringResource(R.string.about_terms),
                         trailing = SettingsRowTrailing.OPEN_IN_NEW,
@@ -114,7 +114,7 @@ fun AboutScreen(
                 }
             }
             if (onOpenPrivacyPolicy != null) {
-                item {
+                item(key = AboutTestTags.PRIVACY_POLICY) {
                     SettingsRow(
                         title = stringResource(R.string.account_privacy_link),
                         trailing = SettingsRowTrailing.OPEN_IN_NEW,
@@ -124,7 +124,7 @@ fun AboutScreen(
                 }
             }
             if (onOpenContentRemoval != null) {
-                item {
+                item(key = AboutTestTags.TAKEDOWN) {
                     SettingsRow(
                         title = stringResource(R.string.about_takedown),
                         supporting = stringResource(R.string.about_takedown_body),
@@ -134,7 +134,7 @@ fun AboutScreen(
                     )
                 }
             }
-            item {
+            item(key = AboutTestTags.LICENSES) {
                 SettingsRow(
                     title = stringResource(R.string.about_licenses),
                     trailing = SettingsRowTrailing.CHEVRON,
@@ -174,7 +174,7 @@ fun LicensesScreen(
         if (libraries.isEmpty()) return@DestinationScaffold
         SettingsGroup(header = null) {
             libraries.forEach { library ->
-                item {
+                item(key = AboutTestTags.library(library.coordinates)) {
                     SettingsRow(
                         title = library.name,
                         supporting = library.licenses.joinToString { it.name },
@@ -222,7 +222,7 @@ fun LicenseScreen(
             )
             license.url?.let { url ->
                 SettingsGroup(header = null) {
-                    item {
+                    item(key = AboutTestTags.licenseUrl(license.id)) {
                         SettingsRow(
                             title = url,
                             trailing = SettingsRowTrailing.OPEN_IN_NEW,

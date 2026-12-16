@@ -589,7 +589,8 @@
     <string name="account_numbers_open">Ver progresso</string>
     <!-- Leitura do cartão dos números: "1.240 XP no total, 23 lições concluídas, 9 reduções entendidas. Abre o
          Progresso." Cada %s vem de progress_xp_block_a11y ou progress_block_a11y. -->
-    <string name="account_numbers_a11y">%1$s, %2$s, %3$s. Abre o Progresso.</string>
+    <string name="account_numbers_a11y">%1$s, %2$s, %3$s.</string>
+    <string name="account_numbers_action">abrir o Progresso</string>
     <string name="account_numbers_offline_empty">Sem internet. Os números aparecem quando a conexão voltar.</string>
     <string name="account_numbers_error_empty">Não deu para carregar os números. Toque em Tentar de novo.</string>
     <string name="account_record_title">Maior sequência</string>
@@ -597,7 +598,8 @@
     <string name="account_record_body_new">Conta os dias seguidos com a meta cumprida.</string>
     <!-- Leitura do cartão do recorde: %1$s é streak_best ("Maior sequência: 12 dias") e %2$s é o apoio, que já
          termina em ponto. -->
-    <string name="account_record_a11y">%1$s. %2$s Abre a sequência.</string>
+    <string name="account_record_a11y">%1$s. %2$s</string>
+    <string name="account_record_action">abrir a sequência</string>
     <!-- Folha "Escolha seu avatar": o nome de cada fase é também a leitura do leitor de tela (CATALOG.md). -->
     <string name="account_avatar_sheet_title">Escolha seu avatar</string>
     <string name="account_avatar_sheet_help">Fica salvo só neste celular.</string>

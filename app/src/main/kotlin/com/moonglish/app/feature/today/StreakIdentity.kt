@@ -1,13 +1,11 @@
 package com.moonglish.app.feature.today
 
-import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Easing
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,11 +27,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.LastShown
+import com.moonglish.app.designsystem.component.Symbol
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
@@ -179,17 +177,6 @@ internal fun Modifier.skipOnTap(clock: MotionClock): Modifier =
             clock.skip()
         }
     }
-
-/** Um símbolo próprio (`ic_sym_*` ou `ic_stat_xp`), decorativo, pintado com [tint]. */
-@Composable
-internal fun Symbol(
-    @DrawableRes icon: Int,
-    tint: Color,
-    size: Dp,
-    modifier: Modifier = Modifier,
-) {
-    Icon(painter = painterResource(icon), contentDescription = null, tint = tint, modifier = modifier.size(size))
-}
 
 /**
  * O disco da chama da Sequência e do Progresso (56 dp, chama de 32 dp): aceso, disco [lit] (`primary`) com a

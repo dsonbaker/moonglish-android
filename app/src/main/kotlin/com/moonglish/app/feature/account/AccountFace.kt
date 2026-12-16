@@ -50,22 +50,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.moonglish.app.R
 import com.moonglish.app.data.account.AvatarPhase
-import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.designsystem.component.MoonglishCardSkeleton
 import com.moonglish.app.designsystem.component.MoonglishTappableCard
+import com.moonglish.app.designsystem.component.StaleNumbers
+import com.moonglish.app.designsystem.component.StaleNumbersReason
+import com.moonglish.app.designsystem.component.Symbol
 import com.moonglish.app.designsystem.component.focusRing
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.text.pluralQuantity
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.progress.ProgressStaleNotice
 import com.moonglish.app.feature.progress.formatProgressNumber
-import com.moonglish.app.feature.today.LARGE_FONT_SCALE
-import com.moonglish.app.feature.today.StaleNumbers
-import com.moonglish.app.feature.today.Symbol
-import com.moonglish.app.feature.today.pluralQuantity
 
 /** Tags estáveis da Conta com rosto (S-08, M15). Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object AccountFaceTestTags {
@@ -225,25 +225,25 @@ internal fun AccountNumbersBlock(
     onOpenProgress: () -> Unit,
     onRetry: () -> Unit,
 ) {
-    val notice: Pair<ProgressSyncState, Int?>? =
+    val notice: Pair<StaleNumbersReason, Int?>? =
         when (numbers) {
             AccountNumbers.Loading -> null
             is AccountNumbers.Unavailable ->
                 if (numbers.offline) {
-                    ProgressSyncState.OFFLINE to R.string.account_numbers_offline_empty
+                    StaleNumbersReason.OFFLINE to R.string.account_numbers_offline_empty
                 } else {
-                    ProgressSyncState.FAILED to R.string.account_numbers_error_empty
+                    StaleNumbersReason.ERROR to R.string.account_numbers_error_empty
                 }
             is AccountNumbers.Shown ->
                 when (numbers.notice) {
-                    ProgressStaleNotice.ERROR -> ProgressSyncState.FAILED to null
-                    ProgressStaleNotice.OFFLINE -> ProgressSyncState.OFFLINE to null
+                    ProgressStaleNotice.ERROR -> StaleNumbersReason.ERROR to null
+                    ProgressStaleNotice.OFFLINE -> StaleNumbersReason.OFFLINE to null
                     null -> null
                 }
         }
-    notice?.let { (status, message) ->
+    notice?.let { (reason, message) ->
         StaleNumbers(
-            status = status,
+            reason = reason,
             onRetry = onRetry,
             tag = AccountFaceTestTags.NUMBERS_NOTICE,
             retryTag = AccountFaceTestTags.NUMBERS_RETRY,
@@ -280,7 +280,8 @@ private fun numberTexts(totals: ProgressTotals): NumberTexts =
 
 /**
  * O cartão tocável dos números: um item só com papel de botão, lido com cada número e o rótulo dele ("1.240 XP no total,
- * 23 lições concluídas, 9 reduções entendidas. Abre o Progresso."). A pílula "Ver progresso" é parte do cartão.
+ * 23 lições concluídas, 9 reduções entendidas.") e a ação no `onClickLabel` ("abrir o Progresso"), uma vez só. A pílula
+ * "Ver progresso" é parte do cartão.
  */
 @Composable
 private fun NumbersCard(
@@ -302,6 +303,7 @@ private fun NumbersCard(
         )
     MoonglishTappableCard(
         onClick = onOpenProgress,
+        onClickLabel = stringResource(R.string.account_numbers_action),
         modifier =
             Modifier
                 .fillMaxWidth()
@@ -435,8 +437,8 @@ private fun Pill(
 /**
  * O cartão tocável da maior sequência (conta/estados.md, seções 1 e 5): o disco da chama em `primary`, "Maior sequência"
  * e o número de dias, o apoio e a pílula "Ver sequência". Abre a S-16 ([onOpenStreak]). Em 0 dias, o apoio explica o
- * número sem pedir nada; com 1 ou mais, diz que o recorde fica guardado. Lido como um item só com papel de botão. Com
- * fonte grande, o disco fica em cima, o texto embaixo e a pílula no fim.
+ * número sem pedir nada; com 1 ou mais, diz que o recorde fica guardado. Lido como um item só com papel de botão, com a
+ * ação no `onClickLabel` ("abrir a sequência"). Com fonte grande, o disco fica em cima, o texto embaixo e a pílula no fim.
  */
 @Composable
 internal fun RecordCard(
@@ -469,6 +471,7 @@ internal fun RecordCard(
     val open = stringResource(R.string.progress_streak_open)
     MoonglishTappableCard(
         onClick = onOpenStreak,
+        onClickLabel = stringResource(R.string.account_record_action),
         modifier =
             Modifier
                 .fillMaxWidth()

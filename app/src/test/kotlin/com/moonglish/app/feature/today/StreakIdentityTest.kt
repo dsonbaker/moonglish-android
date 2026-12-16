@@ -22,6 +22,7 @@ import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakDayState
 import com.moonglish.app.data.progress.StreakSummary
 import com.moonglish.app.data.progress.StreakWeekDay
+import com.moonglish.app.designsystem.text.pluralQuantity
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

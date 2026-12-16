@@ -79,15 +79,15 @@ import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishCardVariant
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.SettingsGroup
+import com.moonglish.app.designsystem.component.SettingsItem
+import com.moonglish.app.designsystem.component.SettingsSwitchRow
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.account.SettingsGroup
-import com.moonglish.app.feature.account.SettingsItem
-import com.moonglish.app.feature.account.SettingsSwitchRow
-import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import kotlinx.coroutines.launch
 import java.time.LocalTime
@@ -521,7 +521,7 @@ fun NotificationsScreen(
             }
             // Grupo de linhas como lista segmentada, sem divisória (componentes-cartao-e-abas, P6).
             SettingsGroup(header = null) {
-                item {
+                item(key = ReminderTestTags.TOGGLE) {
                     SettingsSwitchRow(
                         title = stringResource(R.string.notifications_reminder_title),
                         supporting = stringResource(R.string.notifications_reminder_body),
@@ -533,7 +533,7 @@ fun NotificationsScreen(
                 }
                 val time = state.time
                 if (on && time != null) {
-                    item {
+                    item(key = ReminderTestTags.TIME_ROW) {
                         val value: @Composable () -> Unit = {
                             Text(text = reminderTime(time), style = MoonglishTypography.body, color = MaterialTheme.colorScheme.onSurface)
                         }

@@ -135,11 +135,11 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
-import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.LessonCreditsSheet
 import com.moonglish.app.feature.today.LocalExerciseStillFrames
 import com.moonglish.app.feature.today.exercisePanelHeading

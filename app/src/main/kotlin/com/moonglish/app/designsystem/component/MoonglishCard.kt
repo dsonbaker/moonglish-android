@@ -29,7 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -97,7 +96,7 @@ fun MoonglishCard(
             MoonglishCardVariant.HIGHLIGHT -> extended.reward
         }
     val contentColor = if (variant == MoonglishCardVariant.HIGHLIGHT) extended.onReward else colors.onSurface
-    val outlined = variant == MoonglishCardVariant.OVER_MEDIA && isDarkTheme()
+    val outlined = variant == MoonglishCardVariant.OVER_MEDIA && MoonglishTheme.isDark
     Column(
         modifier =
             modifier
@@ -125,7 +124,8 @@ fun MoonglishCard(
  *   `surface-container` e volta a `surface` ao soltar.
  * - Foco (teclado ou acesso com interruptor): anel de 3 dp em `on-surface`, a 2 dp da face e da base.
  * - TalkBack: um item só (o clique junta o conteúdo), com papel de botão; o nome é o conteúdo ou a
- *   `contentDescription` que quem chama põe no [modifier]. A base e o contorno não são lidos.
+ *   `contentDescription` que quem chama põe no [modifier], e a ação é o [onClickLabel] ("Toque duas vezes para
+ *   abrir o Progresso"), lida uma vez só: o nome não repete a ação. A base e o contorno não são lidos.
  * - Alvo: face e base, com a largura que o [modifier] der e a face com 48 dp ou mais (`size.touch-min`).
  *
  * Não existe tocável desativado: sem o que abrir, a tela mostra [MoonglishCardSkeleton] ou o informativo.
@@ -134,6 +134,7 @@ fun MoonglishCard(
 fun MoonglishTappableCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    onClickLabel: String? = null,
     contentPadding: PaddingValues = PaddingValues(MoonglishSpacing.md),
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
@@ -155,6 +156,7 @@ fun MoonglishTappableCard(
                 .clickable(
                     interactionSource = interactions,
                     indication = null,
+                    onClickLabel = onClickLabel,
                     role = Role.Button,
                     onClick = onClick,
                 ),
@@ -217,12 +219,6 @@ fun MoonglishCardSkeleton(
         content = content,
     )
 }
-
-/** O tema atual é escuro: `surface` escura. O tema não expõe a escolha, só as cores. */
-@Composable
-private fun isDarkTheme(): Boolean = MaterialTheme.colorScheme.surface.luminance() < HALF_LUMINANCE
-
-private const val HALF_LUMINANCE = 0.5f
 
 @Preview(name = "Claro")
 @Preview(name = "Escuro", uiMode = Configuration.UI_MODE_NIGHT_YES)

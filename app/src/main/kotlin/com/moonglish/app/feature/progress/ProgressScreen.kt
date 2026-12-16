@@ -54,7 +54,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.LastShown
-import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.ShownNumbers
 import com.moonglish.app.data.progress.StreakRules
@@ -63,20 +62,21 @@ import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishCardSkeleton
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.component.MoonglishTappableCard
+import com.moonglish.app.designsystem.component.StaleNumbers
+import com.moonglish.app.designsystem.component.StaleNumbersReason
+import com.moonglish.app.designsystem.component.Symbol
 import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.text.pluralQuantity
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
-import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.Mascot
 import com.moonglish.app.feature.today.MascotExpression
-import com.moonglish.app.feature.today.StaleNumbers
 import com.moonglish.app.feature.today.StreakDaysRow
 import com.moonglish.app.feature.today.StreakRise
-import com.moonglish.app.feature.today.Symbol
-import com.moonglish.app.feature.today.pluralQuantity
 import com.moonglish.app.feature.today.rememberStreakRise
 import com.moonglish.app.feature.today.skipOnTap
 import java.text.NumberFormat
@@ -230,7 +230,7 @@ private fun ProgressNumbers(
     ProgressColumn(contentPadding = contentPadding, modifier = Modifier.testTag(ProgressTestTags.CONTENT)) {
         state.notice?.let { notice ->
             StaleNumbers(
-                status = if (notice == ProgressStaleNotice.ERROR) ProgressSyncState.FAILED else ProgressSyncState.OFFLINE,
+                reason = if (notice == ProgressStaleNotice.ERROR) StaleNumbersReason.ERROR else StaleNumbersReason.OFFLINE,
                 onRetry = onRetry,
                 tag = ProgressTestTags.STALE,
                 retryTag = ProgressTestTags.STALE_RETRY,

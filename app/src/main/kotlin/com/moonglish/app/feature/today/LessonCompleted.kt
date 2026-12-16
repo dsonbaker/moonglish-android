@@ -69,9 +69,12 @@ import com.moonglish.app.data.progress.DailyGoalProgress
 import com.moonglish.app.data.progress.StreakWeekDay
 import com.moonglish.app.designsystem.component.MoonglishCard
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
+import com.moonglish.app.designsystem.component.Symbol
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.text.pluralQuantity
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.LessonResult

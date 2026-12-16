@@ -19,6 +19,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.text.pluralQuantity
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.progress.ProgressScreen
 import com.moonglish.app.feature.progress.ProgressShownText
@@ -28,7 +29,6 @@ import com.moonglish.app.feature.progress.ProgressViewModel
 import com.moonglish.app.feature.today.StreakSheetContent
 import com.moonglish.app.feature.today.StreakTestTags
 import com.moonglish.app.feature.today.TodayViewModel
-import com.moonglish.app.feature.today.pluralQuantity
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeDailyProgressSource
 import com.moonglish.app.testing.FakeLessonsRepository

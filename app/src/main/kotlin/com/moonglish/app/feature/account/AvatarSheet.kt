@@ -18,16 +18,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,7 +34,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
@@ -49,40 +43,26 @@ import com.moonglish.app.designsystem.generated.MoonglishRadius
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.today.LARGE_FONT_SCALE
-import kotlinx.coroutines.launch
 
 /**
- * Folha "Escolha seu avatar" (conta/estados.md, seção 5.5), como a da Meta diária: modal, aberta inteira, em
- * `surface-container`. Tocar numa fase aplica na hora ([onSelect]) e fecha; tocar na atual só fecha; fechar sem escolher
- * (arrastar, tocar fora, voltar) não muda nada ([onDismiss]).
+ * Folha "Escolha seu avatar" (conta/estados.md, seção 5.5), a mesma [ChoiceSheet] da Meta diária. Tocar numa fase
+ * aplica na hora ([onSelect]) e fecha; tocar na atual só fecha; fechar sem escolher (arrastar, tocar fora, voltar) não
+ * muda nada. [onDismiss] roda quando a folha fechou de fato.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AvatarSheet(
     selected: AvatarPhase,
     onSelect: (AvatarPhase) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        // A folha abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
-        modifier =
-            Modifier
-                .semantics { testTagsAsResourceId = true }
-                .testTag(AccountFaceTestTags.AVATAR_SHEET),
-    ) {
+    ChoiceSheet(tag = AccountFaceTestTags.AVATAR_SHEET, onDismiss = onDismiss) { close ->
         AvatarSheetContent(
             selected = selected,
             onSelect = { phase ->
                 if (phase != selected) onSelect(phase)
-                scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+                close()
             },
         )
     }

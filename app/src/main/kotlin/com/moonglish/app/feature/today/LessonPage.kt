@@ -168,6 +168,7 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
+import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.lesson.ClipStatus
@@ -2563,9 +2564,6 @@ private const val LOOP_ANNOUNCEMENT_MILLIS = 3_000L
 
 /** Tempo que o anúncio da contagem do círculo Seguir fica no leitor de tela antes de sair (P39d). */
 private const val FOLLOW_ANNOUNCEMENT_MILLIS = 3_000L
-
-/** Fonte grande (seção 10): rótulos da coluna viram dica e o seletor vira menu. */
-internal const val LARGE_FONT_SCALE = 1.5f
 
 /**
  * Exercício: a parte de cima (vídeo e controles) ocupa 45% da página; com fonte grande, 40%. O

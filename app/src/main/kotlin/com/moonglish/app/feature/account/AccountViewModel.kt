@@ -11,6 +11,7 @@ import com.moonglish.app.data.account.AvatarStore
 import com.moonglish.app.data.progress.DailyProgressSource
 import com.moonglish.app.data.progress.ProgressSyncState
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.data.progress.StreakSummary
 import com.moonglish.app.feature.progress.ProgressStaleNotice
 import com.moonglish.app.feature.progress.ProgressUiState
 import com.moonglish.app.feature.progress.progressUiStateOf
@@ -64,6 +65,19 @@ data class AccountUiState(
     val numbers: AccountNumbers = AccountNumbers.Loading,
 )
 
+/** O topo da S-08 a partir do progresso guardado ([streak], [totals], [sync]) e do [avatar] escolhido. */
+fun accountUiStateOf(
+    streak: StreakSummary,
+    totals: ProgressTotals?,
+    sync: ProgressSyncState,
+    avatar: AvatarPhase,
+): AccountUiState =
+    AccountUiState(
+        avatar = avatar,
+        longestStreak = streak.longest,
+        numbers = accountNumbersOf(progressUiStateOf(streak, totals, sync), sync),
+    )
+
 /**
  * S-08 Conta com rosto (componentes-cartao-e-abas, H3 e P1 a P6): lê os números do mesmo repositório da S-07
  * ([progress]) e o avatar do aparelho ([avatars]). Abrir a aba ([onShown]) e "Tentar de novo" ([retry]) buscam o
@@ -76,25 +90,13 @@ class AccountViewModel(
 ) : ViewModel() {
     // Começa já: o avatar guardado é lido antes de a aba abrir, e o topo não troca de lua na frente do aluno.
     val uiState: StateFlow<AccountUiState> =
-        combine(progress.streak, progress.totals, progress.syncState, avatars.phase) { streak, totals, sync, avatar ->
-            AccountUiState(
-                avatar = avatar,
-                longestStreak = streak.longest,
-                numbers = accountNumbersOf(progressUiStateOf(streak, totals, sync), sync),
+        combine(progress.streak, progress.totals, progress.syncState, avatars.phase, ::accountUiStateOf)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.Eagerly,
+                initialValue =
+                    accountUiStateOf(progress.streak.value, progress.totals.value, progress.syncState.value, AvatarPhase.DEFAULT),
             )
-        }.stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.Eagerly,
-            initialValue =
-                AccountUiState(
-                    longestStreak = progress.streak.value.longest,
-                    numbers =
-                        accountNumbersOf(
-                            progressUiStateOf(progress.streak.value, progress.totals.value, progress.syncState.value),
-                            progress.syncState.value,
-                        ),
-                ),
-        )
 
     /** A aba apareceu: os números guardados ficam na tela e o progresso é buscado de novo. */
     fun onShown() {

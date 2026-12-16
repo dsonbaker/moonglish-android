@@ -725,7 +725,8 @@ private fun TabBarItem(
     val colorScheme = MaterialTheme.colorScheme
     val extended = MoonglishTheme.extendedColors
     val interactions = remember { MutableInteractionSource() }
-    val pressed by interactions.collectIsPressedAsState()
+    // Lido só no desenho do círculo ([moonglishTabIcon]): o toque redesenha o ícone sem recompor a aba.
+    val pressed = interactions.collectIsPressedAsState()
     val focused by interactions.collectIsFocusedAsState()
     TooltipBox(
         positionProvider =
@@ -753,7 +754,7 @@ private fun TabBarItem(
                         Modifier.moonglishTabIcon(
                             state = indicator,
                             index = destination.ordinal,
-                            pressed = pressed,
+                            pressed = { pressed.value },
                             pressedColor = extended.tabPressed,
                         ),
                 )

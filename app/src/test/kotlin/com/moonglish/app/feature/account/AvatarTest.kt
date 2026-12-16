@@ -33,6 +33,9 @@ import com.moonglish.app.data.account.LocalDataWipe
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.testing.FakeDailyProgressSource
+import com.moonglish.app.testing.FlakyDataStore
+import com.moonglish.app.testing.InMemoryAvatarStore
+import com.moonglish.app.testing.ViewModelsRule
 import com.moonglish.app.testing.hasTextLabel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -41,6 +44,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -51,17 +55,24 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 /**
  * Componentes 04d, C2: o avatar de fase da lua da Conta (spec H3, P2, P3 e P6; conta/estados.md, seção 5.5). Começa em
  * Lua cheia, troca numa folha de baixo com as 6 fases (a atual marcada), fica só no aparelho (DataStore próprio),
  * sobrevive a reabrir o app e sai na exclusão da conta. A escolha não vai para o servidor. Que o arquivo do avatar está
  * entre os DataStores que a exclusão esvazia, o [com.moonglish.app.data.account.LocalDataWipeTest] confere (14 arquivos).
+ *
+ * Componentes 05: o arquivo corrompido volta a Lua cheia e a troca seguinte grava; uma falha de gravação não trava a
+ * Conta; uma falha de leitura não para o topo, que volta a acompanhar a troca seguinte.
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w360dp-h780dp")
 class AvatarTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val viewModels = ViewModelsRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -74,8 +85,35 @@ class AvatarTest {
 
     private fun avatarFile() = context.preferencesDataStoreFile(DataStoreAvatarStore.FILE_NAME)
 
+    /** O DataStore do avatar como o do app: mesmo arquivo e mesmo tratamento de arquivo corrompido. */
     private fun dataStore(on: CoroutineScope = scope): DataStore<Preferences> =
-        PreferenceDataStoreFactory.create(scope = on) { avatarFile() }
+        PreferenceDataStoreFactory.create(corruptionHandler = DataStoreAvatarStore.CORRUPTION_HANDLER, scope = on) { avatarFile() }
+
+    private fun accountViewModel(
+        avatars: AvatarStore,
+        progress: FakeDailyProgressSource = FakeDailyProgressSource(),
+    ): AccountViewModel = viewModels.add { AccountViewModel(progress, avatars) }
+
+    /** Espera o topo da Conta mostrar [phase] (a gravação e a leitura do arquivo correm fora da thread principal). */
+    private fun awaitAvatar(
+        viewModel: AccountViewModel,
+        phase: AvatarPhase,
+    ) {
+        awaitUntil { viewModel.uiState.value.avatar == phase }
+    }
+
+    /**
+     * Espera [condition] rodando a fila da thread principal: a gravação e a leitura do arquivo voltam para ela (o
+     * `viewModelScope`), e o Robolectric só roda a fila quando o teste pede.
+     */
+    private fun awaitUntil(condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + TIMEOUT_MILLIS
+        while (!condition()) {
+            check(System.currentTimeMillis() < deadline) { "a condição não chegou em $TIMEOUT_MILLIS ms" }
+            Thread.sleep(POLL_MILLIS)
+            ShadowLooper.idleMainLooper()
+        }
+    }
 
     private val phaseNames =
         listOf(
@@ -96,7 +134,7 @@ class AvatarTest {
             assertEquals(AvatarPhase.CHEIA, DataStoreAvatarStore(dataStore()).phase.first())
             // Um valor que o app não conhece (de uma versão futura) volta ao padrão.
             assertEquals(AvatarPhase.CHEIA, AvatarPhase.fromStored("lua-azul"))
-            assertEquals(AvatarPhase.CHEIA, AccountViewModel(FakeDailyProgressSource(), AvatarStore.inMemory()).uiState.value.avatar)
+            assertEquals(AvatarPhase.CHEIA, accountViewModel(InMemoryAvatarStore()).uiState.value.avatar)
         }
 
     @Test
@@ -141,15 +179,16 @@ class AvatarTest {
         val progress = FakeDailyProgressSource()
         val choices = mutableListOf<AvatarPhase>()
         val viewModel =
-            AccountViewModel(
-                progress,
-                object : AvatarStore {
-                    override val phase: Flow<AvatarPhase> = kotlinx.coroutines.flow.flowOf(AvatarPhase.DEFAULT)
+            accountViewModel(
+                progress = progress,
+                avatars =
+                    object : AvatarStore {
+                        override val phase: Flow<AvatarPhase> = flowOf(AvatarPhase.DEFAULT)
 
-                    override suspend fun select(phase: AvatarPhase) {
-                        choices += phase
-                    }
-                },
+                        override suspend fun select(phase: AvatarPhase) {
+                            choices += phase
+                        }
+                    },
             )
 
         viewModel.selectAvatar(AvatarPhase.GIBOSA)
@@ -157,6 +196,62 @@ class AvatarTest {
 
         assertEquals(listOf(AvatarPhase.GIBOSA), choices)
         assertEquals("nada vai ao servidor", 0, progress.refreshes)
+    }
+
+    // Arquivo corrompido e falhas do aparelho
+
+    @Test
+    fun aCorruptedFileShowsTheFullMoonAndTheNextChoiceSaves() {
+        avatarFile().apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(0x0A, 0x7F, 0x13, 0x00, 0x42))
+        val viewModel = accountViewModel(DataStoreAvatarStore(dataStore()))
+
+        awaitAvatar(viewModel, AvatarPhase.CHEIA)
+        viewModel.selectAvatar(AvatarPhase.NOVA)
+
+        // A fase nova vem do arquivo: a gravação deu certo no arquivo que substituiu o corrompido.
+        awaitAvatar(viewModel, AvatarPhase.NOVA)
+    }
+
+    @Test
+    fun aWriteFailureKeepsThePhaseWithoutCrashingAndTheNextChoiceSaves() {
+        val disk = FlakyDataStore(dataStore()).apply { failWrites = true }
+        val viewModel = accountViewModel(DataStoreAvatarStore(disk))
+        awaitAvatar(viewModel, AvatarPhase.CHEIA)
+
+        viewModel.selectAvatar(AvatarPhase.NOVA)
+        awaitUntil { disk.writeAttempts.get() == 1 }
+        ShadowLooper.idleMainLooper()
+        assertEquals("o topo fica com a de antes", AvatarPhase.CHEIA, viewModel.uiState.value.avatar)
+
+        disk.failWrites = false
+        viewModel.selectAvatar(AvatarPhase.GIBOSA)
+        awaitAvatar(viewModel, AvatarPhase.GIBOSA)
+    }
+
+    @Test
+    fun aPassingReadFailureIsRetriedAndShowsTheSavedPhase() =
+        runBlocking {
+            val file = dataStore()
+            DataStoreAvatarStore(file).select(AvatarPhase.MINGUANTE)
+            val disk = FlakyDataStore(file).apply { readsToFail = 1 }
+
+            assertEquals(AvatarPhase.MINGUANTE, DataStoreAvatarStore(disk).phase.first())
+            assertEquals("uma nova tentativa", 2, disk.readAttempts.get())
+        }
+
+    @Test
+    fun aReadFailureDoesNotStopTheTopAndTheNextChoiceShows() {
+        val disk = FlakyDataStore(dataStore()).apply { readsToFail = Int.MAX_VALUE }
+        val viewModel = accountViewModel(DataStoreAvatarStore(disk))
+        // Todas as tentativas falham: o topo mostra a Lua cheia, sem travar.
+        awaitUntil { disk.readAttempts.get() >= 1 + DataStoreAvatarStore.READ_RETRIES }
+        ShadowLooper.idleMainLooper()
+        assertEquals(AvatarPhase.CHEIA, viewModel.uiState.value.avatar)
+
+        // A leitura volta: a troca seguinte aparece no topo.
+        disk.readsToFail = 0
+        viewModel.selectAvatar(AvatarPhase.QUARTO_CRESCENTE)
+        awaitAvatar(viewModel, AvatarPhase.QUARTO_CRESCENTE)
     }
 
     // A folha
@@ -215,8 +310,8 @@ class AvatarTest {
 
     @Test
     fun choosingAPhaseAppliesItAtOnceClosesTheSheetAndTheTopReadsIt() {
-        val store = AvatarStore.inMemory()
-        val viewModel = AccountViewModel(FakeDailyProgressSource(), store)
+        val store = InMemoryAvatarStore()
+        val viewModel = accountViewModel(store)
         composeRule.setContent {
             MoonglishTheme {
                 val face by viewModel.uiState.collectAsStateWithLifecycle()
@@ -270,5 +365,10 @@ class AvatarTest {
 
         composeRule.onNodeWithTag(AccountFaceTestTags.AVATAR_SHEET).assertDoesNotExist()
         assertEquals(emptyList<AvatarPhase>(), chosen)
+    }
+
+    private companion object {
+        const val TIMEOUT_MILLIS = 5_000L
+        const val POLL_MILLIS = 10L
     }
 }

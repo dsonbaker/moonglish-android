@@ -14,8 +14,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.moonglish.app.R
 import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.data.progress.StreakSummary
+import com.moonglish.app.designsystem.text.pluralQuantity
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.today.pluralQuantity
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test

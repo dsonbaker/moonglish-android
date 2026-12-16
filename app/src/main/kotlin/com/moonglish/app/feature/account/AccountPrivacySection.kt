@@ -12,6 +12,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
+import com.moonglish.app.designsystem.component.SettingsGroup
+import com.moonglish.app.designsystem.component.SettingsItem
+import com.moonglish.app.designsystem.component.SettingsRow
+import com.moonglish.app.designsystem.component.SettingsRowTrailing
+import com.moonglish.app.designsystem.component.SettingsSwitchRow
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -54,7 +59,7 @@ fun AccountPrivacySection(
     onOpenDataRequest: () -> Unit = {},
 ) {
     SettingsGroup(header = stringResource(R.string.account_privacy_section), modifier = modifier) {
-        item {
+        item(key = AccountTestTags.ANALYTICS_TOGGLE) {
             SettingsSwitchRow(
                 title = stringResource(R.string.account_analytics_title),
                 supporting = stringResource(R.string.account_analytics_body),
@@ -64,7 +69,7 @@ fun AccountPrivacySection(
                 modifier = Modifier.testTag(AccountTestTags.ANALYTICS_TOGGLE),
             )
         }
-        item {
+        item(key = AccountTestTags.DATA_REQUEST) {
             SettingsRow(
                 title = stringResource(R.string.account_data_request_title),
                 supporting = stringResource(R.string.account_data_request_body),
@@ -74,7 +79,7 @@ fun AccountPrivacySection(
                 modifier = Modifier.testTag(AccountTestTags.DATA_REQUEST),
             )
         }
-        if (onOpenPrivacyPolicy != null) item { PrivacyPolicyRow(onOpenPrivacyPolicy) }
+        if (onOpenPrivacyPolicy != null) item(key = R.string.account_privacy_link) { PrivacyPolicyRow(onOpenPrivacyPolicy) }
     }
 }
 

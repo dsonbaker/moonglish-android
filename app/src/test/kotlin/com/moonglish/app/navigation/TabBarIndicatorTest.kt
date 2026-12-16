@@ -2,8 +2,6 @@ package com.moonglish.app.navigation
 
 import android.content.Context
 import android.provider.Settings
-import android.view.View
-import android.view.ViewGroup
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,7 +14,6 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInputModeManager
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.semantics.Role
@@ -62,6 +59,7 @@ import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.FakeLessonsRepository
+import com.moonglish.app.testing.ViewModelsRule
 import com.moonglish.app.testing.contractLessons
 import com.moonglish.app.testing.fakeLessonFeedViewModel
 import org.junit.After
@@ -87,7 +85,10 @@ import kotlin.math.roundToInt
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w411dp-h891dp-xxhdpi")
 class TabBarIndicatorTest {
-    @get:Rule
+    @get:Rule(order = 0)
+    val viewModels = ViewModelsRule()
+
+    @get:Rule(order = 1)
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
@@ -98,9 +99,6 @@ class TabBarIndicatorTest {
     /** Navegação por teclado, para o foco ficar visível. */
     private var keyboard = false
 
-    /** View do Compose, para procurar a view da onda do Material, que o Android desenha fora do Compose. */
-    private lateinit var composeView: View
-
     @After
     fun tearDown() {
         Settings.Global.putFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
@@ -109,12 +107,11 @@ class TabBarIndicatorTest {
     private fun setApp() {
         val consent = FakeConsentRepository(ConsentPreferences(consent = AnalyticsConsent.DENIED))
         val todayViewModel =
-            TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor())
-        val consentViewModel = ConsentViewModel(consent, ConsentPromptGate(consent))
-        val lessonViewModel = fakeLessonFeedViewModel()
+            viewModels.add { TodayViewModel(FakeLessonsRepository(ApiResult.Success(contractLessons())), FakeConnectivityMonitor()) }
+        val consentViewModel = viewModels.add { ConsentViewModel(consent, ConsentPromptGate(consent)) }
+        val lessonViewModel = viewModels.add { fakeLessonFeedViewModel() }
         composeRule.setContent {
             if (keyboard) LocalInputModeManager.current.requestInputMode(InputMode.Keyboard)
-            composeView = LocalView.current
             val density = LocalDensity.current
             val windowInfo = LocalWindowInfo.current
             val expandedInfo =
@@ -302,10 +299,9 @@ class TabBarIndicatorTest {
 
         tab(TopLevelDestination.FRIENDS).performTouchInput { down(center) }
         composeRule.mainClock.advanceTimeBy(RIPPLE_SETTLE_MILLIS)
-        // A onda do Material é desenhada numa view à parte (RippleContainer/RippleHostView): ela nem existe.
-        assertEquals(emptyList<String>(), rippleViews())
         var pixels = capture()
-        // Dentro do círculo, acima e dos lados do ícone: tab-pressed sobre a barra, sem a camada da onda por cima.
+        // Dentro do círculo, acima e dos lados do ícone: tab-pressed sobre a barra, sem a camada da onda do Material
+        // por cima (ela clarearia estes pixels e os de fora do círculo).
         assertClose(pressed, pixels.at(icon.center.x, icon.center.y - radius + px(2.dp)))
         assertClose(pressed, pixels.at(icon.center.x - radius + px(2.dp), icon.center.y))
         assertClose(pressed, pixels.at(icon.center.x + radius - px(2.dp), icon.center.y))
@@ -475,18 +471,6 @@ class TabBarIndicatorTest {
     private fun indicatorOpacity(pixel: Color): Float {
         val bar = MoonglishDarkExtendedColors.mediaBackground.red
         return (pixel.red - bar) / (MoonglishDarkExtendedColors.tabIndicator.red - bar)
-    }
-
-    /** Views da onda do Material penduradas na janela (o Compose as cria no primeiro toque com onda). */
-    private fun rippleViews(): List<String> {
-        val found = mutableListOf<String>()
-
-        fun visit(view: View) {
-            if (view.javaClass.name.contains("Ripple")) found += view.javaClass.name
-            if (view is ViewGroup) (0 until view.childCount).forEach { visit(view.getChildAt(it)) }
-        }
-        visit(composeView.rootView)
-        return found
     }
 
     private fun capture(): PixelMap = composeRule.onRoot().captureToImage().toPixelMap()

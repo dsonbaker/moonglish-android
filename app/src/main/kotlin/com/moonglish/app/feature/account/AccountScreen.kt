@@ -14,22 +14,18 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -43,12 +39,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.data.account.AvatarPhase
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.designsystem.component.SettingsGroup
+import com.moonglish.app.designsystem.component.SettingsRow
+import com.moonglish.app.designsystem.component.SettingsRowTrailing
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
@@ -58,7 +56,6 @@ import com.moonglish.app.feature.reminder.NotificationsValue
 import com.moonglish.app.feature.reminder.ReminderTestTags
 import com.moonglish.app.feature.reminder.notificationsValueText
 import com.moonglish.app.navigation.TopLevelDestination
-import kotlinx.coroutines.launch
 
 /** Tags estáveis da Meta diária em Conta. Com `testTagsAsResourceId`, viram resource-id para o Maestro. */
 object AccountGoalTestTags {
@@ -180,7 +177,8 @@ fun AccountScreen(
             onSelect = onAvatarSelect,
             onDismiss = {
                 avatarSheetOpen = false
-                // Ao fechar, o foco volta ao avatar, que já lê a fase nova (só onde há foco: teclado ou interruptor).
+                // A folha fechou de fato: o foco volta ao avatar, que já lê a fase nova (só onde há foco: teclado ou
+                // interruptor). Se o aluno a puxa de volta no meio do fechamento, isto não roda e o foco fica nela.
                 avatarFocus.requestFocus()
             },
         )
@@ -199,7 +197,7 @@ private fun AccountInfoSection(
     onOpenAbout: () -> Unit,
 ) {
     SettingsGroup(header = stringResource(R.string.account_info_section)) {
-        item {
+        item(key = AccountTestTags.HELP) {
             SettingsRow(
                 title = stringResource(R.string.account_help_title),
                 supporting = stringResource(R.string.account_help_body),
@@ -209,7 +207,7 @@ private fun AccountInfoSection(
                 modifier = Modifier.testTag(AccountTestTags.HELP),
             )
         }
-        item {
+        item(key = AccountTestTags.ABOUT) {
             SettingsRow(
                 title = stringResource(R.string.account_about_title),
                 supporting = stringResource(R.string.account_about_body),
@@ -226,7 +224,7 @@ private fun AccountInfoSection(
 @Composable
 private fun AccountDeleteSection(onOpenDeleteAccount: () -> Unit) {
     SettingsGroup(header = null) {
-        item {
+        item(key = AccountTestTags.DELETE) {
             SettingsRow(
                 title = stringResource(R.string.account_delete_title),
                 supporting = stringResource(R.string.account_delete_body),
@@ -254,7 +252,7 @@ private fun DailyPracticeSection(
     val goalValue = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal)
     val notificationsValue = notificationsValueText(notifications)
     SettingsGroup(header = stringResource(R.string.account_practice_section)) {
-        item {
+        item(key = AccountGoalTestTags.GOAL_ROW) {
             SettingsRow(
                 title = stringResource(R.string.account_goal_title),
                 supporting = goalValue,
@@ -264,7 +262,7 @@ private fun DailyPracticeSection(
                 modifier = Modifier.testTag(AccountGoalTestTags.GOAL_ROW),
             )
         }
-        item {
+        item(key = ReminderTestTags.ACCOUNT_ROW) {
             SettingsRow(
                 title = stringResource(R.string.account_notifications_title),
                 supporting = notificationsValue,
@@ -278,34 +276,21 @@ private fun DailyPracticeSection(
 }
 
 /**
- * Sheet "Meta diária": o título, o apoio e as 3 opções como botões de opção num grupo; tocar numa aplica e
- * fecha. Leitor de tela: "3 lições por dia, botão de opção, selecionado".
+ * Sheet "Meta diária" ([ChoiceSheet]): o título, o apoio e as 3 opções como botões de opção num grupo; tocar numa
+ * aplica e fecha. Leitor de tela: "3 lições por dia, botão de opção, selecionado".
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DailyGoalSheet(
     selected: Int,
     onSelect: (Int) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainer,
-        dragHandle = { BottomSheetDefaults.DragHandle() },
-        // O sheet abre numa janela própria e não herda o `testTagsAsResourceId` da casca.
-        modifier =
-            Modifier
-                .semantics { testTagsAsResourceId = true }
-                .testTag(AccountGoalTestTags.GOAL_SHEET),
-    ) {
+    ChoiceSheet(tag = AccountGoalTestTags.GOAL_SHEET, onDismiss = onDismiss) { close ->
         DailyGoalSheetContent(
             selected = selected,
             onSelect = { goal ->
                 onSelect(goal)
-                scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() }
+                close()
             },
         )
     }

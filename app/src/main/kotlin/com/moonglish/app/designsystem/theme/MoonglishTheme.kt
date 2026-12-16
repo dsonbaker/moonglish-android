@@ -17,6 +17,9 @@ import com.moonglish.app.designsystem.generated.MoonglishShapes
 
 private val LocalMoonglishExtendedColors = staticCompositionLocalOf { MoonglishLightExtendedColors }
 
+/** O tema escolhido no [MoonglishTheme]: escuro ou claro. */
+private val LocalMoonglishDarkTheme = staticCompositionLocalOf { false }
+
 /**
  * Esquema de cores do app. Sempre o gerado dos tokens: a cor dinâmica do Android 12+ fica
  * desligada (decisão T2, mantida na DD-0003), porque acerto, erro e destaque da redução têm sentido
@@ -33,7 +36,10 @@ fun MoonglishTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalMoonglishExtendedColors provides moonglishExtendedColors(darkTheme)) {
+    CompositionLocalProvider(
+        LocalMoonglishExtendedColors provides moonglishExtendedColors(darkTheme),
+        LocalMoonglishDarkTheme provides darkTheme,
+    ) {
         MaterialTheme(
             colorScheme = moonglishColorScheme(darkTheme),
             typography = MoonglishM3Typography,
@@ -54,4 +60,13 @@ object MoonglishTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalMoonglishExtendedColors.current
+
+    /**
+     * O tema atual é o escuro: o `darkTheme` do [MoonglishTheme] mais próximo (a barra de abas, por exemplo, é sempre
+     * escura). Para o componente que muda de forma no escuro, como o contorno do cartão sobre o feed.
+     */
+    val isDark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalMoonglishDarkTheme.current
 }
