@@ -145,6 +145,27 @@ data class PhraseHighlightDto(
     val length: Int,
 )
 
+/** `WelcomeSampleLine`: uma forma da frase da amostra das Boas-vindas, com a parte da redução destacada. */
+@Serializable
+data class WelcomeSampleLineDto(
+    val text: String,
+    val highlight: PhraseHighlightDto,
+)
+
+/**
+ * `WelcomeSample` (`GET /v1/welcome-sample`, S-02, onboarding H1): a frase como se escreve e como se fala, o sentido
+ * em pt-BR e a reprodução assinada do trecho, renovada em `POST /v1/clips/{id}/playback` com [clipId]. Igual para
+ * todo aluno; nada do aluno.
+ */
+@Serializable
+data class WelcomeSampleDto(
+    val written: WelcomeSampleLineDto,
+    val spoken: WelcomeSampleLineDto,
+    val meaning: String,
+    @SerialName("clip_id") val clipId: String,
+    val playback: PlaybackDto,
+)
+
 /**
  * `FocusReduction.phrase`: a frase do trecho em que a redução aparece. A S-11 mostra só [text]; a S-10
  * mostra também o sentido em pt-BR ([meaning]) e a redução destacada ([highlight]).
@@ -379,9 +400,17 @@ data class ProgressDto(
     @SerialName("reductions_understood") val reductionsUnderstood: Int? = null,
     @SerialName("cefr_level") val cefrLevel: String? = null,
     @SerialName("onboarding_completed") val onboardingCompleted: Boolean? = null,
+    /**
+     * Respostas da S-44 (onboarding H5): os objetivos (`LearningGoal`) e o período de treino (`PracticePeriod`).
+     * Nulos quando o aluno pulou, ainda não respondeu ou a resposta foi apagada; campo ausente vale nulo.
+     */
+    @SerialName("learning_goals") val learningGoals: List<String>? = null,
+    @SerialName("practice_period") val practicePeriod: String? = null,
 ) {
     override fun toString(): String =
         "ProgressDto(dailyGoal=$dailyGoal, timezone=<oculto>, cefrLevel=$cefrLevel, onboardingCompleted=$onboardingCompleted, " +
+            "learningGoals=${if (learningGoals == null) "null" else "<oculto>"}, " +
+            "practicePeriod=${if (practicePeriod == null) "null" else "<oculto>"}, " +
             "today=$today, streak=$streak, " +
             "pendingNotices=${pendingNotices.size}, streakWeek=${streakWeek.size}, xp=$xp, " +
             "lessonsCompleted=$lessonsCompleted, reductionsUnderstood=$reductionsUnderstood)"
@@ -402,17 +431,38 @@ data class ProgressSettingsRequestDto(
     val timezone: String?,
     @SerialName("changed_at") val changedAt: String?,
     @SerialName("onboarding_completed") val onboardingCompleted: Boolean? = null,
+    @SerialName("learning_goals") val learningGoals: List<String>? = null,
+    @SerialName("practice_period") val practicePeriod: String? = null,
 ) {
     init {
         require(onboardingCompleted != false) { "onboarding_completed só vai como true" }
         require(onboardingCompleted == null || dailyGoal != null) { "onboarding_completed só vai junto com daily_goal" }
+        require(learningGoals == null || learningGoals.isNotEmpty()) { "learning_goals vazio dá 422: pergunta pulada sai do corpo" }
     }
 
     override fun toString(): String =
         "ProgressSettingsRequestDto(dailyGoal=$dailyGoal, timezone=${if (timezone == null) "null" else "<oculto>"}, " +
-            "changedAt=$changedAt, onboardingCompleted=$onboardingCompleted)"
+            "changedAt=$changedAt, onboardingCompleted=$onboardingCompleted, " +
+            "learningGoals=${if (learningGoals == null) "null" else "<oculto>"}, " +
+            "practicePeriod=${if (practicePeriod == null) "null" else "<oculto>"})"
 
     companion object {
+        /**
+         * As respostas da S-44 (onboarding H5): só o que o aluno respondeu. Pergunta pulada fica nula e sai do corpo
+         * (`explicitNulls = false`), e o servidor mantém o que tinha. Nunca manda lista vazia (422).
+         */
+        fun aboutYou(
+            learningGoals: List<String>?,
+            practicePeriod: String?,
+        ): ProgressSettingsRequestDto =
+            ProgressSettingsRequestDto(
+                dailyGoal = null,
+                timezone = null,
+                changedAt = null,
+                learningGoals = learningGoals?.takeIf { it.isNotEmpty() },
+                practicePeriod = practicePeriod,
+            )
+
         /** A meta da S-04 com a primeira abertura concluída, no mesmo pedido (L7). */
         fun onboardingGoal(
             dailyGoal: Int,

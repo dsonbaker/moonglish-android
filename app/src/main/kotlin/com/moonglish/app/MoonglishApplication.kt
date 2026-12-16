@@ -172,6 +172,8 @@ open class MoonglishApplication : Application() {
                     container.attemptQueue.keepSending(container.connectivity.online)
                     // Conclusões também: a lição concluída sem rede é registrada uma vez só, com a chave da execução.
                     container.completionQueue.keepSendingAndRemember(container.connectivity.online)
+                    // As respostas da S-44 que ficaram sem enviar (sem rede ou com falha) saem quando a rede volta.
+                    container.aboutYou.keepSending(container.connectivity.online)
                 },
                 widget = { widget.refresh() },
             )

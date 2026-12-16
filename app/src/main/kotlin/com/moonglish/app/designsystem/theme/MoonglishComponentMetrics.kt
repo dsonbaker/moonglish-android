@@ -37,6 +37,10 @@ object MoonglishComponentMetrics {
     val OptionMarkerStroke: Dp = MoonglishSpacing.xs / 2
     val OptionMarkerDot: Dp = (MoonglishSpacing.lg - MoonglishSpacing.xs) / 2
 
+    /** Caixa da alternativa de escolha múltipla: 18 dp, cantos de 2 dp (o traço é o mesmo do círculo). */
+    val OptionCheckBox: Dp = MoonglishSpacing.lg - MoonglishSpacing.xs - MoonglishSpacing.xs / 2
+    val OptionCheckCorner: Dp = MoonglishSpacing.xs / 2
+
     /** Barra de progresso: 16 dp de altura, contorno do trilho de 1 dp. */
     val ProgressHeight: Dp = MoonglishSpacing.md
     val ProgressTrackBorder: Dp = MoonglishSpacing.xs / 4

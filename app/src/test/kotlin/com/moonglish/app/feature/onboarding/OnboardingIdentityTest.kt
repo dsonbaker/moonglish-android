@@ -47,8 +47,8 @@ import kotlin.random.Random
 
 /**
  * A primeira abertura com o Lumi novo (identidade nova, 07b; prévia 07a aprovada pelo dono):
- * - S-02: o Lumi acena uma vez e depois pisca a cada 3 a 5 s, parando em 20 s; a fala dele (`welcome_body`) num
- *   balão ao lado, lida pelo leitor de tela.
+ * - S-02: o Lumi acena uma vez e depois pisca a cada 3 a 5 s, parando em 20 s; a frase do problema
+ *   (`welcome_problem`) num balão ao lado dele, como cabeçalho, lida pelo leitor de tela.
  * - S-03: o Lumi neutro só no carregando entre um trecho e outro ("Carregando o próximo trecho") que passa de
  *   500 ms (R4.3), o mesmo depois de uma resposta certa ou errada (D-05); no primeiro trecho, o indicador de sempre.
  * - S-04: o selo do nível entra com quique e o Lumi feliz toca uma vez.
@@ -88,8 +88,9 @@ class OnboardingIdentityTest {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MoonglishTheme {
-                WelcomeLumi(
-                    size = MoonglishSize.touchMin * 3,
+                CarouselLumi(
+                    size = MoonglishSize.touchMin * 2,
+                    settledPage = 0,
                     play = true,
                     reducedMotion = false,
                     onWaved = { waved++ },
@@ -129,7 +130,7 @@ class OnboardingIdentityTest {
     }
 
     @Test
-    fun theWelcomeSpeechIsInABalloonBesideTheLumiAndTheScreenReaderReadsIt() {
+    fun theProblemIsInABalloonBesideTheLumiAsTheHeadingAndTheScreenReaderReadsIt() {
         preload()
         composeRule.setContent { MoonglishTheme { WelcomeScreen(state = OnboardingUiState.Welcome(), onStart = {}) } }
         composeRule.waitForIdle()
@@ -137,17 +138,17 @@ class OnboardingIdentityTest {
             .onNodeWithTag(OnboardingLumiTestTags.WELCOME_BALLOON, useUnmergedTree = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsActions.OnClick))
         composeRule
-            .onNode(hasText(text(R.string.welcome_body)) and hasAnyAncestor(hasTestTag(OnboardingLumiTestTags.WELCOME_BALLOON)))
-            .assert(hasText(text(R.string.welcome_body)))
-        // O balão fica ao lado do Lumi, à direita dele, e a frase do problema fica acima, como cabeçalho.
+            .onNode(hasText(text(R.string.welcome_problem)) and hasAnyAncestor(hasTestTag(OnboardingLumiTestTags.WELCOME_BALLOON)))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading))
+        // O balão fica ao lado do Lumi, à direita dele (8 dp de distância e a ponta), e o apoio fica abaixo dos dois.
         val balloon = composeRule.onNodeWithTag(OnboardingLumiTestTags.WELCOME_BALLOON, useUnmergedTree = true).getUnclippedBoundsInRoot()
         val lumiTag =
             listOf(OnboardingLumiTestTags.WELCOME_WAVE, OnboardingLumiTestTags.WELCOME_BLINK, OnboardingLumiTestTags.WELCOME_STILL)
                 .first(::exists)
         val lumi = composeRule.onNodeWithTag(lumiTag, useUnmergedTree = true).getUnclippedBoundsInRoot()
-        val problem = composeRule.onNodeWithTag(OnboardingTestTags.WELCOME_PROBLEM).getUnclippedBoundsInRoot()
+        val body = composeRule.onNode(hasText(text(R.string.welcome_body)), useUnmergedTree = true).getUnclippedBoundsInRoot()
         assertTrue("ao lado do Lumi", balloon.left >= lumi.right)
-        assertTrue("o cabeçalho acima", problem.bottom <= lumi.top)
+        assertTrue("o apoio abaixo", body.top >= lumi.bottom)
         composeRule
             .onNodeWithTag(lumiTag, useUnmergedTree = true)
             .assert(SemanticsMatcher.keyNotDefined(SemanticsProperties.ContentDescription))
@@ -159,8 +160,9 @@ class OnboardingIdentityTest {
         var waved = 0
         composeRule.setContent {
             MoonglishTheme {
-                WelcomeLumi(
-                    size = MoonglishSize.touchMin * 3,
+                CarouselLumi(
+                    size = MoonglishSize.touchMin * 2,
+                    settledPage = 0,
                     play = true,
                     reducedMotion = true,
                     onWaved = { waved++ },
@@ -177,8 +179,9 @@ class OnboardingIdentityTest {
     fun whenTheWaveFailsToLoadTheWelcomeLumiIsStill() {
         composeRule.setContent {
             MoonglishTheme {
-                WelcomeLumi(
-                    size = MoonglishSize.touchMin * 3,
+                CarouselLumi(
+                    size = MoonglishSize.touchMin * 2,
+                    settledPage = 0,
                     play = true,
                     reducedMotion = false,
                     onWaved = {},

@@ -9,12 +9,24 @@ import com.moonglish.app.data.network.DayProgressDto
 import com.moonglish.app.data.network.NetworkModule
 import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.onboarding.AboutYouAnswers
+import com.moonglish.app.data.onboarding.AboutYouRepository
+import com.moonglish.app.data.onboarding.AboutYouStore
+import com.moonglish.app.data.onboarding.NetworkAboutYouRemote
 import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
+import com.moonglish.app.data.onboarding.NetworkWelcomeSampleRemote
 import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.onboarding.OnboardingStore
+import com.moonglish.app.data.onboarding.StoredAboutYou
 import com.moonglish.app.data.onboarding.StoredOnboarding
+import com.moonglish.app.data.onboarding.WelcomeSample
+import com.moonglish.app.data.onboarding.WelcomeSampleRepository
+import com.moonglish.app.data.onboarding.WelcomeSampleStore
 import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
@@ -33,6 +45,33 @@ class InMemoryOnboardingStore(
 
     override suspend fun write(onboarding: StoredOnboarding) {
         stored = onboarding
+    }
+}
+
+/** As respostas da S-44 guardadas no aparelho, em memória. `null`: a S-44 ainda não terminou. */
+class InMemoryAboutYouStore(
+    var stored: StoredAboutYou? = null,
+) : AboutYouStore {
+    override suspend fun read(): StoredAboutYou? = stored
+
+    override suspend fun write(aboutYou: StoredAboutYou) {
+        stored = aboutYou
+    }
+
+    companion object {
+        /** A S-44 já passou neste aparelho, pulada: os testes que não são dela vão da S-40 direto ao teste. */
+        fun skipped(): InMemoryAboutYouStore = InMemoryAboutYouStore(StoredAboutYou(AboutYouAnswers(), pending = false))
+    }
+}
+
+/** A última amostra da S-02 guardada no aparelho, em memória. */
+class InMemoryWelcomeSampleStore(
+    var stored: WelcomeSample? = null,
+) : WelcomeSampleStore {
+    override suspend fun read(): WelcomeSample? = stored
+
+    override suspend fun write(sample: WelcomeSample?) {
+        stored = sample
     }
 }
 
@@ -86,6 +125,12 @@ class OnboardingRig(
     val consent: FakeConsentRepository = FakeConsentRepository(),
     val events: AnalyticsEvents = RecordingAnalyticsEvents(),
     val player: FakeClipPlayer = FakeClipPlayer(),
+    /** A S-44 já passou (pulada) por padrão; os testes dela começam com o aparelho sem resposta. */
+    val aboutYouStore: InMemoryAboutYouStore = InMemoryAboutYouStore.skipped(),
+    val sampleStore: InMemoryWelcomeSampleStore = InMemoryWelcomeSampleStore(),
+    val samplePlayer: FakeExplanationPlayer = FakeExplanationPlayer(),
+    /** Onde o envio da S-44 roda (o escopo do processo no app). */
+    val aboutYouScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
     /** Agora, para a reprodução assinada do trecho da S-03 (vence em [PLAYBACK_EXPIRES_AT]). */
     var now: Instant = TEST_NOW
@@ -100,6 +145,12 @@ class OnboardingRig(
         private set
 
     lateinit var repository: OnboardingRepository
+        private set
+
+    lateinit var aboutYou: AboutYouRepository
+        private set
+
+    lateinit var welcomeSample: WelcomeSampleRepository
         private set
 
     /** O corpo de cada `PATCH /v1/progress/settings`, como sai no fio. */
@@ -127,6 +178,19 @@ class OnboardingRig(
                 onProgressSaved = { savedProgress += it },
                 zone = { ONBOARDING_ZONE },
             )
+        aboutYou =
+            AboutYouRepository(
+                remote = NetworkAboutYouRemote(api = api, learner = learner, json = NetworkModule.json),
+                store = aboutYouStore,
+                isOnline = connectivity::isOnline,
+                scope = aboutYouScope,
+            )
+        welcomeSample =
+            WelcomeSampleRepository(
+                remote = NetworkWelcomeSampleRemote(api = api, learner = learner, json = NetworkModule.json),
+                store = sampleStore,
+                isOnline = connectivity::isOnline,
+            )
         return reopen()
     }
 
@@ -143,6 +207,9 @@ class OnboardingRig(
             events = events,
             placement = PlacementRepository(api = api, learner = learner, json = NetworkModule.json, isOnline = connectivity::isOnline),
             playerFactory = { player },
+            aboutYou = aboutYou,
+            welcomeSampleRepository = welcomeSample,
+            samplePlayerFactory = { samplePlayer },
             now = { now },
         )
 }

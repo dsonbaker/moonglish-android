@@ -131,7 +131,8 @@ class OnboardingScreensTest {
             text(step.phraseRes()),
             text(R.string.placement_goal_title),
             text(R.string.placement_goal_body),
-            text(R.string.placement_start_lesson),
+            text(R.string.placement_result_bubble),
+            text(R.string.placement_result_continue),
         ) + PlacementLevel.entries.map { it.name } + goals
     }
 
@@ -170,7 +171,8 @@ class OnboardingScreensTest {
             .assert(hasText(text(R.string.welcome_problem)))
             .assert(isHeading())
         composeRule.onNodeWithText(text(R.string.welcome_body)).assertIsDisplayed()
-        composeRule.onNodeWithText(text(R.string.welcome_test_hint)).assertIsDisplayed()
+        // A frase do teste foi para a página 3 do carrossel (03a).
+        composeRule.onNode(hasText(text(R.string.welcome_test_hint), substring = true)).assertDoesNotExist()
         // O Lumi novo das boas-vindas (07b: acena e depois pisca, no lugar do Lumi ouvindo parado), fora do leitor de tela.
         val lumi =
             listOf(OnboardingLumiTestTags.WELCOME_WAVE, OnboardingLumiTestTags.WELCOME_BLINK, OnboardingLumiTestTags.WELCOME_STILL)
@@ -185,8 +187,9 @@ class OnboardingScreensTest {
                 .assertIsDisplayed()
                 .assert(hasText(text(R.string.welcome_start)))
         assertTrue(start.getUnclippedBoundsInRoot().height >= 48.dp)
-        // Sem "Já tenho conta" até existir login (mapa v4): "Começar" é o único toque da tela.
-        composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        // Sem "Já tenho conta" até existir login (mapa v4): os toques são "Começar", "Pular" e os pontos das outras
+        // duas páginas do carrossel (03a).
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(4)
         assertTrue(backLeavesTheApp())
     }
 
@@ -387,7 +390,7 @@ class OnboardingScreensTest {
 
         composeRule
             .onNodeWithTag(OnboardingTestTags.RESULT_START)
-            .assert(hasText(text(R.string.placement_start_lesson)))
+            .assert(hasText(text(R.string.placement_result_continue)))
             .performClick()
         composeRule.waitForIdle()
 

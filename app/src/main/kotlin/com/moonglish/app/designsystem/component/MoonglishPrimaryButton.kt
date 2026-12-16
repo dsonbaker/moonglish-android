@@ -88,6 +88,8 @@ object MoonglishComponentTestTags {
  *   como mensagem de status. Continua sendo o mesmo nó do botão, que só troca de texto: o leitor de tela anuncia a
  *   troca, o que não faz com segurança com um nó novo que entra no lugar do botão.
  *
+ * [onClickLabel] diz ao leitor de tela para onde o toque leva, quando o texto do botão não diz.
+ *
  * Ocupa 56 dp de altura mínima (face de 52 e base de 4), e o alvo de toque cobre os dois. A largura é a
  * que o [modifier] der (na maioria das telas, `fillMaxWidth()`); o texto quebra e a face cresce, sem
  * reticências.
@@ -101,6 +103,7 @@ fun MoonglishPrimaryButton(
     loading: Boolean = false,
     loadingText: String = text,
     doneText: String? = null,
+    onClickLabel: String? = null,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val colors = MaterialTheme.colorScheme
@@ -135,6 +138,7 @@ fun MoonglishPrimaryButton(
                             interactionSource = interactions,
                             indication = null,
                             enabled = active,
+                            onClickLabel = onClickLabel,
                             role = Role.Button,
                             onClick = onClick,
                         ).semantics { if (loading) liveRegion = LiveRegionMode.Polite }

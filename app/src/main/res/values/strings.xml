@@ -804,6 +804,60 @@
     <string name="welcome_offline_body">O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
     <string name="welcome_offline_a11y">Sem internet. O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
 
+    <!-- Onboarding: S-02 em carrossel de 3 páginas (hub docs/design/onboarding/textos.md e estados.md, seção 3).
+         welcome_problem fica no balão da página 1; welcome_test_hint abre o apoio da página 3. -->
+    <string name="welcome_page2_title">Cenas de série, filme e desenho</string>
+    <string name="welcome_page2_body">Cada lição usa um trecho curto de uma cena. Você ouve, responde o que entendeu e vê em português como a frase encurta na fala.</string>
+    <string name="welcome_page3_title">Antes da primeira lição</string>
+    <string name="welcome_page3_goal">Depois, você escolhe quantas lições quer fazer por dia: 1, 2 ou 3. Dá para mudar em Conta.</string>
+    <string name="welcome_skip">Pular</string>
+    <string name="welcome_skip_click_label">ir para a última página</string>
+    <!-- %1$d = página do ponto, %2$d = total de páginas (3). -->
+    <string name="welcome_page_dot_a11y">Página %1$d de %2$d</string>
+    <string name="welcome_page_dot_click_label">mostrar esta página</string>
+
+    <!-- Onboarding: cartão "como se escreve e como se fala" da página 1 (textos.md, S-02). A frase vem da API. -->
+    <string name="welcome_sample_title">Na fala, a frase encurta</string>
+    <string name="welcome_sample_written_label">Como se escreve</string>
+    <string name="welcome_sample_spoken_label">Como se fala</string>
+    <string name="welcome_sample_meaning_label">O que quer dizer</string>
+    <string name="welcome_sample_listen">Ouvir</string>
+    <string name="welcome_sample_stop">Parar</string>
+    <string name="welcome_sample_listen_again">Ouvir de novo</string>
+    <string name="welcome_sample_offline">O áudio toca pela internet. Quando a conexão voltar, toque em Ouvir.</string>
+    <string name="welcome_sample_play_error">Não deu para tocar o trecho. Toque em Ouvir para tentar de novo.</string>
+    <!-- %1$s = frase escrita, %2$s = forma falada, %3$s = parte que encurta, %4$s = sentido em português. -->
+    <string name="welcome_sample_card_a11y">Como se escreve: %1$s. Como se fala: %2$s. A parte que encurta: %3$s. O que quer dizer: %4$s.</string>
+    <string name="welcome_sample_listen_a11y">Ouvir a frase no trecho</string>
+    <string name="welcome_sample_stop_a11y">Parar o trecho</string>
+    <string name="welcome_sample_loading_a11y">Carregando o trecho</string>
+    <string name="welcome_sample_card_loading_a11y">Carregando o exemplo</string>
+    <string name="welcome_sample_offline_a11y">Ouvir a frase no trecho. Precisa de internet.</string>
+
+    <!-- Onboarding: S-44 Sobre você (textos.md, S-44). -->
+    <string name="onboarding_about_title">Sobre você</string>
+    <!-- %1$d = pergunta atual, %2$d = total de perguntas (2). -->
+    <string name="onboarding_about_step">%1$d de %2$d</string>
+    <string name="onboarding_about_step_a11y">Pergunta %1$d de %2$d</string>
+    <string name="onboarding_about_skip">Pular</string>
+    <string name="onboarding_about_continue">Continuar</string>
+    <string name="onboarding_about_continue_hint">Escolha uma opção para continuar.</string>
+    <string name="onboarding_about_next_click_label">ir para a próxima pergunta</string>
+    <string name="onboarding_about_test_click_label">ir para o teste de escuta</string>
+    <string name="onboarding_about_goal_title">Para que você quer entender inglês?</string>
+    <string name="onboarding_about_goal_body">Escolha quantas quiser. A resposta aparece no resultado do teste.</string>
+    <string name="onboarding_about_goal_series_movies">Séries e filmes</string>
+    <string name="onboarding_about_goal_work">Trabalho</string>
+    <string name="onboarding_about_goal_travel">Viagem</string>
+    <string name="onboarding_about_goal_conversation">Conversar com pessoas</string>
+    <string name="onboarding_about_goal_other">Outro motivo</string>
+    <string name="onboarding_about_time_title">Que horas você prefere treinar?</string>
+    <string name="onboarding_about_time_body">Escolha uma. Se você ativar o lembrete, ele vem com essa hora sugerida.</string>
+    <string name="onboarding_about_time_morning">Manhã</string>
+    <string name="onboarding_about_time_afternoon">Tarde</string>
+    <string name="onboarding_about_time_evening">Noite</string>
+    <string name="onboarding_about_time_varies">Varia</string>
+
     <!-- Teste de nível: S-03 Teste de nível (docs/design/teste-de-nivel/textos.md e estados.md, seção 9) -->
     <string name="placement_title_a11y">Teste de nível</string>
     <string name="placement_back_a11y">Voltar</string>
@@ -869,12 +923,24 @@
         <item quantity="one">%1$d lição</item>
         <item quantity="other">%1$d lições</item>
     </plurals>
-    <string name="placement_start_lesson">Fazer a primeira lição</string>
     <string name="placement_goal_saving">Salvando a meta</string>
     <string name="placement_goal_error_title">Não deu para salvar a meta</string>
-    <string name="placement_goal_error_body">Seu nível já está salvo. Toque em Tentar de novo para salvar a meta e abrir a primeira lição.</string>
+    <string name="placement_goal_error_body">Seu nível já está salvo. Toque em Tentar de novo para salvar a meta.</string>
     <string name="placement_goal_offline_title">Sem internet</string>
     <string name="placement_goal_offline_body">Seu nível já está salvo. Quando a conexão voltar, toque em Tentar de novo.</string>
+
+    <!-- Onboarding: S-04 com o balão do Lumi (hub docs/design/onboarding/textos.md, S-04). O balão de abertura cita
+         o objetivo da S-44 só com um objetivo, e não "Outro motivo"; senão, o texto geral. A reação é igual para
+         as três metas. -->
+    <string name="placement_result_bubble">Este é o nível em que você começa.</string>
+    <string name="placement_result_bubble_series_movies">Este é o nível em que você começa a treinar o ouvido para séries e filmes.</string>
+    <string name="placement_result_bubble_work">Este é o nível em que você começa a treinar o ouvido para o trabalho.</string>
+    <string name="placement_result_bubble_travel">Este é o nível em que você começa a treinar o ouvido para viajar.</string>
+    <string name="placement_result_bubble_conversation">Este é o nível em que você começa a treinar o ouvido para conversar com pessoas.</string>
+    <string name="placement_goal_reaction_1">Combinado: 1 lição por dia. Você acompanha a meta em Hoje.</string>
+    <string name="placement_goal_reaction_2">Combinado: 2 lições por dia. Você acompanha a meta em Hoje.</string>
+    <string name="placement_goal_reaction_3">Combinado: 3 lições por dia. Você acompanha a meta em Hoje.</string>
+    <string name="placement_result_continue">Continuar</string>
 
     <!-- S-41 Widget na tela inicial, pequeno e médio (hub docs/design/widget/textos.md, mesmas chaves). Quantidade
          dos plurais da meta = a meta (%2$d); dos plurais da sequência = os dias (%1$d). A frase do TalkBack na

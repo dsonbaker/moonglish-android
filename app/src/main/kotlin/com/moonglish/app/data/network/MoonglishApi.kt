@@ -111,6 +111,15 @@ interface MoonglishApi {
         @Body request: ContentReportRequestDto,
     ): ContentReportDto
 
+    /**
+     * Amostra do cartão das Boas-vindas (`getWelcomeSample`, S-02, onboarding H1). 404 quando o servidor não tem
+     * amostra: a S-02 fica sem o cartão, sem aviso.
+     */
+    @GET("v1/welcome-sample")
+    suspend fun getWelcomeSample(
+        @Header("Authorization") authorization: String,
+    ): WelcomeSampleDto
+
     /** Progresso do aluno (`getProgress`): meta diária, fuso guardado e o dia de hoje. */
     @GET("v1/progress")
     suspend fun getProgress(

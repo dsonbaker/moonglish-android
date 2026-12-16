@@ -12,7 +12,7 @@ import com.moonglish.app.feature.onboarding.OnboardingViewModel
 import com.moonglish.app.links.WebLinks
 
 /**
- * A raiz da UI: a primeira abertura (S-02, S-40, S-03 e S-04) até ela ser concluída, e depois a casca com as
+ * A raiz da UI: a primeira abertura (S-02, S-40, S-44, S-03 e S-04) até ela ser concluída, e depois a casca com as
  * abas ([MoonglishApp]). A casca, e com ela Hoje, só nasce em [OnboardingUiState.Today]: a lista de lições é
  * pedida com o nível do aluno já gravado, e o onboarding não fica na pilha (o voltar em Hoje não volta à S-04).
  *
@@ -43,9 +43,11 @@ fun MoonglishRoot(
         val appConfig by appConfigViewModel.config.collectAsStateWithLifecycle()
         val placementTest by onboardingViewModel.placementTest.collectAsStateWithLifecycle()
         val placementPlayer by onboardingViewModel.placementSurface.collectAsStateWithLifecycle()
+        val welcomeSample by onboardingViewModel.welcomeSample.collectAsStateWithLifecycle()
         OnboardingFlow(
             state = state,
             placementTest = placementTest,
+            welcomeSample = welcomeSample,
             actions = onboardingViewModel,
             privacyPolicyUrl = WebLinks.from(appConfig, privacyPolicyUrl).privacyPolicyUrlOr(privacyPolicyUrl),
             modifier = modifier,

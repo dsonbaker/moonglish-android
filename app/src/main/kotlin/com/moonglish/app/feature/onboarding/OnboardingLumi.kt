@@ -1,5 +1,6 @@
 package com.moonglish.app.feature.onboarding
 
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.tween
@@ -15,6 +16,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -22,18 +24,27 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import com.airbnb.lottie.LottieComposition
+import com.airbnb.lottie.compose.LottieAnimatable
 import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieClipSpec
 import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.awaitOrNull
 import com.airbnb.lottie.compose.rememberLottieAnimatable
 import com.airbnb.lottie.compose.rememberLottieComposition
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.generated.MoonglishMotion
+import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.theme.MoonglishEasing
+import com.moonglish.app.feature.today.MascotExpression
+import com.moonglish.app.feature.today.MascotTestTags
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /*
@@ -55,8 +66,17 @@ object OnboardingLumiTestTags {
     /** S-02: o neutro parado (Reduzir movimento, falha ao carregar, tela recriada). */
     const val WELCOME_STILL = "welcome_lumi_still"
 
-    /** S-02: o balão com a fala do Lumi (`welcome_body`). */
+    /** S-02: o balão da página 1, com a frase do problema (`welcome_problem`). */
     const val WELCOME_BALLOON = "welcome_balloon"
+
+    /** S-02: o Lumi do carrossel numa troca de pose ou parado no ouvindo, pela animação (`lumi-ouvindo`). */
+    const val WELCOME_LISTEN = "welcome_lumi_listen"
+
+    /** S-44: o Lumi neutro, parado ou piscando. */
+    const val ABOUT_YOU = "about_you_lumi"
+
+    /** S-04: o balão do Lumi (abertura por objetivo e reação à meta). */
+    const val RESULT_BALLOON = "level_result_balloon"
 
     /** S-03: o neutro que respira no carregando entre trechos. */
     const val PLACEMENT_BREATHING = "placement_lumi_breathing"
@@ -67,6 +87,26 @@ object OnboardingLumiTestTags {
 
 /** Quantos piscares o Lumi da S-02 já deu (só para os testes). */
 val WelcomeBlinks = SemanticsPropertyKey<Int>("WelcomeBlinks")
+
+/** A pose em que o Lumi do carrossel está ou para a qual vai (só para os testes). */
+val CarouselLumiPose = SemanticsPropertyKey<LumiPose>("CarouselLumiPose")
+
+/** Quantas reações à meta o Lumi da S-04 já tocou (`lumi-combinado`; só para os testes). */
+val ResultLumiReactions = SemanticsPropertyKey<Int>("ResultLumiReactions")
+
+/** As poses do Lumi no carrossel da S-02 (lumi.md, seção 4): neutro nas páginas 1 e 3, ouvindo na 2. */
+enum class LumiPose(
+    @param:DrawableRes val still: Int,
+) {
+    NEUTRAL(R.drawable.ill_lumi_neutro),
+    LISTENING(R.drawable.ill_lumi_ouvindo),
+}
+
+/**
+ * O Lumi do onboarding (S-02, S-44, S-04): 96 dp, e 64 dp com fonte grande (escolha 1 da 01d; lumi.md, seção 2). O
+ * mesmo quadro, no mesmo lugar, em todas as telas com o Lumi.
+ */
+internal fun onboardingLumiSize(largeFont: Boolean): Dp = if (largeFont) MoonglishSpacing.xl * 2 else MoonglishSize.touchMin * 2
 
 /** Os tempos do Lumi da primeira abertura (fichas `.motion.json` da 07a), em ms. */
 object OnboardingLumiMotion {
@@ -95,6 +135,13 @@ object OnboardingLumiMotion {
     /** O próximo intervalo entre piscares, de 3 a 5 s. */
     fun randomBlinkDelay(random: Random = Random.Default): Long = random.nextLong(BLINK_MIN_MILLIS, BLINK_MAX_MILLIS + 1)
 
+    /** A página do carrossel em que o Lumi fica ouvindo (a página 2, índice 1). */
+    const val LISTENING_PAGE = 1
+
+    /** Os trechos do `lumi-ouvindo`: neutro para ouvindo (400 ms) e de volta (300 ms). */
+    const val LISTEN_IN_MARKER = "entra"
+    const val LISTEN_OUT_MARKER = "sai"
+
     /** O selo do nível: entra 150 ms depois de abrir, em 500 ms, subindo 24 dp e crescendo de 60% com um leve passo além. */
     const val BADGE_DELAY_MILLIS = 150
     const val BADGE_MILLIS = 500
@@ -106,84 +153,7 @@ object OnboardingLumiMotion {
     const val BADGE_OVERSHOOT = -1f / 12f
 }
 
-/**
- * O Lumi das boas-vindas (S-02): com [play], acena uma vez (`lumi-acenando`, 800 ms) e, ao terminar, avisa
- * [onWaved] (o balão da fala entra) e passa a piscar (`lumi-piscando`, 300 ms) em intervalos de
- * [nextBlinkDelay] (3 a 5 s), até 20 s, parando no olho aberto. Com [reducedMotion], sem [play] ou se a
- * animação não carregar, o neutro parado (com "Remover animações", por esmaecimento de 200 ms) e o balão
- * já na tela.
- */
-@Composable
-internal fun WelcomeLumi(
-    size: Dp,
-    play: Boolean,
-    reducedMotion: Boolean,
-    onWaved: () -> Unit,
-    modifier: Modifier = Modifier,
-    nextBlinkDelay: () -> Long = { OnboardingLumiMotion.randomBlinkDelay() },
-    waveSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.lumi_acenando),
-    blinkSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.lumi_piscando),
-) {
-    val wave = rememberLottieComposition(waveSpec)
-    val blink = rememberLottieComposition(blinkSpec)
-    val animatable = rememberLottieAnimatable()
-    val latestWaved by rememberUpdatedState(onWaved)
-    val latestDelay by rememberUpdatedState(nextBlinkDelay)
-    var phase by remember { mutableStateOf(if (play && !reducedMotion) WelcomePhase.WAVE else WelcomePhase.STILL) }
-    var blinks by remember { mutableIntStateOf(0) }
-    LaunchedEffect(phase == WelcomePhase.STILL) { if (phase == WelcomePhase.STILL) latestWaved() }
-    LaunchedEffect(wave.isFailure) { if (wave.isFailure) phase = WelcomePhase.STILL }
-    LaunchedEffect(wave.value) {
-        val waving = wave.value ?: return@LaunchedEffect
-        if (phase != WelcomePhase.WAVE) return@LaunchedEffect
-        animatable.animate(waving, iterations = 1, ignoreSystemAnimationsDisabled = true)
-        latestWaved()
-        // O piscar assume depois do aceno; sem ele, o neutro parado.
-        val blinking =
-            blink.awaitOrNull() ?: run {
-                phase = WelcomePhase.STILL
-                return@LaunchedEffect
-            }
-        animatable.snapTo(blinking, progress = 0f)
-        phase = WelcomePhase.BLINK
-        var elapsed = 0L
-        while (true) {
-            val wait = latestDelay()
-            if (elapsed + wait >= OnboardingLumiMotion.BLINK_STOP_MILLIS) break
-            delay(wait)
-            animatable.animate(blinking, iterations = 1, ignoreSystemAnimationsDisabled = true)
-            blinks++
-            elapsed += wait + blinking.duration.toLong()
-        }
-        // Para no olho aberto.
-        animatable.snapTo(blinking, progress = 0f)
-    }
-    val fade = remember { Animatable(if (reducedMotion && play) 0f else 1f) }
-    LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
-    Box(
-        modifier
-            .size(size)
-            .graphicsLayer { alpha = fade.value }
-            .testTag(
-                when (phase) {
-                    WelcomePhase.WAVE -> OnboardingLumiTestTags.WELCOME_WAVE
-                    WelcomePhase.BLINK -> OnboardingLumiTestTags.WELCOME_BLINK
-                    WelcomePhase.STILL -> OnboardingLumiTestTags.WELCOME_STILL
-                },
-            ).clearAndSetSemantics { this[WelcomeBlinks] = blinks },
-    ) {
-        val composition = animatable.composition
-        if (phase == WelcomePhase.STILL || composition == null) {
-            if (phase == WelcomePhase.STILL) {
-                Image(painter = painterResource(R.drawable.ill_lumi_neutro), contentDescription = null, modifier = Modifier.size(size))
-            }
-        } else {
-            LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
-        }
-    }
-}
-
-private enum class WelcomePhase { WAVE, BLINK, STILL }
+private enum class WelcomePhase { WAVE, BLINK, LISTEN, STILL }
 
 /**
  * O Lumi neutro do teste de nível (S-03), só no carregando entre um trecho e outro que demora mais de
@@ -279,5 +249,271 @@ internal class LevelBadgeEntrance(
     companion object {
         /** A subida do selo: 24 dp (`space.lg`). */
         val BADGE_RISE: Dp = MoonglishSpacing.lg
+    }
+}
+
+/**
+ * Pisca o neutro ([blinking]) em intervalos de [nextDelay] (3 a 5 s) até 20 s, contando [onBlink], e para no olho
+ * aberto.
+ */
+private suspend fun LottieAnimatable.blinkUntilStop(
+    blinking: LottieComposition,
+    nextDelay: () -> Long,
+    onBlink: () -> Unit,
+) {
+    snapTo(blinking, progress = 0f)
+    var elapsed = 0L
+    while (true) {
+        val wait = nextDelay()
+        if (elapsed + wait >= OnboardingLumiMotion.BLINK_STOP_MILLIS) break
+        delay(wait)
+        animate(blinking, iterations = 1, ignoreSystemAnimationsDisabled = true)
+        onBlink()
+        elapsed += wait + blinking.duration.toLong()
+    }
+    snapTo(blinking, progress = 0f)
+}
+
+/**
+ * O Lumi do carrossel da S-02 (lumi.md, seção 4, e ficha `lumi-ouvindo`), fora do pager: não desliza com a página.
+ *
+ * - Com [play], acena uma vez ao abrir (`lumi-acenando`) e avisa [onWaved] (o balão da página 1 entra); depois
+ *   pisca no neutro até 20 s. Sem [play] (tela recriada), já parado e com o balão na tela.
+ * - A pose segue a página encaixada ([settledPage]), nunca o arrasto: na página 2, o trecho `entra` do
+ *   `lumi-ouvindo` (400 ms); ao sair dela, o `sai` (300 ms). Um trecho tocando termina antes do outro, e só toca se
+ *   a pose não bater com a página. Encaixar outra página durante o aceno leva o aceno ao fim (neutro).
+ * - Com [reducedMotion], o quadro parado da pose troca direto com a página, sem trecho nem esmaecimento entre as
+ *   poses. Se o `lumi-ouvindo` não carregar, o neutro nas três páginas.
+ *
+ * Decorativo: fora do leitor de tela.
+ */
+@Composable
+internal fun CarouselLumi(
+    size: Dp,
+    settledPage: Int,
+    play: Boolean,
+    reducedMotion: Boolean,
+    onWaved: () -> Unit,
+    modifier: Modifier = Modifier,
+    nextBlinkDelay: () -> Long = { OnboardingLumiMotion.randomBlinkDelay() },
+    waveSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.lumi_acenando),
+    listenSpec: LottieCompositionSpec = LottieCompositionSpec.RawRes(R.raw.lumi_ouvindo),
+) {
+    val listen = rememberLottieComposition(listenSpec)
+    val target =
+        if (settledPage == OnboardingLumiMotion.LISTENING_PAGE && !listen.isFailure) LumiPose.LISTENING else LumiPose.NEUTRAL
+    val latestWaved by rememberUpdatedState(onWaved)
+    if (reducedMotion) {
+        LaunchedEffect(Unit) { latestWaved() }
+        val fade = remember { Animatable(if (play) 0f else 1f) }
+        LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+        Box(
+            modifier
+                .size(size)
+                .graphicsLayer { alpha = fade.value }
+                .testTag(OnboardingLumiTestTags.WELCOME_STILL)
+                .clearAndSetSemantics { this[CarouselLumiPose] = target },
+        ) {
+            Image(painter = painterResource(target.still), contentDescription = null, modifier = Modifier.size(size))
+        }
+        return
+    }
+    val wave = rememberLottieComposition(waveSpec)
+    val blink = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_piscando))
+    val animatable = rememberLottieAnimatable()
+    val latestDelay by rememberUpdatedState(nextBlinkDelay)
+    val latestTarget by rememberUpdatedState(target)
+    var shown by remember { mutableStateOf(LumiPose.NEUTRAL) }
+    var phase by remember { mutableStateOf(if (play) WelcomePhase.WAVE else WelcomePhase.STILL) }
+    var waved by remember { mutableStateOf(!play) }
+    var blinks by remember { mutableIntStateOf(0) }
+    LaunchedEffect(Unit) { if (waved) latestWaved() }
+    LaunchedEffect(Unit) {
+        snapshotFlow { latestTarget }.collectLatest { goal ->
+            if (goal != shown) {
+                // A troca de pose termina mesmo que a página encaixada mude de novo no meio dela.
+                withContext(NonCancellable) {
+                    if (!waved) {
+                        waved = true
+                        latestWaved()
+                    }
+                    val clip = listen.awaitOrNull()
+                    if (clip != null) {
+                        phase = WelcomePhase.LISTEN
+                        val marker =
+                            if (goal ==
+                                LumiPose.LISTENING
+                            ) {
+                                OnboardingLumiMotion.LISTEN_IN_MARKER
+                            } else {
+                                OnboardingLumiMotion.LISTEN_OUT_MARKER
+                            }
+                        animatable.animate(
+                            clip,
+                            iterations = 1,
+                            clipSpec = LottieClipSpec.Marker(marker),
+                            ignoreSystemAnimationsDisabled = true,
+                        )
+                    }
+                    shown = goal
+                }
+            }
+            if (shown == LumiPose.LISTENING) return@collectLatest
+            if (!waved) {
+                val waving = wave.awaitOrNull()
+                if (waving != null) animatable.animate(waving, iterations = 1, ignoreSystemAnimationsDisabled = true)
+                waved = true
+                latestWaved()
+                if (waving == null) {
+                    // Sem o aceno, o neutro parado.
+                    phase = WelcomePhase.STILL
+                    return@collectLatest
+                }
+            }
+            // O piscar é desenhado sobre o rosto do neutro: só nas páginas 1 e 3. Cada página encaixada volta a contar os 20 s.
+            val blinking =
+                blink.awaitOrNull() ?: run {
+                    phase = WelcomePhase.STILL
+                    return@collectLatest
+                }
+            phase = WelcomePhase.BLINK
+            animatable.blinkUntilStop(blinking, latestDelay) { blinks++ }
+        }
+    }
+    Box(
+        modifier
+            .size(size)
+            .testTag(
+                when (phase) {
+                    WelcomePhase.WAVE -> OnboardingLumiTestTags.WELCOME_WAVE
+                    WelcomePhase.BLINK -> OnboardingLumiTestTags.WELCOME_BLINK
+                    WelcomePhase.LISTEN -> OnboardingLumiTestTags.WELCOME_LISTEN
+                    WelcomePhase.STILL -> OnboardingLumiTestTags.WELCOME_STILL
+                },
+            ).clearAndSetSemantics {
+                this[WelcomeBlinks] = blinks
+                this[CarouselLumiPose] = target
+            },
+    ) {
+        val composition = animatable.composition
+        if (phase == WelcomePhase.STILL || composition == null) {
+            if (phase != WelcomePhase.WAVE) {
+                Image(painter = painterResource(shown.still), contentDescription = null, modifier = Modifier.size(size))
+            }
+        } else {
+            LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
+        }
+    }
+}
+
+/**
+ * O Lumi neutro da S-44 (lumi.md, seção 4): entra parado com a tela e pisca (`lumi-piscando`) até 20 s; volta a contar
+ * quando [question] muda. Sem reação às respostas. Com [reducedMotion] ou se o piscar não carregar, o neutro parado.
+ * Decorativo.
+ */
+@Composable
+internal fun AboutYouLumi(
+    size: Dp,
+    question: Int,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+    nextBlinkDelay: () -> Long = { OnboardingLumiMotion.randomBlinkDelay() },
+) {
+    val blink = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_piscando))
+    val animatable = rememberLottieAnimatable()
+    val latestDelay by rememberUpdatedState(nextBlinkDelay)
+    LaunchedEffect(question, blink.value, reducedMotion) {
+        val blinking = blink.value ?: return@LaunchedEffect
+        if (reducedMotion) return@LaunchedEffect
+        animatable.blinkUntilStop(blinking, latestDelay) {}
+    }
+    Box(modifier.size(size).testTag(OnboardingLumiTestTags.ABOUT_YOU).clearAndSetSemantics {}) {
+        val composition = animatable.composition
+        if (reducedMotion || composition == null) {
+            Image(painter = painterResource(R.drawable.ill_lumi_neutro), contentDescription = null, modifier = Modifier.size(size))
+        } else {
+            LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
+        }
+    }
+}
+
+/**
+ * O Lumi feliz da S-04 (lumi.md, seção 4): com [play], o `lumi-feliz` uma vez ao abrir, e avisa [onEntered] (o balão
+ * entra); a cada reação nova ([reactionCount] sobe), o `lumi-combinado` (400 ms), igual para 1, 2 e 3 lições. Uma
+ * reação que chega com outra tocando não reinicia nada. Com [reducedMotion] ou se não carregar, o feliz parado e
+ * nenhuma reação. Decorativo.
+ */
+@Composable
+internal fun ResultLumi(
+    size: Dp,
+    play: Boolean,
+    reactionCount: Int,
+    reducedMotion: Boolean,
+    onEntered: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val latestEntered by rememberUpdatedState(onEntered)
+    val happy = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_feliz))
+    val nod = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_combinado))
+    val animatable = rememberLottieAnimatable()
+    val animate = !reducedMotion
+    var running by remember { mutableStateOf(false) }
+    var still by remember { mutableStateOf(!play || reducedMotion) }
+    var lastReaction by remember { mutableIntStateOf(reactionCount) }
+    var reactions by remember { mutableIntStateOf(0) }
+    val fade = remember { Animatable(if (reducedMotion && play) 0f else 1f) }
+    LaunchedEffect(fade) { fade.animateTo(1f, tween(MoonglishMotion.SHORT_MILLIS, easing = MoonglishEasing.Enter)) }
+    LaunchedEffect(Unit) {
+        if (still) {
+            latestEntered()
+            return@LaunchedEffect
+        }
+        val entering = happy.awaitOrNull()
+        if (entering == null) {
+            still = true
+        } else {
+            running = true
+            animatable.animate(entering, iterations = 1, ignoreSystemAnimationsDisabled = true)
+            running = false
+        }
+        latestEntered()
+    }
+    LaunchedEffect(reactionCount) {
+        if (reactionCount <= lastReaction) return@LaunchedEffect
+        lastReaction = reactionCount
+        if (!animate || running) return@LaunchedEffect
+        val nodding = nod.awaitOrNull() ?: return@LaunchedEffect
+        withContext(NonCancellable) {
+            running = true
+            still = false
+            reactions++
+            animatable.animate(nodding, iterations = 1, ignoreSystemAnimationsDisabled = true)
+            running = false
+        }
+    }
+    val composition = animatable.composition
+    Box(
+        modifier
+            .size(size)
+            .graphicsLayer { alpha = fade.value }
+            .testTag(
+                when {
+                    still -> MascotTestTags.still(MascotExpression.HAPPY)
+                    composition == null -> MascotTestTags.loading(MascotExpression.HAPPY)
+                    else -> MascotTestTags.animation(MascotExpression.HAPPY)
+                },
+            ).clearAndSetSemantics { this[ResultLumiReactions] = reactions },
+    ) {
+        if (still || composition == null) {
+            if (still) {
+                Image(
+                    painter = painterResource(R.drawable.ill_lumi_feliz),
+                    contentDescription = null,
+                    modifier = Modifier.size(size),
+                )
+            }
+        } else {
+            LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
+        }
     }
 }

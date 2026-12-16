@@ -8,22 +8,30 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.media3.common.Player
 import com.moonglish.app.MoonglishApplication
 import com.moonglish.app.analytics.AnalyticsEvents
+import com.moonglish.app.analytics.OnboardingEvents
 import com.moonglish.app.analytics.PlacementEvents
 import com.moonglish.app.data.consent.AnalyticsConsent
 import com.moonglish.app.data.consent.ConsentPromptGate
 import com.moonglish.app.data.consent.ConsentRepository
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
+import com.moonglish.app.data.onboarding.AboutYouAnswers
+import com.moonglish.app.data.onboarding.AboutYouRepository
 import com.moonglish.app.data.onboarding.BeginnerOutcome
 import com.moonglish.app.data.onboarding.GoalOutcome
+import com.moonglish.app.data.onboarding.LearningGoal
 import com.moonglish.app.data.onboarding.OnboardingRepository
 import com.moonglish.app.data.onboarding.OpeningRoute
 import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.data.onboarding.PracticePeriod
 import com.moonglish.app.data.onboarding.RouteResolution
+import com.moonglish.app.data.onboarding.WelcomeSampleRepository
 import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.media.ClipPlayer
+import com.moonglish.app.media.ExplanationPlayer
 import com.moonglish.app.media.Media3ClipPlayer
+import com.moonglish.app.media.Media3ExplanationPlayer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -63,6 +71,24 @@ sealed interface OnboardingUiState {
     ) : OnboardingUiState
 
     /**
+     * S-44 Sobre você (onboarding H5), entre a S-40 e a S-03: duas perguntas, uma por vez. [goals] são as caixas
+     * marcadas da pergunta 1 (nada marcado ao abrir); [period], o rádio da pergunta 2. "Continuar" só com resposta
+     * ([canContinue]); "Pular" segue sem resposta para a pergunta da tela.
+     */
+    data class AboutYou(
+        val question: AboutYouQuestion = AboutYouQuestion.GOAL,
+        val goals: Set<LearningGoal> = emptySet(),
+        val period: PracticePeriod? = null,
+    ) : OnboardingUiState {
+        val canContinue: Boolean
+            get() =
+                when (question) {
+                    AboutYouQuestion.GOAL -> goals.isNotEmpty()
+                    AboutYouQuestion.TIME -> period != null
+                }
+    }
+
+    /**
      * S-03 Teste de nível: o que é da primeira abertura nela, o "Sou iniciante, começar do A1". [confirming] é a
      * confirmação "Começar do A1?" (L4); [saving] enquanto o A1 é gravado; [notice] quando não gravou. O teste de
      * escuta em si (item, trecho, alternativas, envio) está em [OnboardingViewModel.placementTest].
@@ -75,9 +101,11 @@ sealed interface OnboardingUiState {
     ) : OnboardingUiState
 
     /**
-     * S-04 Resultado do nível: o nível já gravado, a meta (3 marcada ao abrir) e "Fazer a primeira lição".
+     * S-04 Resultado do nível: o nível já gravado, o Lumi com o balão, a meta (3 marcada ao abrir) e "Continuar".
      * [beginnerChosen] mostra "Você escolheu começar do A1."; [saving] enquanto grava a meta; [notice] quando
-     * não gravou (o nível continua salvo).
+     * não gravou (o nível continua salvo). [learningGoals] são os objetivos da S-44, para o balão de abertura
+     * ([PlacementResultBubble]); [reactedGoal] é a meta da última reação do balão, e [reactionCount] sobe a cada
+     * reação (o Lumi faz o `lumi-combinado`, igual para as três metas).
      */
     data class LevelResult(
         val level: PlacementLevel,
@@ -86,15 +114,32 @@ sealed interface OnboardingUiState {
         val saving: Boolean = false,
         val notice: FailureNotice? = null,
         val noticeCount: Int = 0,
+        val learningGoals: Set<LearningGoal>? = null,
+        val reactedGoal: Int? = null,
+        val reactionCount: Int = 0,
     ) : OnboardingUiState
 
     /** Primeira abertura concluída: Hoje, com as abas. O onboarding sai da pilha. */
     data object Today : OnboardingUiState
 }
 
+/** As duas perguntas da S-44, com o número que o contador mostra ("1 de 2"). */
+enum class AboutYouQuestion(
+    val number: Int,
+) {
+    GOAL(1),
+    TIME(2),
+    ;
+
+    companion object {
+        const val COUNT = 2
+    }
+}
+
 /**
- * A primeira abertura, da rota da abertura (L7) até Hoje: S-02 → S-40 no "Começar" → S-03 (teste de escuta e
- * "Sou iniciante" com a confirmação) → S-04 → Hoje.
+ * A primeira abertura, da rota da abertura (L7) até Hoje: S-02 (carrossel de 3 páginas, com o cartão da amostra
+ * na página 1) → S-40 no "Começar" → S-44 (uma vez por aparelho) → S-03 (teste de escuta e "Sou iniciante" com a
+ * confirmação) → S-04 → Hoje.
  *
  * - Abertura: a rota sai do [repository] (primeira abertura concluída guardada, aluno novo, ou o progresso). Sem
  *   resposta em [ROUTE_TIMEOUT_MILLIS], sem rede ou com falha, a S-04 com o nível guardado (L2) ou a S-02, que
@@ -110,8 +155,15 @@ sealed interface OnboardingUiState {
  *   "Tentar de novo" da falha grava de novo sem pedir a confirmação outra vez. O evento
  *   `placement_beginner_chosen` sai quando a API confirma o A1. Os eventos vão pelo [events], que só envia com
  *   consentimento.
- * - S-04: "Fazer a primeira lição" grava a meta com a primeira abertura concluída e abre Hoje; o "Tentar de
- *   novo" manda o mesmo corpo (trocar a meta antes também vale). `learner_has_no_level` volta à S-02.
+ * - S-04: "Continuar" grava a meta com a primeira abertura concluída e abre Hoje (a S-43 entra na 03b); o
+ *   "Tentar de novo" manda o mesmo corpo (trocar a meta antes também vale). `learner_has_no_level` volta à S-02.
+ *   O balão cita o objetivo da S-44 (guardado no aparelho ou, sem ele, o da resposta do progresso) e reage a
+ *   cada meta nova tocada.
+ * - S-02: a amostra do cartão ([welcomeSample]) carrega quando a S-02 aparece; "Começar", trocar de página e sair
+ *   da S-02 param o trecho. Nada do carrossel nem do cartão gera evento (vêm antes da S-40).
+ * - S-44 ([aboutYou]): depois da S-40 respondida ou fechada, se ainda não terminou neste aparelho. O fim (a
+ *   pergunta 2 respondida ou pulada) abre a S-03 na hora; as respostas são guardadas e enviadas sem esperar, e
+ *   reenviadas quando a rede voltar. O evento `onboarding_about_you_completed` leva só as categorias.
  */
 class OnboardingViewModel(
     private val repository: OnboardingRepository,
@@ -122,6 +174,10 @@ class OnboardingViewModel(
     placement: PlacementRepository,
     /** O player da Lição (Media3) para o trecho da S-03, criado quando o teste começa e solto quando ele sai. */
     playerFactory: () -> ClipPlayer,
+    private val aboutYou: AboutYouRepository,
+    welcomeSampleRepository: WelcomeSampleRepository,
+    /** O player do "Ouvir" do cartão da S-02, criado no primeiro toque. */
+    samplePlayerFactory: () -> ExplanationPlayer,
     now: () -> Instant = Instant::now,
 ) : ViewModel(),
     OnboardingActions {
@@ -145,6 +201,24 @@ class OnboardingViewModel(
     /** O player do Media3 do trecho da S-03, para a superfície de vídeo. */
     val placementSurface: StateFlow<Player?> = test.surface
 
+    private val sample =
+        WelcomeSampleController(
+            scope = viewModelScope,
+            repository = welcomeSampleRepository,
+            playerFactory = samplePlayerFactory,
+            isOnline = connectivity::isOnline,
+            now = now,
+        )
+
+    /** O cartão "como se escreve e como se fala" da página 1 da S-02. */
+    val welcomeSample: StateFlow<WelcomeSampleUiState> = sample.state
+
+    /**
+     * As respostas da S-44 guardadas neste aparelho: lidas na abertura e trocadas no fim da S-44. `null` quando ela
+     * ainda não terminou aqui (o balão da S-04 usa então os objetivos da resposta do progresso).
+     */
+    private var localAnswers: AboutYouAnswers? = null
+
     /** A S-02 está na tela porque o servidor disse (ou porque a abertura não conseguiu perguntar). */
     private var routeKnown = false
     private var job: Job? = null
@@ -155,6 +229,7 @@ class OnboardingViewModel(
     init {
         job =
             viewModelScope.launch {
+                localAnswers = aboutYou.answers()
                 val resolution =
                     withTimeoutOrNull(ROUTE_TIMEOUT_MILLIS) { repository.resolveRoute() }
                         ?: RouteResolution.Unresolved(offline = false, lastKnownLevel = repository.lastKnownLevel())
@@ -164,7 +239,7 @@ class OnboardingViewModel(
                         val level = resolution.lastKnownLevel
                         _uiState.value =
                             if (level != null) {
-                                OnboardingUiState.LevelResult(level)
+                                levelResult(level)
                             } else {
                                 OnboardingUiState.Welcome(notice = FailureNotice.OFFLINE.takeIf { resolution.offline })
                             }
@@ -174,11 +249,16 @@ class OnboardingViewModel(
         viewModelScope.launch {
             connectivity.online.filter { it }.collect { onBackOnline() }
         }
+        // A amostra carrega quando a S-02 aparece; fora dela, o trecho para.
+        viewModelScope.launch {
+            _uiState.collect { state -> if (state is OnboardingUiState.Welcome) sample.load() else sample.stop() }
+        }
     }
 
     /** "Começar" e o "Tentar de novo" da faixa da S-02. */
     override fun onStart() {
         val state = _uiState.value as? OnboardingUiState.Welcome ?: return
+        sample.stop()
         if (state.checking || state.consentSheet || job?.isActive == true) return
         if (!connectivity.isOnline()) {
             _uiState.value = state.copy(notice = FailureNotice.OFFLINE, noticeCount = state.noticeCount + 1)
@@ -207,6 +287,59 @@ class OnboardingViewModel(
                                 checking = false,
                             )
                 }
+            }
+    }
+
+    /** A página [page] (0 a 2) do carrossel encaixou: fora da página 1, o trecho do cartão para. */
+    override fun onWelcomePageSettled(page: Int) {
+        if (page != 0) sample.stop()
+    }
+
+    /** "Ouvir", "Parar" e "Ouvir de novo" do cartão. */
+    override fun onSampleListen() {
+        if (_uiState.value is OnboardingUiState.Welcome) sample.listen()
+    }
+
+    /** S-44, pergunta 1: marcar ou desmarcar um objetivo. Não avança a tela. */
+    override fun onAboutYouToggleGoal(goal: LearningGoal) {
+        val state = _uiState.value as? OnboardingUiState.AboutYou ?: return
+        if (state.question != AboutYouQuestion.GOAL) return
+        _uiState.value = state.copy(goals = if (goal in state.goals) state.goals - goal else state.goals + goal)
+    }
+
+    /** S-44, pergunta 2: escolher (ou trocar) o período. Não avança a tela. */
+    override fun onAboutYouSelectPeriod(period: PracticePeriod) {
+        val state = _uiState.value as? OnboardingUiState.AboutYou ?: return
+        if (state.question != AboutYouQuestion.TIME) return
+        _uiState.value = state.copy(period = period)
+    }
+
+    /** S-44: "Continuar", só com resposta. Na pergunta 1, a 2; na 2, o fim. */
+    override fun onAboutYouContinue() {
+        val state = _uiState.value as? OnboardingUiState.AboutYou ?: return
+        if (!state.canContinue) return
+        when (state.question) {
+            AboutYouQuestion.GOAL -> _uiState.value = state.copy(question = AboutYouQuestion.TIME)
+            AboutYouQuestion.TIME -> finishAboutYou(AboutYouAnswers(goals = state.goals.ifEmpty { null }, period = state.period))
+        }
+    }
+
+    /** S-44: "Pular" segue sem resposta para a pergunta da tela. */
+    override fun onAboutYouSkip() {
+        val state = _uiState.value as? OnboardingUiState.AboutYou ?: return
+        when (state.question) {
+            AboutYouQuestion.GOAL -> _uiState.value = state.copy(question = AboutYouQuestion.TIME, goals = emptySet())
+            AboutYouQuestion.TIME -> finishAboutYou(AboutYouAnswers(goals = state.goals.ifEmpty { null }, period = null))
+        }
+    }
+
+    /** Voltar do sistema na S-44: da pergunta 2 à 1, com as marcas; da 1, à S-02 (como o voltar da S-03). */
+    override fun onAboutYouBack() {
+        val state = _uiState.value as? OnboardingUiState.AboutYou ?: return
+        _uiState.value =
+            when (state.question) {
+                AboutYouQuestion.TIME -> state.copy(question = AboutYouQuestion.GOAL)
+                AboutYouQuestion.GOAL -> OnboardingUiState.Welcome()
             }
     }
 
@@ -290,14 +423,17 @@ class OnboardingViewModel(
     /** "Tentar de novo" na faixa do "Sou iniciante": grava de novo, sem a confirmação. */
     override fun onBeginnerRetry() = saveBeginner()
 
-    /** Trocar a meta na S-04: nada é gravado até "Fazer a primeira lição". */
+    /**
+     * Tocar numa meta na S-04: nada é gravado até "Continuar". O balão reage ao primeiro toque (também na meta 3, que
+     * já vem marcada) e a cada meta diferente; tocar de novo na mesma meta não faz nada.
+     */
     override fun onGoalSelected(goal: Int) {
         val state = _uiState.value as? OnboardingUiState.LevelResult ?: return
-        if (state.saving || goal !in DailyGoalRules.GOAL_OPTIONS) return
-        _uiState.value = state.copy(goal = goal)
+        if (state.saving || goal !in DailyGoalRules.GOAL_OPTIONS || state.reactedGoal == goal) return
+        _uiState.value = state.copy(goal = goal, reactedGoal = goal, reactionCount = state.reactionCount + 1)
     }
 
-    /** "Fazer a primeira lição" e o "Tentar de novo" da S-04. */
+    /** "Continuar" e o "Tentar de novo" da S-04. */
     override fun onStartLesson() {
         val state = _uiState.value as? OnboardingUiState.LevelResult ?: return
         if (state.saving) return
@@ -338,7 +474,7 @@ class OnboardingViewModel(
                         val beginner = outcome.level == PlacementLevel.A1
                         if (beginner) events.capture(PlacementEvents.PLACEMENT_BEGINNER_CHOSEN, emptyMap())
                         test.discard()
-                        _uiState.value = OnboardingUiState.LevelResult(outcome.level, beginnerChosen = beginner)
+                        _uiState.value = levelResult(outcome.level, beginnerChosen = beginner)
                     }
                     BeginnerOutcome.AlreadyCompleted -> {
                         test.discard()
@@ -358,13 +494,42 @@ class OnboardingViewModel(
             }
     }
 
-    /** Depois do "Começar" com rede: a S-40, se ainda não foi respondida neste processo, ou a S-03. */
+    /** Depois do "Começar" com rede: a S-40, se ainda não foi respondida neste processo, ou o passo seguinte. */
     private suspend fun leaveWelcome() {
         if (promptGate.shouldShow()) {
             _uiState.value = OnboardingUiState.Welcome(consentSheet = true)
         } else {
-            openPlacement()
+            afterConsent()
         }
+    }
+
+    /** Depois da S-40: a S-44, se ainda não terminou neste aparelho, ou a S-03. */
+    private suspend fun afterConsent() {
+        if (aboutYou.finished()) openPlacement() else _uiState.value = OnboardingUiState.AboutYou()
+    }
+
+    /**
+     * O fim da S-44: a S-03 abre na hora; as respostas são guardadas e enviadas sem esperar (spec H5: sem rede,
+     * guarda e envia depois, sem travar o teste). O evento só sai com o consentimento ([events]).
+     */
+    private fun finishAboutYou(answers: AboutYouAnswers) {
+        localAnswers = answers
+        openPlacement()
+        events.capture(OnboardingEvents.ABOUT_YOU_COMPLETED, OnboardingEvents.aboutYouProperties(answers))
+        viewModelScope.launch { aboutYou.submit(answers) }
+    }
+
+    /**
+     * A S-04 com o nível [level] e os objetivos da S-44 para o balão: os guardados neste aparelho; se a S-44 não
+     * terminou aqui, os da última resposta do progresso.
+     */
+    private fun levelResult(
+        level: PlacementLevel,
+        beginnerChosen: Boolean = false,
+    ): OnboardingUiState.LevelResult {
+        val answers = localAnswers
+        val goals = if (answers != null) answers.goals else repository.serverLearningGoals
+        return OnboardingUiState.LevelResult(level, beginnerChosen = beginnerChosen, learningGoals = goals)
     }
 
     /** A S-03 abre e o teste começa do item 1, depois da S-40 (nenhum trecho toca antes dela, R1.7). */
@@ -400,7 +565,7 @@ class OnboardingViewModel(
                 } catch (failed: IOException) {
                     // Como na S-40 sobre Hoje (seção 18.5 da Lição): nesta sessão vale "Agora não" e nada é enviado.
                 }
-                openPlacement()
+                afterConsent()
             }
     }
 
@@ -414,6 +579,7 @@ class OnboardingViewModel(
             return
         }
         val state = _uiState.value as? OnboardingUiState.Welcome ?: return
+        sample.onBackOnline()
         if (state.checking || state.consentSheet || job?.isActive == true) return
         if (state.notice == FailureNotice.OFFLINE) _uiState.value = state.copy(notice = null)
         if (routeKnown) return
@@ -432,13 +598,14 @@ class OnboardingViewModel(
                     routeKnown = true
                     OnboardingUiState.Welcome()
                 }
-                is OpeningRoute.LevelResult -> OnboardingUiState.LevelResult(route.level)
+                is OpeningRoute.LevelResult -> levelResult(route.level)
                 OpeningRoute.Today -> OnboardingUiState.Today
             }
     }
 
     override fun onCleared() {
         test.discard()
+        sample.release()
     }
 
     /** O teste de escuta saindo da S-03: o nível do servidor e a S-04 (ou Hoje, L7). */
@@ -463,7 +630,7 @@ class OnboardingViewModel(
                 PlacementEvents.PLACEMENT_COMPLETED,
                 mapOf(PlacementEvents.PROP_CEFR_LEVEL to level.name, PlacementEvents.PROP_STOPPED_EARLY to stoppedEarly),
             )
-            _uiState.value = OnboardingUiState.LevelResult(level)
+            _uiState.value = levelResult(level)
         }
     }
 
@@ -483,6 +650,9 @@ class OnboardingViewModel(
                         events = app.analytics,
                         placement = app.container.placementRepository,
                         playerFactory = { Media3ClipPlayer(app) },
+                        aboutYou = app.container.aboutYou,
+                        welcomeSampleRepository = app.container.welcomeSample,
+                        samplePlayerFactory = { Media3ExplanationPlayer(app) },
                     )
                 }
             }

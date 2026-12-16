@@ -1,7 +1,8 @@
 # Teste de nível, ticket 02, subtarefa f: passo de abertura compartilhado (risco R8 do plano de
 # teste no hub, qa/plans/teste-de-nivel.md, seção 7). Desde a 02d, a instalação limpa abre a S-02;
-# este subfluxo leva dela até Hoje pelo caminho mais curto: "Começar", a S-40, "Sou iniciante,
-# começar do A1", "Começar do A1" na confirmação e "Fazer a primeira lição" com a meta padrão.
+# este subfluxo leva dela até Hoje pelo caminho mais curto: "Começar", a S-40, "Pular" duas vezes na
+# S-44 (onboarding 03a), "Sou iniciante, começar do A1", "Começar do A1" na confirmação e
+# "Continuar" com a meta padrão.
 # O caminho detalhado, com os textos, é o 02-iniciante-ate-hoje.
 #
 # Quem chama: todo fluxo que começa com clearState, logo depois do launchApp, só com a S-02 na tela
@@ -21,8 +22,8 @@
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId na raiz da primeira abertura e no sheet
 # da S-40): welcome_start, consent_title, consent_decline, consent_accept, placement_screen,
-# placement_beginner, level_result_screen, level_result_start. O botão "Começar do A1" da confirmação
-# vai pelo texto: o AlertDialog fica numa janela à parte e a testTag dele não vira resource-id (hub:
+# about_you_screen, about_you_skip, placement_beginner, level_result_screen, level_result_start. O
+# botão "Começar do A1" da confirmação vai pelo texto: o AlertDialog fica numa janela à parte e a testTag dele não vira resource-id (hub:
 # qa/bugs/2026-12-12-confirmacao-a1-tags-sem-resource-id.md).
 # Sem espera fixa: só extendedWaitUntil e assertVisible (que já espera).
 # Não roda sozinho: a tag subflow fica de fora no config.yaml.
@@ -66,6 +67,23 @@ tags:
       id: consent_title
     timeout: 10000
 
+# S-44 Sobre você (onboarding 03a): aparece uma vez por aparelho depois da S-40; "Pular" nas duas
+# perguntas segue sem resposta (nada é gravado) e abre o teste.
+- extendedWaitUntil:
+    visible:
+      id: "about_you_screen|placement_screen"
+    timeout: 15000
+- runFlow:
+    when:
+      visible:
+        id: about_you_screen
+    commands:
+      - tapOn:
+          id: about_you_skip
+      - assertVisible: "2 de 2"
+      - tapOn:
+          id: about_you_skip
+
 # S-03: "Sou iniciante, começar do A1" e a confirmação.
 - extendedWaitUntil:
     visible:
@@ -75,7 +93,7 @@ tags:
     id: placement_beginner
 - tapOn: "Começar do A1"                 # botão da confirmação (o título tem "?")
 
-# S-04 com a meta padrão: "Fazer a primeira lição" grava a meta e abre Hoje.
+# S-04 com a meta padrão: "Continuar" grava a meta e abre Hoje.
 - extendedWaitUntil:
     visible:
       id: level_result_start

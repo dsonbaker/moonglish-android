@@ -39,9 +39,15 @@ import com.moonglish.app.data.licenses.OssLicensesSource
 import com.moonglish.app.data.network.AndroidConnectivityMonitor
 import com.moonglish.app.data.network.ConnectivityMonitor
 import com.moonglish.app.data.network.NetworkModule
+import com.moonglish.app.data.onboarding.AboutYouRepository
+import com.moonglish.app.data.onboarding.DataStoreAboutYouStore
 import com.moonglish.app.data.onboarding.DataStoreOnboardingStore
+import com.moonglish.app.data.onboarding.DataStoreWelcomeSampleStore
+import com.moonglish.app.data.onboarding.NetworkAboutYouRemote
 import com.moonglish.app.data.onboarding.NetworkOnboardingRemote
+import com.moonglish.app.data.onboarding.NetworkWelcomeSampleRemote
 import com.moonglish.app.data.onboarding.OnboardingRepository
+import com.moonglish.app.data.onboarding.WelcomeSampleRepository
 import com.moonglish.app.data.placement.PlacementRepository
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.DailyProgressRepository
@@ -324,6 +330,32 @@ class AppContainer(
             isOnline = connectivity::isOnline,
             onProgressSaved = dailyProgress::onServerProgress,
         )
+
+    /**
+     * As respostas da S-44 (onboarding H5): no arquivo da primeira abertura, que sai na exclusão da conta, e enviadas
+     * por `PATCH /v1/progress/settings` no escopo do processo, sem travar o teste de nível; o que ficou pendente sai
+     * quando a rede volta ([AboutYouRepository.keepSending], ligado na abertura do app).
+     */
+    val aboutYou: AboutYouRepository by lazy {
+        AboutYouRepository(
+            remote = NetworkAboutYouRemote(api = api, learner = learnerRepository, json = NetworkModule.json),
+            store = DataStoreAboutYouStore(appContext.onboardingDataStore),
+            isOnline = connectivity::isOnline,
+            scope = appScope,
+        )
+    }
+
+    /**
+     * A amostra do cartão das Boas-vindas (`GET /v1/welcome-sample`, onboarding H1): o texto da última fica no arquivo
+     * da primeira abertura, para o cartão aparecer sem rede.
+     */
+    val welcomeSample: WelcomeSampleRepository by lazy {
+        WelcomeSampleRepository(
+            remote = NetworkWelcomeSampleRemote(api = api, learner = learnerRepository, json = NetworkModule.json),
+            store = DataStoreWelcomeSampleStore(appContext.onboardingDataStore, NetworkModule.json),
+            isOnline = connectivity::isOnline,
+        )
+    }
 
     /**
      * Widget da tela inicial (S-41): redesenha com o que está no aparelho, sem rede. A primeira abertura concluída

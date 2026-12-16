@@ -43,6 +43,7 @@ import com.moonglish.app.data.network.ProgressDto
 import com.moonglish.app.data.network.ProgressSettingsRequestDto
 import com.moonglish.app.data.network.SupportMessageDto
 import com.moonglish.app.data.network.SupportMessageRequestDto
+import com.moonglish.app.data.network.WelcomeSampleDto
 import com.moonglish.app.data.reports.ContentReport
 import com.moonglish.app.data.reports.ContentReportSender
 import com.moonglish.app.feature.lesson.LessonFeedViewModel
@@ -93,6 +94,16 @@ class FakeMoonglishApi : MoonglishApi {
     override suspend fun getAppConfig(): AppConfigDto {
         appConfigCalls++
         return appConfigResponse()
+    }
+
+    /** Resposta de `getWelcomeSample` (S-02); sem valor, 404: o servidor não tem amostra. */
+    var welcomeSampleResponse: suspend () -> WelcomeSampleDto = { throw httpError(404) }
+    var welcomeSampleCalls = 0
+
+    override suspend fun getWelcomeSample(authorization: String): WelcomeSampleDto {
+        authorizations += authorization
+        welcomeSampleCalls++
+        return welcomeSampleResponse()
     }
 
     /** Cada `deleteCurrentLearner`: o `Authorization` e o `Analytics-Distinct-Id` (nulo sem o cabeçalho). */

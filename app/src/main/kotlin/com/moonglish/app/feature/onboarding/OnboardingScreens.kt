@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,10 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -76,11 +71,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
 import androidx.core.view.WindowCompat
 import androidx.media3.common.Player
 import com.moonglish.app.R
+import com.moonglish.app.data.onboarding.LearningGoal
 import com.moonglish.app.data.onboarding.PlacementLevel
+import com.moonglish.app.data.onboarding.PracticePeriod
 import com.moonglish.app.designsystem.component.MoonglishCardShape
 import com.moonglish.app.designsystem.component.MoonglishPrimaryButton
 import com.moonglish.app.designsystem.generated.MoonglishMotion
@@ -89,12 +85,9 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.LARGE_FONT_SCALE
-import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.designsystem.theme.rememberReducedMotion
 import com.moonglish.app.feature.consent.ConsentSheet
-import com.moonglish.app.feature.today.Mascot
-import com.moonglish.app.feature.today.MascotExpression
 import com.moonglish.app.links.LinkOpenResult
 import com.moonglish.app.links.LinkOpener
 import com.moonglish.app.links.rememberLinkOpener
@@ -214,16 +207,38 @@ interface OnboardingActions {
     fun onGoalSelected(goal: Int)
 
     fun onStartLesson()
+
+    /** O carrossel da S-02 encaixou na página [page] (0 a 2): o trecho do cartão para fora da página 1. */
+    fun onWelcomePageSettled(page: Int) {}
+
+    /** "Ouvir", "Parar" ou "Ouvir de novo" do cartão da amostra (S-02, página 1). */
+    fun onSampleListen() {}
+
+    /** Marcar ou desmarcar um objetivo (S-44, pergunta 1). */
+    fun onAboutYouToggleGoal(goal: LearningGoal) {}
+
+    /** Escolher o horário (S-44, pergunta 2). */
+    fun onAboutYouSelectPeriod(period: PracticePeriod) {}
+
+    /** "Continuar" da S-44. */
+    fun onAboutYouContinue() {}
+
+    /** "Pular" da S-44: segue sem resposta para a pergunta da tela. */
+    fun onAboutYouSkip() {}
+
+    /** O voltar do sistema na S-44. */
+    fun onAboutYouBack() {}
 }
 
 /**
- * A primeira abertura em tela cheia, sem as abas (estados.md, seção 4): S-02, a S-40 por cima dela, S-03 e S-04.
+ * A primeira abertura em tela cheia, sem as abas (estados.md, seção 4): S-02, a S-40 por cima dela, S-44, S-03 e S-04.
  * A troca de tela é um esmaecimento curto (`motion.duration.short`), também com "Remover animações". S-02 e S-04
  * seguem o tema do app; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
  * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2). [placementTest] é o teste de escuta da S-03 e
  * [placementPlayer] o player do trecho dele (nulo nos testes). Na troca de tela, a S-03 que sai continua com o
  * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer). Com [accountDeletedNotice], a S-02 mostra
- * "Conta e dados excluídos." num snackbar (S-27, P6).
+ * "Conta e dados excluídos." num snackbar (S-27, P6). [welcomeSample] é o cartão da amostra da página 1 da S-02. Depois
+ * da S-40, a S-44 (Sobre você), uma vez por aparelho, e então a S-03.
  */
 @Composable
 fun OnboardingFlow(
@@ -236,6 +251,7 @@ fun OnboardingFlow(
     linkOpener: LinkOpener = rememberLinkOpener(),
     accountDeletedNotice: Boolean = false,
     onAccountDeletedNoticeShown: () -> Unit = {},
+    welcomeSample: WelcomeSampleUiState = WelcomeSampleUiState.Missing,
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -289,7 +305,23 @@ fun OnboardingFlow(
                 label = "primeira abertura",
             ) { screen ->
                 when (screen) {
-                    is OnboardingUiState.Welcome -> WelcomeScreen(state = screen, onStart = actions::onStart)
+                    is OnboardingUiState.Welcome ->
+                        WelcomeScreen(
+                            state = screen,
+                            onStart = actions::onStart,
+                            sample = welcomeSample,
+                            onSampleListen = actions::onSampleListen,
+                            onPageSettled = actions::onWelcomePageSettled,
+                        )
+                    is OnboardingUiState.AboutYou ->
+                        AboutYouScreen(
+                            state = screen,
+                            onToggleGoal = actions::onAboutYouToggleGoal,
+                            onSelectPeriod = actions::onAboutYouSelectPeriod,
+                            onContinue = actions::onAboutYouContinue,
+                            onSkip = actions::onAboutYouSkip,
+                            onBack = actions::onAboutYouBack,
+                        )
                     is OnboardingUiState.Placement ->
                         PlacementScreen(
                             state = screen,
@@ -324,111 +356,14 @@ fun OnboardingFlow(
     }
 }
 
-/** Tamanho do Lumi na S-02: 150 dp, e 96 dp com fonte grande (ficha `lumi-acenando`, 07a). */
-private fun welcomeMascotSize(largeFont: Boolean): Dp =
-    if (largeFont) MoonglishSize.touchMin * 2 else MoonglishSize.touchMin * 3 + MoonglishSpacing.xs + MoonglishSpacing.xs / 2
-
-/** Tamanho do Lumi na S-04: 120 dp, e 80 dp com fonte grande (estados.md, seção 6). */
-private fun resultMascotSize(largeFont: Boolean): Dp =
-    if (largeFont) MoonglishSpacing.xl * 2 + MoonglishSpacing.md else MoonglishSpacing.xl * 3 + MoonglishSpacing.lg
-
 /**
- * S-02 Boas-vindas (estados.md, seção 7; identidade nova, 07b): a frase do problema como cabeçalho e primeiro
- * foco; abaixo, o Lumi, que acena ao entrar e depois pisca ([WelcomeLumi], fora do leitor de tela), com a fala
- * dele num balão ao lado (`welcome_body`, lida pelo leitor de tela); a frase do teste; "Começar" fixo no
- * rodapé. Sem "Já tenho conta". O conteúdo rola com fonte grande e o botão nunca sai da tela. O aceno toca uma
- * vez por abertura da tela; recriada, o Lumi já está parado e o balão na tela.
- */
-@Composable
-fun WelcomeScreen(
-    state: OnboardingUiState.Welcome,
-    onStart: () -> Unit,
-    modifier: Modifier = Modifier,
-    reducedMotion: Boolean = rememberReducedMotion(),
-) {
-    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
-    var waved by rememberSaveable { mutableStateOf(false) }
-    val playLumi = remember { !waved }
-    OnboardingPage(
-        modifier = modifier.testTag(OnboardingTestTags.WELCOME),
-        footer = {
-            state.notice?.let { notice ->
-                key(state.noticeCount) {
-                    if (notice == FailureNotice.OFFLINE) {
-                        NoticeBanner(
-                            title = stringResource(R.string.welcome_offline_title),
-                            body = stringResource(R.string.welcome_offline_body),
-                            offline = true,
-                            announcement = stringResource(R.string.welcome_offline_a11y),
-                            modifier = Modifier.testTag(OnboardingTestTags.WELCOME_NOTICE),
-                        )
-                    } else {
-                        NoticeBanner(
-                            title = stringResource(R.string.placement_error_start_title),
-                            body = stringResource(R.string.placement_error_start_body),
-                            offline = false,
-                            modifier = Modifier.testTag(OnboardingTestTags.WELCOME_NOTICE),
-                        )
-                    }
-                }
-            }
-            PrimaryButton(
-                text = stringResource(if (state.notice != null) R.string.common_retry else R.string.welcome_start),
-                onClick = onStart,
-                enabled = !state.checking,
-                modifier = Modifier.testTag(OnboardingTestTags.WELCOME_START),
-            )
-        },
-    ) {
-        Text(
-            text = stringResource(R.string.welcome_problem),
-            style = MoonglishTypography.screenTitle,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .semantics { heading() }
-                    .testTag(OnboardingTestTags.WELCOME_PROBLEM),
-        )
-        // O balão entra quando o aceno termina; com "Remover animações" ou o Lumi parado, já está na tela.
-        var balloonIn by remember { mutableStateOf(!playLumi || reducedMotion) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            verticalAlignment = Alignment.Top,
-        ) {
-            WelcomeLumi(
-                size = welcomeMascotSize(largeFont),
-                play = playLumi,
-                reducedMotion = reducedMotion,
-                onWaved = {
-                    waved = true
-                    balloonIn = true
-                },
-            )
-            SpeechBalloon(
-                text = stringResource(R.string.welcome_body),
-                shown = balloonIn,
-                animate = playLumi && !reducedMotion,
-                modifier = Modifier.weight(1f),
-            )
-        }
-        Text(
-            text = stringResource(R.string.welcome_test_hint),
-            style = MoonglishTypography.supporting,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.fillMaxWidth().padding(top = MoonglishSpacing.sm),
-        )
-    }
-}
-
-/**
- * S-04 Resultado do nível (estados.md, seção 10; identidade nova, 07b): o Lumi feliz (`lumi-feliz` do Lumi novo)
- * toca uma vez e o selo do nível entra com quique ([LevelBadgeEntrance]); com "Remover animações", os dois só
- * esmaecem; o bloco
- * do nível como cabeçalho, a frase, a escala dos 4 níveis, a meta 1, 2 ou 3 (3 marcada ao abrir) e "Fazer a
- * primeira lição" fixo no rodapé. O mesmo Lumi e o mesmo desenho para A1 e B2. Sem XP, meta do dia ou sequência:
- * o teste não conta para nada disso. Sem voltar: o voltar do sistema fecha o app (L2).
+ * S-04 Resultado do nível (hub docs/design/onboarding/estados.md, seção 5): o bloco do nível como cabeçalho e primeiro
+ * foco (o selo entra com quique, [LevelBadgeEntrance]; com "Remover animações", só esmaece), a frase, a escala dos 4
+ * níveis e, entre a escala e a meta, o Lumi feliz ([ResultLumi]: `lumi-feliz` uma vez ao abrir) com o balão ao lado.
+ * O balão abre com o texto do objetivo da S-44 ([PlacementResultBubble]) e, a cada meta tocada, vira a reação
+ * "Combinado: N lições por dia" com o `lumi-combinado`, igual para 1, 2 e 3; é região viva educada. Depois, a meta 1,
+ * 2 ou 3 (3 marcada ao abrir) e "Continuar" fixo no rodapé. O mesmo Lumi e o mesmo desenho para A1 e B2. Sem XP,
+ * meta do dia ou sequência: o teste não conta para nada disso. Sem voltar: o voltar do sistema fecha o app (L2).
  */
 @Composable
 fun LevelResultScreen(
@@ -460,13 +395,6 @@ fun LevelResultScreen(
             StartLessonButton(saving = state.saving, retry = state.notice != null, onClick = onStartLesson)
         },
     ) {
-        Mascot(
-            expression = MascotExpression.HAPPY,
-            play = playMascot,
-            size = resultMascotSize(largeFont),
-            reducedMotion = reducedMotion,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
         // O selo do nível entra com quique junto com o Lumi feliz, uma vez (07b).
         val entrance = remember { LevelBadgeEntrance(play = playMascot, reducedMotion = reducedMotion) }
         LaunchedEffect(entrance) { entrance.run() }
@@ -492,6 +420,7 @@ fun LevelResultScreen(
             )
         }
         LevelScale(level = state.level, largeFont = largeFont, modifier = Modifier.align(Alignment.CenterHorizontally))
+        ResultLumiRow(state = state, play = playMascot, largeFont = largeFont, reducedMotion = reducedMotion)
         HorizontalDivider(modifier = Modifier.padding(vertical = MoonglishSpacing.sm), color = MaterialTheme.colorScheme.outline)
         Text(
             text = stringResource(R.string.placement_goal_title),
@@ -510,64 +439,42 @@ fun LevelResultScreen(
 }
 
 /**
- * A fala do Lumi num balão (S-02, 07b): fundo `surface-container`, cantos de 20 dp e a ponta à esquerda, virada
- * para o Lumi; texto `body` em `on-surface`, lido pelo leitor de tela como texto da tela. Entra em 250 ms (cresce
- * a partir da ponta e esmaece, curva de entrada) quando [shown] passa a valer, se [animate]; senão, já está lá.
- * Não recebe toque.
+ * O Lumi feliz da S-04 e o balão ao lado: entra com a tela (o balão quando o `lumi-feliz` termina) e troca de texto
+ * com esmaecimento (sai em 150 ms, entra em 200 ms; com "Remover animações", direto).
  */
 @Composable
-private fun SpeechBalloon(
-    text: String,
-    shown: Boolean,
-    animate: Boolean,
-    modifier: Modifier = Modifier,
+private fun ResultLumiRow(
+    state: OnboardingUiState.LevelResult,
+    play: Boolean,
+    largeFont: Boolean,
+    reducedMotion: Boolean,
 ) {
-    val container = MaterialTheme.colorScheme.surfaceContainer
-    val enter = remember { Animatable(if (animate) 0f else 1f) }
-    LaunchedEffect(shown) {
-        if (shown) enter.animateTo(1f, tween(OnboardingLumiMotion.BALLOON_MILLIS, easing = MoonglishEasing.Enter))
-    }
-    Box(
-        modifier =
-            modifier
-                .padding(top = BALLOON_TOP)
-                .graphicsLayer {
-                    alpha = enter.value
-                    val s = BALLOON_FROM_SCALE + (1f - BALLOON_FROM_SCALE) * enter.value
-                    scaleX = s
-                    scaleY = s
-                    transformOrigin = TransformOrigin(0f, 0f)
-                }.testTag(OnboardingLumiTestTags.WELCOME_BALLOON),
-    ) {
-        // A ponta: um quadrado virado 45 graus, metade para fora da borda esquerda.
-        Box(
-            Modifier
-                .padding(top = BALLOON_TAIL_TOP)
-                .size(BALLOON_TAIL)
-                .rotate(BALLOON_TAIL_DEGREES)
-                .background(container, RoundedCornerShape(MoonglishSpacing.xs / 2)),
-        )
-        Text(
-            text = text,
-            style = MoonglishTypography.body,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier =
-                Modifier
-                    .padding(start = BALLOON_TAIL / 2)
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(MoonglishRadius.lg))
-                    .background(container)
-                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm + MoonglishSpacing.xs),
+    val lumiSize = onboardingLumiSize(largeFont)
+    var balloonIn by remember { mutableStateOf(!play || reducedMotion) }
+    AdaptiveLumiRow(
+        lumiSize = lumiSize,
+        lumi = {
+            ResultLumi(
+                size = lumiSize,
+                play = play,
+                reactionCount = state.reactionCount,
+                reducedMotion = reducedMotion,
+                onEntered = { balloonIn = true },
+            )
+        },
+    ) { stacked ->
+        SpeechBalloon(
+            text = stringResource(PlacementResultBubble.current(state.learningGoals, state.reactedGoal)),
+            lumiSize = lumiSize,
+            tag = OnboardingLumiTestTags.RESULT_BALLOON,
+            stacked = stacked,
+            shown = balloonIn,
+            animate = play && !reducedMotion,
+            animateTextChange = !reducedMotion,
+            textModifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
         )
     }
 }
-
-/** O balão: começa 8 dp abaixo do topo do Lumi; ponta de 16 dp a 32 dp do topo; cresce de 90% ao entrar. */
-private val BALLOON_TOP = MoonglishSpacing.sm
-private val BALLOON_TAIL = MoonglishSpacing.md
-private val BALLOON_TAIL_TOP = MoonglishSpacing.lg
-private const val BALLOON_TAIL_DEGREES = 45f
-private const val BALLOON_FROM_SCALE = 0.9f
 
 /** "Seu nível", o selo com a sigla e o nome do nível: um elemento só para o leitor, cabeçalho e primeiro foco. */
 @Composable
@@ -729,7 +636,7 @@ private fun GoalPicker(
     }
 }
 
-/** "Fazer a primeira lição"; depois de uma falha, "Tentar de novo"; gravando, o indicador e "Salvando a meta". */
+/** "Continuar"; depois de uma falha, "Tentar de novo"; gravando, o indicador e "Salvando a meta". */
 @Composable
 private fun StartLessonButton(
     saving: Boolean,
@@ -737,7 +644,7 @@ private fun StartLessonButton(
     onClick: () -> Unit,
 ) {
     MoonglishPrimaryButton(
-        text = stringResource(if (retry) R.string.common_retry else R.string.placement_start_lesson),
+        text = stringResource(if (retry) R.string.common_retry else R.string.placement_result_continue),
         onClick = onClick,
         loading = saving,
         loadingText = stringResource(R.string.placement_goal_saving),
@@ -745,24 +652,8 @@ private fun StartLessonButton(
     )
 }
 
-/** O botão principal da S-02: o da identidade nova, na largura total, com 56 dp de altura ou mais. */
-@Composable
-private fun PrimaryButton(
-    text: String,
-    onClick: () -> Unit,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-) {
-    MoonglishPrimaryButton(
-        text = text,
-        onClick = onClick,
-        enabled = enabled,
-        modifier = modifier.fillMaxWidth(),
-    )
-}
-
 /**
- * Página da S-02 e da S-04: o conteúdo rola por cima e o [footer] (faixa e botão) fica fixo no rodapé, acima do
+ * Página da S-04: o conteúdo rola por cima e o [footer] (faixa e botão) fica fixo no rodapé, acima do
  * inset de navegação, para o botão nunca sumir com fonte grande.
  */
 @Composable
@@ -881,20 +772,6 @@ internal fun PlacementLevel.phraseRes(): Int =
         PlacementLevel.B1 -> R.string.placement_level_phrase_b1
         PlacementLevel.B2 -> R.string.placement_level_phrase_b2
     }
-
-@Preview(name = "S-02 claro")
-@Preview(name = "S-02 escuro", uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Preview(name = "S-02 fonte grande", fontScale = 2f)
-@Composable
-private fun WelcomePreview() {
-    MoonglishTheme { WelcomeScreen(state = OnboardingUiState.Welcome(), onStart = {}) }
-}
-
-@Preview(name = "S-02 sem internet")
-@Composable
-private fun WelcomeOfflinePreview() {
-    MoonglishTheme { WelcomeScreen(state = OnboardingUiState.Welcome(notice = FailureNotice.OFFLINE), onStart = {}) }
-}
 
 @Preview(name = "S-04 claro")
 @Preview(name = "S-04 escuro", uiMode = Configuration.UI_MODE_NIGHT_YES)

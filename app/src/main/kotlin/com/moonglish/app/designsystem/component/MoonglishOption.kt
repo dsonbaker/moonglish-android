@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +40,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
@@ -93,6 +97,11 @@ enum class MoonglishOptionResult {
  * de entrada, volta em 150 ms com a de saída), só no desenho: nada em volta se mexe. As cores passam em
  * 150 ms; o resultado entra por esmaecimento de 200 ms. Com [reducedMotion], sem pulinho: só as cores
  * mudam, em 200 ms.
+ *
+ * Com [multiple] (escolha múltipla, como a pergunta 1 da S-44; hub docs/design/onboarding/estados.md, seção 2.3), a
+ * opção é uma caixa de seleção (`Role.Checkbox`, marcar e desmarcar) e o marcador vira uma caixa de 18 dp com traço
+ * de 2 dp e cantos de 2 dp; marcada, fundo `primary` com o certo em `on-primary`. O resto é igual; o pulinho só vem ao
+ * marcar.
  */
 @Composable
 fun MoonglishOption(
@@ -102,6 +111,7 @@ fun MoonglishOption(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     result: MoonglishOptionResult? = null,
+    multiple: Boolean = false,
     reducedMotion: Boolean = rememberReducedMotion(),
 ) {
     val colors = MaterialTheme.colorScheme
@@ -152,20 +162,31 @@ fun MoonglishOption(
             modifier
                 .fillMaxWidth()
                 .focusRing(focused = focused, color = colors.onSurface, cornerRadius = MoonglishRadius.button)
-                .selectable(
-                    selected = selected,
-                    interactionSource = interactions,
-                    indication = null,
-                    enabled = enabled,
-                    role = Role.RadioButton,
-                    onClick = {
-                        if (!selected && motion) {
-                            scope.launch {
-                                hop.animateTo(1f, tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Enter))
-                                hop.animateTo(0f, tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Exit))
-                            }
-                        }
-                        onSelect()
+                .then(
+                    if (multiple) {
+                        Modifier.toggleable(
+                            value = selected,
+                            interactionSource = interactions,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Checkbox,
+                            onValueChange = {
+                                if (!selected && motion) scope.launch { hop.hop() }
+                                onSelect()
+                            },
+                        )
+                    } else {
+                        Modifier.selectable(
+                            selected = selected,
+                            interactionSource = interactions,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.RadioButton,
+                            onClick = {
+                                if (!selected && motion) scope.launch { hop.hop() }
+                                onSelect()
+                            },
+                        )
                     },
                 ).semantics { if (name != null) contentDescription = name },
     ) {
@@ -233,7 +254,16 @@ fun MoonglishOption(
                                         contentColor,
                                         MoonglishComponentTestTags.OPTION_WRONG_ICON,
                                     )
-                                else -> RadioMarker(ring = accentColor, dot = accentColor.copy(alpha = accentColor.alpha * dot))
+                                else ->
+                                    if (multiple) {
+                                        CheckMarker(
+                                            edge = accentColor,
+                                            fill = accentColor.copy(alpha = accentColor.alpha * dot),
+                                            check = dot,
+                                        )
+                                    } else {
+                                        RadioMarker(ring = accentColor, dot = accentColor.copy(alpha = accentColor.alpha * dot))
+                                    }
                             }
                         }
                     }
@@ -249,6 +279,48 @@ fun MoonglishOption(
                 }
             }
         }
+    }
+}
+
+/** O pulinho de 4 dp: sobe em 150 ms com a curva de entrada e volta em 150 ms com a de saída. */
+private suspend fun Animatable<Float, *>.hop() {
+    animateTo(1f, tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Enter))
+    animateTo(0f, tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Exit))
+}
+
+/**
+ * Caixa de 18 dp com traço de 2 dp e cantos de 2 dp, centrada nos 24 dp do marcador; marcada, cheia em [fill] com o
+ * certo em `on-primary` ([check] é quanto o certo aparece). Só desenho.
+ */
+@Composable
+private fun CheckMarker(
+    edge: Color,
+    fill: Color,
+    check: Float,
+) {
+    val tick = MaterialTheme.colorScheme.onPrimary
+    Box(
+        Modifier.size(MoonglishComponentMetrics.OptionMarkerBox).testTag(MoonglishComponentTestTags.OPTION_MARKER),
+        contentAlignment = Alignment.Center,
+    ) {
+        Canvas(Modifier.size(MoonglishComponentMetrics.OptionCheckBox)) {
+            val stroke = MoonglishComponentMetrics.OptionMarkerStroke.toPx()
+            val corner = CornerRadius(MoonglishComponentMetrics.OptionCheckCorner.toPx())
+            drawRoundRect(color = fill, cornerRadius = corner)
+            drawRoundRect(
+                color = edge,
+                topLeft = Offset(stroke / 2, stroke / 2),
+                size = Size(size.width - stroke, size.height - stroke),
+                cornerRadius = corner,
+                style = Stroke(width = stroke),
+            )
+        }
+        Icon(
+            painter = painterResource(R.drawable.ic_check),
+            contentDescription = null,
+            tint = tick.copy(alpha = tick.alpha * check),
+            modifier = Modifier.size(MoonglishComponentMetrics.OptionCheckBox),
+        )
     }
 }
 

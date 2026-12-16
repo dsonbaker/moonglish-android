@@ -121,6 +121,13 @@ class OnboardingRepository(
     private val onProgressSaved: (ProgressDto) -> Unit = {},
     private val zone: () -> ZoneId = ZoneId::systemDefault,
 ) {
+    /**
+     * Os objetivos da S-44 na última resposta de `GET /v1/progress` deste processo (`learning_goals`), para o balão
+     * da S-04 quando o aparelho não guardou as respostas (spec H5). `null` sem resposta ou sem objetivo.
+     */
+    var serverLearningGoals: Set<LearningGoal>? = null
+        private set
+
     suspend fun resolveRoute(): RouteResolution {
         val stored = stored()
         if (stored.completed) return RouteResolution.Resolved(OpeningRoute.Today)
@@ -134,6 +141,7 @@ class OnboardingRepository(
         }
         return when (val progress = remote.progress()) {
             is ApiResult.Success -> {
+                serverLearningGoals = LearningGoal.fromApi(progress.value.learningGoals)
                 val route =
                     OpeningRules.routeOf(progress.value)
                         ?: return RouteResolution.Unresolved(offline = false, lastKnownLevel = stored.level)
@@ -204,7 +212,9 @@ class OnboardingRepository(
      * do 409; sem ele também, `null`.
      */
     suspend fun routeForExistingLevel(level: PlacementLevel?): OpeningRoute? {
-        val route = (remote.progress() as? ApiResult.Success)?.value?.let(OpeningRules::routeOf)
+        val progress = (remote.progress() as? ApiResult.Success)?.value
+        if (progress != null) serverLearningGoals = LearningGoal.fromApi(progress.learningGoals)
+        val route = progress?.let(OpeningRules::routeOf)
         val resolved =
             when (route) {
                 OpeningRoute.Today, is OpeningRoute.LevelResult -> route
