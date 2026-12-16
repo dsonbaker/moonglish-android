@@ -122,8 +122,10 @@ internal fun WidgetPreviewStage(
 /**
  * A prévia do widget de [size] com [state] (estados.md, seção 2): o mesmo desenho do widget de verdade
  * (`widget_small`, `widget_medium` e `widget_medium_large_font`, com as medidas de `widget_dimens.xml` e os mesmos
- * textos), em Compose, no tema do app, como o widget segue o do celular. Com a fonte do celular a partir de 130%, o
- * desenho de fonte grande do widget. O Lumi fica parado; nada anima e nada é tocável.
+ * textos), em Compose. No tema do celular ([MoonglishTheme.isPhoneDark]), como o widget de verdade, e não no tema
+ * escolhido na Conta (spec tema-do-app, O7): com o app no claro e o celular no escuro, a prévia é escura e o palco e a
+ * folha em volta continuam claros. Com a fonte do celular a partir de 130%, o desenho de fonte grande do widget. O Lumi
+ * fica parado; nada anima e nada é tocável.
  *
  * Leitor de tela: um elemento só, com papel de imagem e a frase do widget ("Prévia do widget pequeno. Meta de hoje:
  * 1 de 3 lições."); o Lumi, as bolinhas e o "Fazer lição" desenhado fazem parte da imagem.
@@ -136,27 +138,29 @@ internal fun WidgetPreview(
 ) {
     val largeFont = LocalDensity.current.fontScale >= WIDGET_LARGE_FONT_SCALE
     val sentence = previewSentence(size, state)
-    Box(
-        modifier =
-            modifier
-                // A peça inteira é uma imagem só para o leitor de tela. A tag vem antes do clearAndSetSemantics (depois
-                // dele, ela some com a semântica de dentro) e antes do padding, para medir a peça toda.
-                .testTag(WidgetPreviewTestTags.preview(size))
-                .clearAndSetSemantics {
-                    contentDescription = sentence
-                    role = Role.Image
-                }.clip(RoundedCornerShape(dimensionResource(R.dimen.widget_corner_radius)))
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(dimensionResource(R.dimen.widget_padding)),
-    ) {
-        when (size) {
-            WidgetSize.SMALL -> SmallPreview(state, largeFont)
-            WidgetSize.MEDIUM ->
-                when {
-                    state is WidgetState.Goal && largeFont -> MediumGoalLargeFont(state)
-                    state is WidgetState.Goal -> MediumGoal(state)
-                    else -> MediumStart(largeFont)
-                }
+    MoonglishTheme(darkTheme = MoonglishTheme.isPhoneDark) {
+        Box(
+            modifier =
+                modifier
+                    // A peça inteira é uma imagem só para o leitor de tela. A tag vem antes do clearAndSetSemantics
+                    // (depois dele, ela some com a semântica de dentro) e antes do padding, para medir a peça toda.
+                    .testTag(WidgetPreviewTestTags.preview(size))
+                    .clearAndSetSemantics {
+                        contentDescription = sentence
+                        role = Role.Image
+                    }.clip(RoundedCornerShape(dimensionResource(R.dimen.widget_corner_radius)))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(dimensionResource(R.dimen.widget_padding)),
+        ) {
+            when (size) {
+                WidgetSize.SMALL -> SmallPreview(state, largeFont)
+                WidgetSize.MEDIUM ->
+                    when {
+                        state is WidgetState.Goal && largeFont -> MediumGoalLargeFont(state)
+                        state is WidgetState.Goal -> MediumGoal(state)
+                        else -> MediumStart(largeFont)
+                    }
+            }
         }
     }
 }

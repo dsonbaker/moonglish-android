@@ -28,6 +28,12 @@ private val LocalMoonglishDarkTheme = staticCompositionLocalOf { false }
 private val LocalMoonglishAppDarkTheme = staticCompositionLocalOf<Boolean?> { null }
 
 /**
+ * O tema do celular, decidido na raiz ([MoonglishAppTheme]) mesmo quando a escolha da Conta sobrescreve a configuração
+ * do app. `null` fora da raiz (previews e testes de tela): o tema da configuração.
+ */
+private val LocalMoonglishPhoneDarkTheme = staticCompositionLocalOf<Boolean?> { null }
+
+/**
  * Esquema de cores do app. Sempre o gerado dos tokens: a cor dinâmica do Android 12+ fica
  * desligada (decisão T2, mantida na DD-0003), porque acerto, erro e destaque da redução têm sentido
  * fixo e o vermelho é a marca.
@@ -61,14 +67,19 @@ fun MoonglishTheme(
 
 /**
  * A raiz do app: o tema do app ([darkTheme], já decidido pela escolha da Conta) vale para tudo o que está dentro, e
- * trocá-lo redesenha na hora, sem recriar a Activity nem perder estado.
+ * trocá-lo redesenha na hora, sem recriar a Activity nem perder estado. [phoneDark] é o tema do celular, para o pouco
+ * que segue o celular dentro do app ([MoonglishTheme.isPhoneDark]).
  */
 @Composable
 fun MoonglishAppTheme(
     darkTheme: Boolean,
+    phoneDark: Boolean,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalMoonglishAppDarkTheme provides darkTheme) {
+    CompositionLocalProvider(
+        LocalMoonglishAppDarkTheme provides darkTheme,
+        LocalMoonglishPhoneDarkTheme provides phoneDark,
+    ) {
         MoonglishTheme(darkTheme = darkTheme, content = content)
     }
 }
@@ -103,4 +114,13 @@ object MoonglishTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalMoonglishAppDarkTheme.current ?: isSystemInDarkTheme()
+
+    /**
+     * O celular está no escuro, qualquer que seja a escolha da Conta. Só para o que mostra algo do jeito que o celular
+     * vai desenhar fora do app, como a prévia do widget na S-42 (spec tema-do-app, O7); o resto segue [isAppDark].
+     */
+    val isPhoneDark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalMoonglishPhoneDarkTheme.current ?: isSystemInDarkTheme()
 }
