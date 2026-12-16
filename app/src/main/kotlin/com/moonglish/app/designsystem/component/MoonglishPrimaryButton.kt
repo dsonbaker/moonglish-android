@@ -66,6 +66,8 @@ object MoonglishComponentTestTags {
     const val OPTION_WRONG_ICON = "moonglish_option_wrong_icon"
     const val CARD_FACE = "moonglish_card_face"
     const val CARD_EDGE = "moonglish_card_edge"
+    const val TAB_INDICATOR = "moonglish_tab_indicator"
+    const val TAB_INDICATOR_LEAVING = "moonglish_tab_indicator_leaving"
 }
 
 /**

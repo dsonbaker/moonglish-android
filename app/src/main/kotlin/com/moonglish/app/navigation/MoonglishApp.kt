@@ -6,6 +6,9 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +27,7 @@ import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalRippleConfiguration
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationRailDefaults
 import androidx.compose.material3.PlainTooltip
@@ -47,6 +51,7 @@ import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteScaffo
 import androidx.compose.material3.adaptive.navigationsuite.NavigationSuiteType
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -78,6 +83,10 @@ import androidx.window.core.layout.WindowSizeClass
 import com.moonglish.app.BuildConfig
 import com.moonglish.app.R
 import com.moonglish.app.data.reminder.ReminderSource
+import com.moonglish.app.designsystem.component.MoonglishTabIndicatorHost
+import com.moonglish.app.designsystem.component.MoonglishTabIndicatorState
+import com.moonglish.app.designsystem.component.moonglishTabFocusRing
+import com.moonglish.app.designsystem.component.moonglishTabIcon
 import com.moonglish.app.designsystem.generated.MoonglishMotion
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -539,6 +548,9 @@ fun MoonglishApp(
     val contentDark = onToday || isSystemInDarkTheme()
     SystemBarIcons(darkStatusBarIcons = !contentDark)
 
+    // Onde fica o ícone de cada aba para o traço; a barra curta e o trilho têm cada um o seu (componentes.md, 2.3).
+    val tabIndicator = remember(layoutType) { MoonglishTabIndicatorState() }
+
     MoonglishTheme(darkTheme = contentDark) {
         val navigationItems: @Composable () -> Unit = {
             TopLevelDestination.entries.forEach { destination ->
@@ -547,6 +559,7 @@ fun MoonglishApp(
                     destination = destination,
                     selected = selected,
                     navigationSuiteType = layoutType,
+                    indicator = tabIndicator,
                     onClick = {
                         if (selected && destination == TopLevelDestination.TODAY) {
                             todayReselectRequests++
@@ -566,7 +579,14 @@ fun MoonglishApp(
             contentColor = NavigationSuiteScaffoldDefaults.contentColor,
         ) {
             NavigationSuiteScaffoldLayout(
-                navigationSuite = { ShellNavigation(layoutType = layoutType, content = navigationItems) },
+                navigationSuite = {
+                    ShellNavigation(
+                        layoutType = layoutType,
+                        selectedIndex = navigationState.currentDestination.ordinal,
+                        indicator = tabIndicator,
+                        content = navigationItems,
+                    )
+                },
                 navigationSuiteType = layoutType,
             ) {
                 Box(Modifier.fillMaxSize().consumeWindowInsets(navigationSuiteInsets(layoutType))) {
@@ -634,10 +654,16 @@ fun MoonglishApp(
  * o conteúdo segue o tema do sistema. Sem linha entre a barra e o conteúdo (P37-q2). No trilho, a
  * faixa da barra de status acima dele fica na cor do conteúdo, para o relógio seguir o conteúdo e
  * não ficar escuro sobre o trilho escuro (P37-q1, a conferir em largura expandida).
+ *
+ * O traço sob a aba atual ([selectedIndex]) é desenhado uma vez, na barra ou no trilho, e desliza entre as
+ * abas (componentes-cartao-e-abas/componentes.md, seção 2). Sem a onda do Material nas abas: o toque e o
+ * foco são o círculo e o anel de [TabBarItem].
  */
 @Composable
 private fun ShellNavigation(
     layoutType: NavigationSuiteType,
+    selectedIndex: Int,
+    indicator: MoonglishTabIndicatorState,
     content: @Composable () -> Unit,
 ) {
     MoonglishTheme(darkTheme = true) {
@@ -647,15 +673,19 @@ private fun ShellNavigation(
                 shortNavigationBarContainerColor = mediaBackground,
                 navigationRailContainerColor = mediaBackground,
             )
-        if (layoutType == NavigationSuiteType.NavigationRail) {
-            NavigationSuite(
-                navigationSuiteType = layoutType,
-                modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)),
-                colors = colors,
-                content = content,
-            )
-        } else {
-            CompactTabBar(colors = colors, content = content)
+        CompositionLocalProvider(LocalRippleConfiguration provides null) {
+            if (layoutType == NavigationSuiteType.NavigationRail) {
+                MoonglishTabIndicatorHost(state = indicator, selectedIndex = selectedIndex) {
+                    NavigationSuite(
+                        navigationSuiteType = layoutType,
+                        modifier = Modifier.windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top)),
+                        colors = colors,
+                        content = content,
+                    )
+                }
+            } else {
+                CompactTabBar(colors = colors, selectedIndex = selectedIndex, indicator = indicator, content = content)
+            }
         }
     }
 }
@@ -667,6 +697,10 @@ private fun ShellNavigation(
  * selecionada: ícone só com contorno em `on-surface-variant`; sem
  * pílula, com o indicador transparente (P35c). As cores vêm do tema da barra: os papéis do tema
  * escuro em todas as abas (P37a).
+ *
+ * componentes-cartao-e-abas/componentes.md, seção 2.2: com o dedo em cima, o círculo de 40 dp em `tab-pressed`
+ * atrás do ícone; com foco (teclado ou interruptor), o anel de 3 dp em `on-media` por dentro da aba. O ícone se
+ * registra no [indicator] para o traço da barra.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -674,10 +708,15 @@ private fun TabBarItem(
     destination: TopLevelDestination,
     selected: Boolean,
     navigationSuiteType: NavigationSuiteType,
+    indicator: MoonglishTabIndicatorState,
     onClick: () -> Unit,
 ) {
     val name = stringResource(destination.labelRes)
     val colorScheme = MaterialTheme.colorScheme
+    val extended = MoonglishTheme.extendedColors
+    val interactions = remember { MutableInteractionSource() }
+    val pressed by interactions.collectIsPressedAsState()
+    val focused by interactions.collectIsFocusedAsState()
     TooltipBox(
         positionProvider =
             TooltipDefaults.rememberTooltipPositionProvider(
@@ -700,6 +739,13 @@ private fun TabBarItem(
                             if (selected) destination.selectedIconRes else destination.unselectedIconRes,
                         ),
                     contentDescription = name,
+                    modifier =
+                        Modifier.moonglishTabIcon(
+                            state = indicator,
+                            index = destination.ordinal,
+                            pressed = pressed,
+                            pressedColor = extended.tabPressed,
+                        ),
                 )
             },
             label = null,
@@ -710,14 +756,15 @@ private fun TabBarItem(
                     Modifier.testTag(destination.testTag)
                 } else {
                     Modifier.fillMaxSize().testTag(destination.testTag)
-                },
+                }.moonglishTabFocusRing(focused = focused, color = extended.onMedia),
             navigationSuiteType = navigationSuiteType,
             colors =
                 ShortNavigationBarItemDefaults.colors(
-                    selectedIconColor = MoonglishTheme.extendedColors.brand,
+                    selectedIconColor = extended.brand,
                     selectedIndicatorColor = Color.Transparent,
                     unselectedIconColor = colorScheme.onSurfaceVariant,
                 ),
+            interactionSource = interactions,
         )
     }
 }
@@ -731,22 +778,27 @@ private val TabBarHeight = MoonglishSize.touchMin
 /**
  * Barra de abas compacta (estados.md, seção 9, P35f): o mesmo `ShortNavigationBar` do M3 com os
  * mesmos itens, mas com 48 dp em vez dos 64 dp padrão. A altura fixa vale só para a linha das abas;
- * o inset de navegação do sistema fica embaixo, pintado na cor da barra, fora dos 48 dp.
+ * o inset de navegação do sistema fica embaixo, pintado na cor da barra, fora dos 48 dp. O traço da aba
+ * [selectedIndex] fica dentro dos 48 dp, de 40 a 43 dp a partir do topo.
  */
 @Composable
 private fun CompactTabBar(
     colors: NavigationSuiteColors,
+    selectedIndex: Int,
+    indicator: MoonglishTabIndicatorState,
     content: @Composable () -> Unit,
 ) {
     Surface(color = colors.shortNavigationBarContainerColor, contentColor = colors.shortNavigationBarContentColor) {
         Column {
-            ShortNavigationBar(
-                modifier = Modifier.height(TabBarHeight),
-                containerColor = colors.shortNavigationBarContainerColor,
-                contentColor = colors.shortNavigationBarContentColor,
-                windowInsets = ShortNavigationBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
-                content = content,
-            )
+            MoonglishTabIndicatorHost(state = indicator, selectedIndex = selectedIndex) {
+                ShortNavigationBar(
+                    modifier = Modifier.height(TabBarHeight),
+                    containerColor = colors.shortNavigationBarContainerColor,
+                    contentColor = colors.shortNavigationBarContentColor,
+                    windowInsets = ShortNavigationBarDefaults.windowInsets.only(WindowInsetsSides.Horizontal),
+                    content = content,
+                )
+            }
             Spacer(Modifier.fillMaxWidth().windowInsetsBottomHeight(ShortNavigationBarDefaults.windowInsets))
         }
     }
