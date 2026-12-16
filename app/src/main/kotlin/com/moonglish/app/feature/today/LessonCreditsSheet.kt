@@ -3,7 +3,6 @@ package com.moonglish.app.feature.today
 import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -57,7 +56,7 @@ private const val CREDITS_CONTENT_TRAVERSAL_INDEX = -1f
 
 /**
  * "Créditos do trecho" (P41c, estados.md 2.11 seção 10): sheet aberto a partir de "Mais opções", com
- * obra, origem e o crédito da licença inteiro (`Credit.attribution`). Segue o tema do sistema, como
+ * obra, origem e o crédito da licença inteiro (`Credit.attribution`). Segue o tema do app, como
  * os outros sheets: fundo `surface-container`, textos em `on-surface` e rótulos em
  * `on-surface-variant`.
  *
@@ -76,7 +75,7 @@ internal fun LessonCreditsSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,

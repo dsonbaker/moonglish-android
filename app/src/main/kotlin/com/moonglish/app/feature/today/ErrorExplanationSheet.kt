@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -161,7 +160,7 @@ private const val EXPANDED_FONT_SCALE = 1.3f
  * - Leitor de tela: o sheet se anuncia pela linha de abertura, que recebe o foco; a frase é lida em
  *   inglês com "Redução destacada: gonna, forma completa going to"; o Lumi fica oculto.
  *
- * Segue o tema do sistema, como os outros sheets: fundo `surface-container`.
+ * Segue o tema do app, como os outros sheets: fundo `surface-container`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -182,7 +181,7 @@ internal fun ErrorExplanationSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = expanded)
     val scope = rememberCoroutineScope()
     val latestActions by rememberUpdatedState(actions)
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = { latestActions.onCloseExplanation() },
             sheetState = sheetState,

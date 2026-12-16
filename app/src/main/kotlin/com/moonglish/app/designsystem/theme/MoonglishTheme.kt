@@ -21,6 +21,13 @@ private val LocalMoonglishExtendedColors = staticCompositionLocalOf { MoonglishL
 private val LocalMoonglishDarkTheme = staticCompositionLocalOf { false }
 
 /**
+ * O tema do app (a escolha "Tema" da Conta, spec tema-do-app), decidido uma vez na raiz ([MoonglishAppTheme]). Fica o
+ * mesmo dentro das partes sempre escuras (Hoje), para as folhas e painéis delas voltarem ao tema do app. `null` fora da
+ * raiz (previews e testes de tela): o tema do celular.
+ */
+private val LocalMoonglishAppDarkTheme = staticCompositionLocalOf<Boolean?> { null }
+
+/**
  * Esquema de cores do app. Sempre o gerado dos tokens: a cor dinâmica do Android 12+ fica
  * desligada (decisão T2, mantida na DD-0003), porque acerto, erro e destaque da redução têm sentido
  * fixo e o vermelho é a marca.
@@ -30,10 +37,13 @@ fun moonglishColorScheme(darkTheme: Boolean): ColorScheme = if (darkTheme) Moong
 fun moonglishExtendedColors(darkTheme: Boolean): MoonglishExtendedColors =
     if (darkTheme) MoonglishDarkExtendedColors else MoonglishLightExtendedColors
 
-/** Tema do Moonglish: Material 3 com cores, formas e tipografia gerados de `design/tokens` do hub. */
+/**
+ * Tema do Moonglish: Material 3 com cores, formas e tipografia gerados de `design/tokens` do hub. Sem [darkTheme], segue
+ * o tema do app ([MoonglishTheme.isAppDark]).
+ */
 @Composable
 fun MoonglishTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = MoonglishTheme.isAppDark,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(
@@ -46,6 +56,20 @@ fun MoonglishTheme(
             shapes = MoonglishShapes,
             content = content,
         )
+    }
+}
+
+/**
+ * A raiz do app: o tema do app ([darkTheme], já decidido pela escolha da Conta) vale para tudo o que está dentro, e
+ * trocá-lo redesenha na hora, sem recriar a Activity nem perder estado.
+ */
+@Composable
+fun MoonglishAppTheme(
+    darkTheme: Boolean,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(LocalMoonglishAppDarkTheme provides darkTheme) {
+        MoonglishTheme(darkTheme = darkTheme, content = content)
     }
 }
 
@@ -69,4 +93,14 @@ object MoonglishTheme {
         @Composable
         @ReadOnlyComposable
         get() = LocalMoonglishDarkTheme.current
+
+    /**
+     * O tema do app é o escuro: a escolha da Conta ([MoonglishAppTheme]), mesmo dentro de uma parte sempre escura, ou o
+     * tema do celular fora da raiz. Para voltar ao tema do app dentro de Hoje (folhas, painéis) e para os ícones das
+     * barras do sistema. Use no lugar de `isSystemInDarkTheme()`, que não sabe da escolha.
+     */
+    val isAppDark: Boolean
+        @Composable
+        @ReadOnlyComposable
+        get() = LocalMoonglishAppDarkTheme.current ?: isSystemInDarkTheme()
 }

@@ -40,6 +40,7 @@ import com.moonglish.app.R
 import com.moonglish.app.data.account.AvatarPhase
 import com.moonglish.app.data.progress.DailyGoalRules
 import com.moonglish.app.data.progress.ProgressTotals
+import com.moonglish.app.data.theme.AppTheme
 import com.moonglish.app.designsystem.component.ScreenTitle
 import com.moonglish.app.designsystem.component.SettingsGroup
 import com.moonglish.app.designsystem.component.SettingsRow
@@ -82,7 +83,8 @@ object AccountGoalTestTags {
  * Os ajustes (estados.md do Progresso diário, seção 10; telas da loja, estados.md seção 4): "Prática diária" com a Meta
  * diária (sheet com 3 opções que aplica na hora, [onDailyGoalChange]), "Notificações" (S-20, [onOpenNotifications]) e
  * "Widget na tela inicial" (spec adicionar-widget: abre a folha S-42, [onOpenWidget]; o apoio diz se já há widget na
- * tela, [widgetOnScreen]);
+ * tela, [widgetOnScreen]); "Aparência" com o "Tema" do app (spec tema-do-app: a opção atual, [theme], embaixo; a folha
+ * "Tema do app" com 3 opções aplica na hora, [onThemeSelect], e o foco volta à linha);
  * "Privacidade e dados" (S-22, P2 A) com a Análise de uso, o pedido de cópia ou correção dos dados (S-24,
  * [onOpenDataRequest]) e a Política ([onOpenPrivacyPolicy]; sem ela, a linha some, P-D2); "Ajuda e informações" com
  * Ajuda (S-23, [onOpenHelp]) e Sobre (S-25, [onOpenAbout]); e, no fim, "Excluir conta e dados" (S-27,
@@ -109,10 +111,14 @@ fun AccountScreen(
     onOpenDataRequest: () -> Unit = {},
     widgetOnScreen: Boolean = false,
     onOpenWidget: () -> Unit = {},
+    theme: AppTheme = AppTheme.DEFAULT,
+    onThemeSelect: (AppTheme) -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
     var avatarSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var themeSheetOpen by rememberSaveable { mutableStateOf(false) }
     val avatarFocus = remember { FocusRequester() }
+    val themeFocus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     Scaffold(
         modifier =
@@ -151,6 +157,7 @@ fun AccountScreen(
                     widgetOnScreen = widgetOnScreen,
                     onOpenWidget = onOpenWidget,
                 )
+                AccountAppearanceSection(theme = theme, onOpenTheme = { themeSheetOpen = true }, themeFocus = themeFocus)
                 AccountPrivacySection(
                     analyticsEnabled = analyticsEnabled,
                     onAnalyticsToggle = onAnalyticsToggle,
@@ -178,6 +185,17 @@ fun AccountScreen(
                 // A folha fechou de fato: o foco volta ao avatar, que já lê a fase nova (só onde há foco: teclado ou
                 // interruptor). Se o aluno a puxa de volta no meio do fechamento, isto não roda e o foco fica nela.
                 avatarFocus.requestFocus()
+            },
+        )
+    }
+    if (themeSheetOpen) {
+        ThemeSheet(
+            selected = theme,
+            onSelect = onThemeSelect,
+            onDismiss = {
+                themeSheetOpen = false
+                // Como no avatar: a folha fechou de fato e o foco volta à linha "Tema", que já lê a opção nova.
+                themeFocus.requestFocus()
             },
         )
     }

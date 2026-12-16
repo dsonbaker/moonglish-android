@@ -5,7 +5,6 @@ import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -120,7 +119,7 @@ object LessonCompletedTestTags {
 
 /**
  * S-11 Lição concluída (estados.md seção 12; identidade nova, ticket 05d e prévia 2): a conclusão em tela
- * cheia sobre `surface`, no tema do sistema, como o painel do exercício. Não é modal: nada aqui consome o
+ * cheia sobre `surface`, no tema do app, como o painel do exercício. Não é modal: nada aqui consome o
  * arrasto (a rolagem só rola quando o conteúdo não cabe), então o feed continua deslizando e a S-11 some
  * com a página (a lição recomeça na volta, H9). Sem pedido de avaliação.
  *
@@ -220,7 +219,7 @@ internal fun LessonCompletedLayout(
     val variant = remember { CompletionVariant.of(result, firstLesson) }
     val celebration = rememberCompletionCelebration(variant, celebrate, reducedMotion)
     val anchor = remember { LumiSlotAnchor() }
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         Box(
             modifier
                 .fillMaxSize()

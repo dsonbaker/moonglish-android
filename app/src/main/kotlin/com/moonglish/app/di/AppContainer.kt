@@ -65,6 +65,11 @@ import com.moonglish.app.data.security.KeystoreSecretCipher
 import com.moonglish.app.data.support.NetworkSupportMessageSender
 import com.moonglish.app.data.support.SupportDrafts
 import com.moonglish.app.data.support.SupportMessageSender
+import com.moonglish.app.data.theme.AppTheme
+import com.moonglish.app.data.theme.AppThemeStore
+import com.moonglish.app.data.theme.DataStoreAppThemeStore
+import com.moonglish.app.data.theme.SystemAppNightMode
+import com.moonglish.app.data.theme.appliedTo
 import com.moonglish.app.feature.lesson.DailyInARowCounter
 import com.moonglish.app.feature.lesson.DeviceFirstAnswers
 import com.moonglish.app.feature.lesson.DeviceSwipeHintCounter
@@ -82,6 +87,7 @@ import com.moonglish.app.widget.WidgetSuggestionStore
 import com.moonglish.app.widget.WidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 
 /** Configuração da API vinda do build (BuildConfig), nunca fixa no código. */
@@ -151,6 +157,12 @@ internal val Context.widgetSuggestionDataStore: DataStore<Preferences> by prefer
 private val Context.avatarDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreAvatarStore.FILE_NAME,
     corruptionHandler = DataStoreAvatarStore.CORRUPTION_HANDLER,
+)
+
+// Interno só para o teste conferir que a exclusão da conta recebe este arquivo (BackupRulesTest).
+internal val Context.appThemeDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreAppThemeStore.FILE_NAME,
+    corruptionHandler = DataStoreAppThemeStore.CORRUPTION_HANDLER,
 )
 
 /**
@@ -378,6 +390,20 @@ class AppContainer(
      */
     val avatarStore: AvatarStore by lazy { DataStoreAvatarStore(appContext.avatarDataStore) }
 
+    /**
+     * O tema do app escolhido na Conta (spec tema-do-app): só no aparelho, num arquivo próprio, fora do backup. Não vai
+     * para o servidor nem para a análise de uso; sai na exclusão da conta com os [localDataStores].
+     */
+    val appThemeStore: AppThemeStore by lazy { DataStoreAppThemeStore(appContext.appThemeDataStore) }
+
+    /**
+     * O tema do app para a raiz da [com.moonglish.app.MainActivity], `null` até o arquivo ser lido (a splash fica na
+     * frente até lá). Começa no primeiro uso, na abertura do app, e não na subida do processo pelo alarme do lembrete. A
+     * cada valor (o lido na abertura e cada troca), o sistema fica sabendo ([SystemAppNightMode]), para a próxima
+     * abertura já sair no tema escolhido.
+     */
+    val appTheme: StateFlow<AppTheme?> by lazy { appThemeStore.appliedTo(SystemAppNightMode(appContext), appScope) }
+
     /** A lista de licenças de código aberto gerada no build (S-26), lida dos assets fora da thread principal. */
     val ossLicenses: OssLicensesSource by lazy { AssetOssLicensesSource(appContext.assets, Dispatchers.IO) }
 
@@ -404,6 +430,7 @@ class AppContainer(
                     widgetDataStore,
                     avatarDataStore,
                     widgetSuggestionDataStore,
+                    appThemeDataStore,
                 )
             }
 

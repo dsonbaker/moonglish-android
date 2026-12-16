@@ -12,7 +12,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -220,7 +219,7 @@ interface OnboardingActions {
 /**
  * A primeira abertura em tela cheia, sem as abas (estados.md, seção 4): S-02, a S-40 por cima dela, S-03 e S-04.
  * A troca de tela é um esmaecimento curto (`motion.duration.short`), também com "Remover animações". S-02 e S-04
- * seguem o tema do sistema; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
+ * seguem o tema do app; a parte de cima da S-03 é sempre escura (P3 da Lição). O voltar do sistema na S-02
  * e na S-04 fecha o app: não há tela antes delas (spec H1 e L2). [placementTest] é o teste de escuta da S-03 e
  * [placementPlayer] o player do trecho dele (nulo nos testes). Na troca de tela, a S-03 que sai continua com o
  * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer). Com [accountDeletedNotice], a S-02 mostra
@@ -261,9 +260,9 @@ fun OnboardingFlow(
     // carregando do começo depois de "Teste concluído".
     val shownPlacementTest = remember { mutableStateOf(placementTest) }
     SideEffect { if (state is OnboardingUiState.Placement) shownPlacementTest.value = placementTest }
-    val dark = isSystemInDarkTheme()
+    val dark = MoonglishTheme.isAppDark
     // Na S-03 a barra de status fica sempre sobre o vídeo; a de navegação, sobre o pé escuro até a pergunta subir e
-    // sobre o painel (tema do sistema) depois (estados.md, seção 9, plataforma).
+    // sobre o painel (tema do app) depois (estados.md, seção 9, plataforma).
     val placementOnMedia =
         state is OnboardingUiState.Placement &&
             when (placementTest) {
@@ -314,7 +313,7 @@ fun OnboardingFlow(
             )
         }
     }
-    // A S-40 sobre a S-02, no tema do sistema, antes de qualquer trecho (R1.7, estados.md seção 8).
+    // A S-40 sobre a S-02, no tema do app, antes de qualquer trecho (R1.7, estados.md seção 8).
     if ((state as? OnboardingUiState.Welcome)?.consentSheet == true) {
         ConsentSheet(
             onAccept = actions::onConsentAccept,

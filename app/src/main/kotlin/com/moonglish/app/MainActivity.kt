@@ -1,6 +1,7 @@
 package com.moonglish.app
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,7 +19,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory
 import com.moonglish.app.data.reminder.ReminderLaunch
-import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.data.theme.AppTheme
 import com.moonglish.app.feature.onboarding.OnboardingUiState
 import com.moonglish.app.feature.onboarding.OnboardingViewModel
 import com.moonglish.app.feature.update.ForceUpdateGate
@@ -42,6 +43,9 @@ class MainActivity : ComponentActivity() {
     /** A primeira abertura (Teste de nível): decide a primeira tela (L7) e conduz S-02, S-03 e S-04. */
     private val onboarding: OnboardingViewModel by viewModels { OnboardingViewModel.Factory }
 
+    /** O tema do app escolhido na Conta (spec tema-do-app), `null` até ser lido do aparelho. */
+    private val appTheme by lazy { (application as MoonglishApplication).container.appTheme }
+
     /**
      * A tela da atualização imediata da Play (S-28) abre por cima desta Activity. Fechada sem atualizar, a volta é um
      * onStart como outro qualquer: a regra consulta o servidor de novo e a S-28 continua enquanto a versão estiver
@@ -57,11 +61,23 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         // Splash do sistema (S-01). Fica na frente até a abertura saber a primeira tela (S-02, S-04 ou Hoje, L7);
         // com a primeira abertura concluída guardada no aparelho, sai no primeiro quadro.
-        installSplashScreen().setKeepOnScreenCondition { onboarding.uiState.value == OnboardingUiState.Opening }
+        // Fica também até o tema do app ser lido do aparelho (spec tema-do-app): o primeiro quadro já sai no tema escolhido.
+        installSplashScreen().setKeepOnScreenCondition {
+            onboarding.uiState.value == OnboardingUiState.Opening || appTheme.value == null
+        }
         // A faixa de navegação do sistema fica sobre a barra de abas, escura em todas as abas e nos
         // dois temas (P37a): ícones claros e sem o véu de contraste do sistema por cima. A barra de
-        // status segue o conteúdo (MoonglishApp).
-        enableEdgeToEdge(navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT))
+        // status segue o conteúdo (MoonglishApp), no tema do app; até a primeira tela, ícones pelo tema do app
+        // (no Android 12+ a configuração já vem nele, pelo UiModeManager; abaixo, a escolha se já foi lida).
+        enableEdgeToEdge(
+            statusBarStyle =
+                SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { resources ->
+                    val systemDark =
+                        resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+                    (appTheme.value ?: AppTheme.DEFAULT).isDark(systemDark)
+                },
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+        )
         super.onCreate(savedInstanceState)
         // O rascunho da S-24 (P7 A, F1) vai junto com o estado salvo desta Activity e volta com ele quando o sistema
         // recria o processo. Some quando a última Activity viva termina de verdade (onDestroy); uma instância nova
@@ -78,7 +94,9 @@ class MainActivity : ComponentActivity() {
                 ?: (application as MoonglishApplication).takeAccountDeletedNotice()
         val minAppVersion = (application as MoonglishApplication).minAppVersion
         setContent {
-            MoonglishTheme {
+            // O tema do app (Conta, "Tema"): troca na hora, nesta mesma composição. Até ser lido, a splash está na frente.
+            val theme by appTheme.collectAsStateWithLifecycle()
+            AppThemeRoot(theme = theme ?: AppTheme.DEFAULT) {
                 // A S-28 cobre tudo, também a primeira abertura e as Boas-vindas, só com a versão abaixo da mínima
                 // dita pelo servidor agora. O voltar dela leva o app para o segundo plano.
                 val mustUpdate by minAppVersion.mustUpdate.collectAsStateWithLifecycle()

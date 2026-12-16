@@ -4,7 +4,6 @@ import android.content.res.Configuration
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -120,7 +119,7 @@ internal fun ContentReportCategory.labelRes(): Int =
 /**
  * "Reportar problema" (S-12, estados.md seção 13): `ModalBottomSheet` aberto pelo menu "Mais opções" ou
  * pelo link da S-10, com o trecho pausado e o feed travado enquanto está aberto. Abre expandido, segue o
- * tema do sistema (fundo `surface-container`) e sobe com o teclado (`imePadding`).
+ * tema do app (fundo `surface-container`) e sobe com o teclado (`imePadding`).
  *
  * - "Cancelar", arrastar para baixo, tocar fora e o voltar do sistema fecham sem enviar
  *   ([LessonActions.onCloseReport]).
@@ -155,7 +154,7 @@ internal fun ReportProblemSheet(
             latestActions.onCloseReport()
         }
     }
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = { if (!sending) latestActions.onCloseReport() },
             sheetState = sheetState,

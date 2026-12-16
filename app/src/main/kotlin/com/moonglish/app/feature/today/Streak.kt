@@ -12,7 +12,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -333,7 +332,7 @@ internal fun StreakSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
     val scope = rememberCoroutineScope()
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,

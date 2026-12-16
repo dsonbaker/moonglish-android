@@ -14,7 +14,6 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -301,7 +300,7 @@ fun GoalPageReminderCard(
     slot: ReminderCardSlot,
     modifier: Modifier = Modifier,
 ) {
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ReminderOfferCard(slot = slot, modifier = modifier, variant = MoonglishCardVariant.OVER_MEDIA)
     }
 }
@@ -363,7 +362,7 @@ private fun OpenSettingsButton(
 }
 
 /**
- * S-21 Ativar lembrete, Android (estados.md seção 12): `ModalBottomSheet` no tema do sistema, aberto já
+ * S-21 Ativar lembrete, Android (estados.md seção 12): `ModalBottomSheet` no tema do app, aberto já
  * expandido, com o título, o apoio, o `TimeInput` do M3 com a hora proposta, "Ativar lembrete" e "Agora
  * não". Arrastar, tocar fora, o voltar e "Agora não" fecham ([onDismiss]). Com a permissão negada, o
  * conteúdo troca pelo aviso de bloqueado com "Abrir ajustes" e "Agora não".
@@ -378,7 +377,7 @@ fun ReminderSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         ModalBottomSheet(
             onDismissRequest = onDismiss,
             sheetState = sheetState,

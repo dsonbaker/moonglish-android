@@ -10,6 +10,8 @@ import com.moonglish.app.analytics.AnalyticsForget
 import com.moonglish.app.data.reminder.AlarmReminderScheduler
 import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.security.KeystoreSecretCipher
+import com.moonglish.app.data.theme.AppTheme
+import com.moonglish.app.data.theme.SystemAppNightMode
 import com.moonglish.app.widget.AlarmWidgetMidnight
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -63,7 +65,9 @@ interface DeviceData {
  * - os arquivos: `files` (com os DataStores e o `installation_id` cifrado), `cache` (com a fila do PostHog),
  *   `no_backup`, `shared_prefs` (com o id anônimo e o opt-out do PostHog), `databases` e as pastas `app_*` (a fila
  *   antiga do PostHog);
- * - a chave do Keystore que cifrava o token e o `installation_id`.
+ * - a chave do Keystore que cifrava o token e o `installation_id`;
+ * - o tema do app guardado pelo sistema (Android 12+) volta a "Igual ao celular", para a próxima abertura não sair no
+ *   tema da conta excluída (spec tema-do-app).
  *
  * No fim, avisa o [BackupManager] que os dados mudaram: o próximo backup substitui o anterior à exclusão, e restaurá-lo
  * não traz nada de volta.
@@ -88,6 +92,7 @@ class AndroidDeviceData(
             .listFiles { file -> file.isDirectory && file.name.startsWith(APP_DIR_PREFIX) }
             ?.forEach { folder -> deleteAllBut(folder, keep) }
         KeystoreSecretCipher.deleteKey()
+        SystemAppNightMode(context).apply(AppTheme.DEFAULT)
         BackupManager(context).dataChanged()
     }
 
@@ -125,7 +130,7 @@ class AndroidDeviceData(
  *    salvo da Activity;
  * 4. a análise de uso esquece o aparelho ([analytics]: opt-out, fila descartada sem enviar e `reset()` do PostHog);
  * 5. todos os DataStores ([dataStores]) esvaziados: aluno e `installation_id`, configuração do app (`app_config`),
- *    escolha de análise, filas, meta diária, sequência, lembrete, widget, abertura e avatar da Conta;
+ *    escolha de análise, filas, meta diária, sequência, lembrete, widget, abertura, avatar e tema do app;
  * 6. o aparelho ([device]): alarmes, avisos, arquivos (inclusive os do PostHog e os caches) e a chave do Keystore;
  * 7. o widget redesenhado como numa instalação nova ([redrawWidget]: "Abra o Moonglish para começar").
  *

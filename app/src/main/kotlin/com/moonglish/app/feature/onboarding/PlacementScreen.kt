@@ -18,7 +18,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -1418,7 +1417,7 @@ private fun RetryButton(onRetry: () -> Unit) {
 }
 
 /**
- * O painel, no tema do sistema: a pergunta (cabeçalho), a dica só no item 1 e as alternativas, que rolam por dentro
+ * O painel, no tema do app: a pergunta (cabeçalho), a dica só no item 1 e as alternativas, que rolam por dentro
  * quando não cabem (fonte grande); no rodapé, fixos e acima da navegação, as faixas de erro, "Responder" e "Sou
  * iniciante". As margens são as da medida V7: 16 dp em cima e dos lados, 4 da pergunta até a dica, 16 até a 1ª
  * alternativa, 8 entre elas e 8 + 8 da última até "Responder".
@@ -1431,7 +1430,7 @@ private fun PlacementPanel(
     questionFocus: FocusRequester,
     reducedMotion: Boolean,
 ) {
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         Surface(
             modifier =
                 Modifier

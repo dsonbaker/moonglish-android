@@ -556,6 +556,16 @@
     <string name="reminder_generic_check_meaning_title">Confira se entendeu certo</string>
     <string name="reminder_generic_check_meaning_body">A legenda traduzida vem por último.</string>
 
+    <!-- S-08 Conta: grupo Aparência com o item Tema e a folha "Tema do app" (spec tema-do-app, R1.1 a R1.3). O apoio do
+         item mostra a opção atual; o widget e as notificações seguem o celular. -->
+    <string name="account_appearance_section">Aparência</string>
+    <string name="account_theme_title">Tema</string>
+    <string name="account_theme_system">Igual ao celular</string>
+    <string name="account_theme_light">Claro</string>
+    <string name="account_theme_dark">Escuro</string>
+    <string name="account_theme_sheet_title">Tema do app</string>
+    <string name="account_theme_help">Vale só para o Moonglish. O widget segue o celular.</string>
+
     <!-- S-08 Conta: grupo Privacidade e dados (S-22, P2 A) com o interruptor "Análise de uso" (Q3) e o link da Política
          (D6). Apoio do interruptor com o texto completo do consentimento (telas-da-loja, E1). -->
     <string name="account_privacy_section">Privacidade e dados</string>

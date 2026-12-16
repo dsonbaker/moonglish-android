@@ -9,7 +9,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -98,6 +97,7 @@ import com.moonglish.app.feature.about.LicensesScreen
 import com.moonglish.app.feature.about.LicensesViewModel
 import com.moonglish.app.feature.account.AccountScreen
 import com.moonglish.app.feature.account.AccountViewModel
+import com.moonglish.app.feature.account.AppThemeViewModel
 import com.moonglish.app.feature.account.DeleteAccountScreen
 import com.moonglish.app.feature.account.DeleteAccountViewModel
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
@@ -151,7 +151,7 @@ object MoonglishAppTestTags {
  * compactas e médias; NavigationRail em largura expandida; as duas só com ícones
  * (docs/design/licao/estados.md, seções 6 e 9, P35). A
  * barra fica escura sobre `media-background` em todas as abas e nos dois temas (P37a); o conteúdo
- * de Hoje é sempre escuro e o das outras abas segue o tema do sistema, com os ícones da barra de
+ * de Hoje é sempre escuro e o das outras abas segue o tema do app, com os ícones da barra de
  * status acompanhando o conteúdo.
  *
  * A lição da página encaixada de Hoje toca pelo [lessonViewModel] (S-09): trocar de aba sai da
@@ -182,8 +182,11 @@ object MoonglishAppTestTags {
  * envio, e o rascunho fica guardado ao sair (P7 A).
  *
  * Widget pelo app (spec adicionar-widget): a linha "Widget na tela inicial" da Conta e a sugestão única da S-11 abrem a
- * folha S-42 ([addWidgetViewModel]), no tema do sistema, por cima da aba. Na volta ao app, os widgets na tela são lidos
+ * folha S-42 ([addWidgetViewModel]), no tema do app, por cima da aba. Na volta ao app, os widgets na tela são lidos
  * de novo.
+ *
+ * Tema do app (spec tema-do-app): o item "Tema" da Conta lê e grava a escolha pelo [appThemeViewModel]; a raiz
+ * ([com.moonglish.app.AppThemeRoot]) troca o tema na hora.
  */
 @Composable
 fun MoonglishApp(
@@ -200,6 +203,7 @@ fun MoonglishApp(
     deleteAccountViewModel: DeleteAccountViewModel = viewModel(factory = DeleteAccountViewModel.Factory),
     supportViewModel: SupportViewModel = viewModel(factory = SupportViewModel.Factory),
     addWidgetViewModel: AddWidgetViewModel = viewModel(factory = AddWidgetViewModel.Factory),
+    appThemeViewModel: AppThemeViewModel = viewModel(factory = AppThemeViewModel.Factory),
     emailOpener: EmailOpener = rememberEmailOpener(),
     appVersion: AppVersion = AppVersion(BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE),
     todayOpens: Int = 0,
@@ -478,6 +482,7 @@ fun MoonglishApp(
             }
             entry(TopLevelDestination.ACCOUNT.route) {
                 val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
+                val appTheme by appThemeViewModel.theme.collectAsStateWithLifecycle()
                 // Como na S-07: cada vez que a aba aparece, os números guardados ficam na tela e o progresso é buscado de novo.
                 LaunchedEffect(accountViewModel) { accountViewModel.onShown() }
                 AccountScreen(
@@ -499,6 +504,8 @@ fun MoonglishApp(
                     onOpenDataRequest = { openSupport(SupportOrigin.MY_DATA) },
                     widgetOnScreen = addWidgetState.hasWidget,
                     onOpenWidget = { addWidgetViewModel.openSheet(WidgetOrigin.ACCOUNT) },
+                    theme = appTheme,
+                    onThemeSelect = appThemeViewModel::select,
                 )
             }
             entry(HelpRoute) {
@@ -582,8 +589,8 @@ fun MoonglishApp(
     val onToday = navigationState.currentDestination == TopLevelDestination.TODAY
     // Trocar de aba sai da lição sem confirmação; voltar para Hoje recomeça a lição da página.
     LaunchedEffect(onToday) { lessonViewModel.onTodayVisibilityChanged(onToday) }
-    // Hoje é sempre escuro; o conteúdo das outras abas segue o tema do sistema (F2, estados.md seção 7).
-    val contentDark = onToday || isSystemInDarkTheme()
+    // Hoje é sempre escuro; o conteúdo das outras abas segue o tema do app (F2, estados.md seção 7).
+    val contentDark = onToday || MoonglishTheme.isAppDark
     SystemBarIcons(darkStatusBarIcons = !contentDark)
 
     // Onde fica o ícone de cada aba para o traço; a barra curta e o trilho têm cada um o seu (componentes.md, 2.3).
@@ -665,7 +672,7 @@ fun MoonglishApp(
     // O +1 dia depois de a S-11 sair sem o botão, por cima de qualquer aba (06e); o do botão fica na própria S-11.
     StreakDayUpOverlay(dayUp = dayUp, onClose = todayViewModel::onDayUpClosed)
 
-    // S-21 Ativar lembrete, no tema do sistema, aberta pelo card da S-11, pela oferta única ou pela S-20.
+    // S-21 Ativar lembrete, no tema do app, aberta pelo card da S-11, pela oferta única ou pela S-20.
     reminderState.sheet?.let { sheet ->
         ReminderSheet(
             sheet = sheet,
@@ -675,7 +682,7 @@ fun MoonglishApp(
         )
     }
 
-    // S-42 Adicionar widget, no tema do sistema, aberta pela Conta ou pela sugestão da S-11.
+    // S-42 Adicionar widget, no tema do app, aberta pela Conta ou pela sugestão da S-11.
     addWidgetState.sheet?.let { sheet ->
         AddWidgetSheet(
             sheet = sheet,
@@ -685,7 +692,7 @@ fun MoonglishApp(
         )
     }
 
-    // A S-40 segue o tema do sistema, mesmo com Hoje escuro por trás (seção 18.8).
+    // A S-40 segue o tema do app, mesmo com Hoje escuro por trás (seção 18.8).
     if (consentState.sheetVisible) {
         ConsentSheet(
             onAccept = consentViewModel::onAccept,
@@ -699,7 +706,7 @@ fun MoonglishApp(
 /**
  * Barra de abas ou trilho, sempre na cor de Hoje (P37a, estados.md seção 9, "Cores por lugar"): em
  * todas as abas e nos dois temas, contêiner `media-background` com os papéis do tema escuro, enquanto
- * o conteúdo segue o tema do sistema. Sem linha entre a barra e o conteúdo (P37-q2). No trilho, a
+ * o conteúdo segue o tema do app. Sem linha entre a barra e o conteúdo (P37-q2). No trilho, a
  * faixa da barra de status acima dele fica na cor do conteúdo, para o relógio seguir o conteúdo e
  * não ficar escuro sobre o trilho escuro (P37-q1, a conferir em largura expandida).
  *

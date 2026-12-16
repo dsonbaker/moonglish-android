@@ -134,7 +134,7 @@ private val PT_BR: Locale = Locale.forLanguageTag("pt-BR")
 fun formatProgressNumber(value: Int): String = NumberFormat.getIntegerInstance(PT_BR).format(value)
 
 /**
- * S-07 Progresso (estados.md seção 9; componentes-cartao-e-abas, P7): no tema do sistema, o título "Progresso"
+ * S-07 Progresso (estados.md seção 9; componentes-cartao-e-abas, P7): no tema do app, o título "Progresso"
  * dentro da tela, logo abaixo da barra de status e rolando com o conteúdo, no mesmo lugar em todos os estados, e o
  * conteúdo do [state]. O bloco da sequência abre a S-16 ([onOpenStreak]); "Tentar de novo" ([onRetry]) busca o
  * progresso de novo; "Ver lições de hoje" ([onSeeTodayLessons]) leva a Hoje. Sem nível CEFR. [streakShown] é o

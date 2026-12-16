@@ -448,8 +448,8 @@ class AccountScreenTest {
         node(AccountFaceTestTags.NUMBERS).assertHeightIsAtLeast(MoonglishSize.touchMin).assertWidthIsAtLeast(MoonglishSize.touchMin)
         node(AccountFaceTestTags.RECORD).assertHeightIsAtLeast(MoonglishSize.touchMin)
         composeRule.onAllNodesWithTag(SettingsRowTestTags.LEADING_ICON, useUnmergedTree = true).fetchSemanticsNodes().also {
-            // 9 com o "Widget na tela inicial" (spec adicionar-widget).
-            assertEquals("um disco por linha de ajuste", 9, it.size)
+            // 9 com o "Widget na tela inicial" (spec adicionar-widget); 10 com o "Tema" (spec tema-do-app).
+            assertEquals("um disco por linha de ajuste", 10, it.size)
         }
     }
 

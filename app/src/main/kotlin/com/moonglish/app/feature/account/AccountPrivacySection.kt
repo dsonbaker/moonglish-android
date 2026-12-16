@@ -42,7 +42,7 @@ object AccountTestTags {
 /**
  * Grupo "Privacidade e dados" da Conta (estados.md, seção 9; telas da loja, S-22 dentro da Conta, P2 A): o
  * interruptor "Análise de uso" (Q3), "Pedir cópia ou correção dos meus dados" ([onOpenDataRequest], S-24 com o assunto
- * Meus dados e o prazo de 15 dias, spec H3) e o link para a Política de privacidade (D6). Segue o tema do sistema.
+ * Meus dados e o prazo de 15 dias, spec H3) e o link para a Política de privacidade (D6). Segue o tema do app.
  * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração do servidor, P-D2), a linha da Política some.
  *
  * O interruptor mostra a escolha guardada e muda na hora, sem diálogo. A linha inteira é o alvo

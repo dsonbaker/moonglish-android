@@ -30,9 +30,12 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Moonglish">
         <!-- Só retrato (Q9): o feed e o trecho são verticais 9:16. adjustResize: o teclado da lacuna
-             chega como inset (imePadding) e o botão do exercício sobe com ele. -->
+             chega como inset (imePadding) e o botão do exercício sobe com ele.
+             uiMode: a troca de tema (do celular ou o "Tema" da Conta, que no Android 12+ passa pelo
+             UiModeManager) não recria a Activity; o Compose redesenha na hora, sem perder estado. -->
         <activity
             android:name=".MainActivity"
+            android:configChanges="uiMode"
             android:exported="true"
             android:screenOrientation="portrait"
             android:theme="@style/Theme.Moonglish.Splash"

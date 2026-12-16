@@ -5,7 +5,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -245,7 +244,7 @@ private fun UpdateErrorBanner() {
 private fun ForceUpdateSystemBars() {
     val window = LocalActivity.current?.window ?: return
     val view = LocalView.current
-    val darkIcons = !isSystemInDarkTheme()
+    val darkIcons = !MoonglishTheme.isAppDark
     SideEffect {
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = darkIcons

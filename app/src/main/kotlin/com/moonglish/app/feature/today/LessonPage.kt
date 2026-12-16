@@ -30,7 +30,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -819,7 +818,7 @@ private fun ExerciseLayout(
                     .testTag(LessonTestTags.EXERCISE_RESULT_AREA),
             contentAlignment = Alignment.BottomCenter,
         ) {
-            MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+            MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
                 ExerciseResult(
                     exercises = content.exercises,
                     progress = session.exercise,
@@ -2366,7 +2365,7 @@ private fun ExercisePanel(
         snapshotFlow { latestOpened() }.first { it }
         headingFocus.requestFocusAfterFrame()
     }
-    MoonglishTheme(darkTheme = isSystemInDarkTheme()) {
+    MoonglishTheme(darkTheme = MoonglishTheme.isAppDark) {
         Surface(
             modifier =
                 modifier

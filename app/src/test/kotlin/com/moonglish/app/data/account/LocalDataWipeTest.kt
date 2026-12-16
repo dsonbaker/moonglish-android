@@ -3,6 +3,7 @@ package com.moonglish.app.data.account
 import android.app.AlarmManager
 import android.app.Notification
 import android.app.NotificationManager
+import android.app.UiModeManager
 import android.app.backup.BackupManager
 import android.content.Context
 import androidx.core.app.NotificationChannelCompat
@@ -34,6 +35,9 @@ import com.moonglish.app.data.reminder.AlarmReminderScheduler
 import com.moonglish.app.data.reminder.DataStoreReminderStore
 import com.moonglish.app.data.reminder.SystemReminderNotifier
 import com.moonglish.app.data.security.SecretCipher
+import com.moonglish.app.data.theme.AppTheme
+import com.moonglish.app.data.theme.DataStoreAppThemeStore
+import com.moonglish.app.data.theme.SystemAppNightMode
 import com.moonglish.app.widget.AlarmWidgetMidnight
 import com.moonglish.app.widget.DataStoreWidgetIdsStore
 import com.moonglish.app.widget.DataStoreWidgetSuggestionStore
@@ -56,7 +60,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * A limpeza do celular depois do 204 da exclusão (S-27, spec H1 e P6): nenhum dado do aluno sobra. Os DataStores de
- * verdade do app (inclusive `app_config`, lembrete, widget, avatar, consentimento e o `installation_id` cifrado), os
+ * verdade do app (inclusive `app_config`, lembrete, widget, avatar, tema, consentimento e o `installation_id` cifrado), os
  * arquivos do PostHog e os caches, os alarmes do lembrete e do widget e os avisos na bandeja. A marca da exclusão vem antes de
  * tudo e é o único arquivo que fica.
  */
@@ -86,10 +90,10 @@ class LocalDataWipeTest {
         }
 
     /**
-     * Os 15 arquivos DataStore do app (o 14º é o avatar da Conta; o 15º, a marca da sugestão do widget, spec
-     * adicionar-widget), com os nomes de verdade, nas pastas deste teste. Os do [AppContainer] ficam presos às pastas do
-     * primeiro teste do Robolectric (o delegate é estático); o [AppContainer.localDataStores] tem os mesmos 15,
-     * conferidos em [theContainerHandsEveryDataStoreToTheWipe].
+     * Os 16 arquivos DataStore do app (o 14º é o avatar da Conta; o 15º, a marca da sugestão do widget, spec
+     * adicionar-widget; o 16º, o tema do app, spec tema-do-app), com os nomes de verdade, nas pastas deste teste. Os do
+     * [AppContainer] ficam presos às pastas do primeiro teste do Robolectric (o delegate é estático); o
+     * [AppContainer.localDataStores] tem os mesmos 16, conferidos em [theContainerHandsEveryDataStoreToTheWipe].
      */
     private val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dataStores: Map<String, DataStore<Preferences>> =
@@ -109,6 +113,7 @@ class LocalDataWipeTest {
             DataStoreWidgetIdsStore.FILE_NAME,
             DataStoreAvatarStore.FILE_NAME,
             DataStoreWidgetSuggestionStore.FILE_NAME,
+            DataStoreAppThemeStore.FILE_NAME,
         ).associateWith { name -> PreferenceDataStoreFactory.create(scope = dataStoreScope) { context.preferencesDataStoreFile(name) } }
 
     @After
@@ -213,6 +218,17 @@ class LocalDataWipeTest {
                 .toSet()
                 .size,
         )
+    }
+
+    @Test
+    fun theAppThemeKeptByTheSystemGoesBackToFollowingThePhone() {
+        SystemAppNightMode(context).apply(AppTheme.DARK)
+
+        // O passo do aparelho da limpeza (também o da próxima subida do processo, se ela for cortada).
+        AndroidDeviceData(context).erase(keep = marker.file)
+
+        // O tema guardado pelo sistema (Android 12+) também sai: a próxima abertura não fica no tema da conta excluída.
+        assertEquals(UiModeManager.MODE_NIGHT_AUTO, shadowOf(context.getSystemService(UiModeManager::class.java)).applicationNightMode)
     }
 
     private fun datastoreFiles(): Set<String> =
