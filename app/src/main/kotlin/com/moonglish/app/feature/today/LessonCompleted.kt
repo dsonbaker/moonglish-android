@@ -130,6 +130,9 @@ object LessonCompletedTestTags {
  * última lição, o aviso de que era a última, e a dica de deslizar. O título é lido com os valores finais
  * dos cartões e recebe o foco.
  *
+ * O Lumi diminui quando falta altura na página (08f, [LessonCompletedColumn]): o pé, com a dica de deslizar ou "Ou
+ * deslize para cima.", fica inteiro acima da barra de abas; com altura de sobra, o tamanho da entrega.
+ *
  * Variações ([CompletionVariant]): "Lição concluída" com o Lumi comemorando; sem nenhum erro, "Lição perfeita"
  * com a Superlua (também na refeita); na primeira lição do app ([firstLesson]), "Primeira lição concluída",
  * com a Superlua se também foi sem erro.
@@ -312,8 +315,13 @@ private fun LessonCompletedContent(
     val buttonFocus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
     val goalMet = goal?.metNow == true
+    val stats = completionStatsSpoken(result, xpEarned, lessonTimeMillis)
+    val fullLumi = completionLumiSize()
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Column(
+        // O Lumi fica entre o título e os cartões e diminui quando falta altura, para o pé com a dica de deslizar
+        // caber acima da barra de abas (08f, [LessonCompletedColumn]).
+        LessonCompletedColumn(
+            fullLumi = fullLumi,
             modifier =
                 modifier
                     .fillMaxWidth()
@@ -322,112 +330,122 @@ private fun LessonCompletedContent(
                     .windowInsetsPadding(WindowInsets.statusBars)
                     .padding(MoonglishSpacing.md)
                     .testTag(LessonCompletedTestTags.CARD),
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
-                top()
-                val lumi: @Composable () -> Unit = { CompletionLumi(celebration, anchor, completionLumiSize()) }
-                val stats = completionStatsSpoken(result, xpEarned, lessonTimeMillis)
-                if (goal != null && goalMet) {
-                    GoalMetHeader(
-                        goal = goal,
-                        titleFocus = titleFocus,
-                        stats = stats,
-                        reducedMotion = reducedMotion,
-                        lumi = lumi,
-                        // Na montagem da 05d, a sequência sobe quando o Lumi do resultado pousa; um toque sobe na hora.
-                        riseDelayMillis =
-                            when {
-                                celebration.skipped -> 0L
-                                celebration.mode == CelebrationMode.PLAY -> CompletionTimeline.LUMI_START + LUMI_LANDING_MILLIS
-                                reducedMotion -> MoonglishMotion.SHORT_MILLIS.toLong()
-                                else -> LUMI_LANDING_MILLIS
-                            },
-                    )
-                    CompletionStats(celebration, result, xpEarned, lessonTimeMillis)
-                } else {
-                    LessonHeader(titleFocus = titleFocus, title = celebration.variant.title, stats = stats, lumi = lumi)
-                    CompletionStats(celebration, result, xpEarned, lessonTimeMillis)
-                    goal?.let { GoalAndStreakBlocks(it) }
-                }
-                reduction?.let { ReductionUnderstood(it) }
-                // Card do lembrete na 2ª conclusão (seção 7): abaixo de "Meta do dia cumprida" quando os dois
-                // aparecem (L9), antes do botão.
-                reminder?.let { ReminderOfferCard(slot = it) }
-                // A sugestão única do widget (adicionar-widget, seção 6): no mesmo lugar do card do lembrete, que
-                // nunca aparece junto. Entra com o botão, quando a comemoração da meta termina, sem animação própria.
-                widgetOffer?.let { offer ->
-                    WidgetOfferCard(
-                        onOpen = offer.onOpen,
-                        onLater = {
-                            offer.onLater()
-                            scope.launch { buttonFocus.requestFocusAfterFrame() }
-                        },
-                        modifier = Modifier.graphicsLayer { alpha = celebration.buttonAlpha() },
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(top = MoonglishSpacing.md).graphicsLayer { alpha = celebration.buttonAlpha() },
-                verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                // A nota e o botão juntos, sem espaço entre eles: a região vazia da nota não ocupa nada, e com
-                // a nota traz o mesmo espaço de antes.
-                Column(Modifier.fillMaxWidth()) {
-                    SyncNote(delivery)
-                    if (onNextLesson != null) {
-                        MoonglishPrimaryButton(
-                            text = stringResource(if (goalMet) R.string.done_more else R.string.done_next),
-                            onClick = onNextLesson,
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .focusRequester(buttonFocus)
-                                    .testTag(if (goalMet) LessonCompletedTestTags.MORE else LessonCompletedTestTags.NEXT),
+            aboveLumi = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
+                    top()
+                    if (goal != null && goalMet) {
+                        GoalMetHeader(
+                            goal = goal,
+                            titleFocus = titleFocus,
+                            stats = stats,
+                            reducedMotion = reducedMotion,
+                            // Na montagem da 05d, a sequência sobe quando o Lumi do resultado pousa; um toque sobe na hora.
+                            riseDelayMillis =
+                                when {
+                                    celebration.skipped -> 0L
+                                    celebration.mode == CelebrationMode.PLAY -> CompletionTimeline.LUMI_START + LUMI_LANDING_MILLIS
+                                    reducedMotion -> MoonglishMotion.SHORT_MILLIS.toLong()
+                                    else -> LUMI_LANDING_MILLIS
+                                },
                         )
-                    } else if (lastLessonNote) {
-                        Text(
-                            text = stringResource(R.string.done_last_lesson),
-                            style = MoonglishTypography.body,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.testTag(LessonCompletedTestTags.LAST_LESSON),
+                    } else {
+                        LessonHeader(titleFocus = titleFocus, title = celebration.variant.title, stats = stats)
+                    }
+                }
+            },
+            lumi = { CompletionLumi(celebration, anchor, fullLumi) },
+            belowLumi = {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md)) {
+                    // Na meta cumprida, o divisor abaixo do Lumi; abaixo dele, os cartões da lição (XP, acertos e tempo), no
+                    // lugar da antiga linha da lição.
+                    if (goalMet) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    CompletionStats(celebration, result, xpEarned, lessonTimeMillis)
+                    if (!goalMet) goal?.let { GoalAndStreakBlocks(it) }
+                    reduction?.let { ReductionUnderstood(it) }
+                    // Card do lembrete na 2ª conclusão (seção 7): abaixo de "Meta do dia cumprida" quando os dois
+                    // aparecem (L9), antes do botão.
+                    reminder?.let { ReminderOfferCard(slot = it) }
+                    // A sugestão única do widget (adicionar-widget, seção 6): no mesmo lugar do card do lembrete, que
+                    // nunca aparece junto. Entra com o botão, quando a comemoração da meta termina, sem animação própria.
+                    widgetOffer?.let { offer ->
+                        WidgetOfferCard(
+                            onOpen = offer.onOpen,
+                            onLater = {
+                                offer.onLater()
+                                scope.launch { buttonFocus.requestFocusAfterFrame() }
+                            },
+                            modifier = Modifier.graphicsLayer { alpha = celebration.buttonAlpha() },
                         )
                     }
                 }
-                // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Sem
-                // destino e sem a nota da última lição nova, também sem a dica. Quando a lição a traz ([swipeHint], nas 2
-                // primeiras vezes em que ela pode aparecer no app, 08e), com a próxima lição logo abaixo, a dica animada
-                // (08b) fica no lugar do texto: abaixo do botão, sem cobri-lo; ao sair (o feed começou a deslizar), o
-                // lugar fica vazio, sem trocar pelo texto.
-                val hintShows = swipeHint && !goalMet && onNextLesson != null
-                val hintSlot = rememberSwipeHintSlot(hintShows)
-                if (hintSlot.value) {
-                    SwipeHint(visible = hintShows, reducedMotion = reducedMotion, modifier = Modifier.fillMaxWidth())
-                } else if (!goalMet && (onNextLesson != null || lastLessonNote)) {
-                    Text(
-                        text = stringResource(R.string.done_swipe_hint),
-                        style = MoonglishTypography.supporting,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+            },
+            footer = {
+                Column(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = MoonglishSpacing.md)
+                            .graphicsLayer { alpha = celebration.buttonAlpha() },
+                    verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+                ) {
+                    // A nota e o botão juntos, sem espaço entre eles: a região vazia da nota não ocupa nada, e com
+                    // a nota traz o mesmo espaço de antes.
+                    Column(Modifier.fillMaxWidth()) {
+                        SyncNote(delivery)
+                        if (onNextLesson != null) {
+                            MoonglishPrimaryButton(
+                                text = stringResource(if (goalMet) R.string.done_more else R.string.done_next),
+                                onClick = onNextLesson,
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .focusRequester(buttonFocus)
+                                        .testTag(if (goalMet) LessonCompletedTestTags.MORE else LessonCompletedTestTags.NEXT),
+                            )
+                        } else if (lastLessonNote) {
+                            Text(
+                                text = stringResource(R.string.done_last_lesson),
+                                style = MoonglishTypography.body,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.testTag(LessonCompletedTestTags.LAST_LESSON),
+                            )
+                        }
+                    }
+                    // Na lição que cumpre a meta, deslizar leva à página da meta, o ponto de parada: sem a dica. Sem
+                    // destino e sem a nota da última lição nova, também sem a dica. Quando a lição a traz ([swipeHint], nas 2
+                    // primeiras vezes em que ela pode aparecer no app, 08e), com a próxima lição logo abaixo, a dica animada
+                    // (08b) fica no lugar do texto: abaixo do botão, sem cobri-lo; ao sair (o feed começou a deslizar), o
+                    // lugar fica vazio, sem trocar pelo texto.
+                    val hintShows = swipeHint && !goalMet && onNextLesson != null
+                    val hintSlot = rememberSwipeHintSlot(hintShows)
+                    if (hintSlot.value) {
+                        SwipeHint(visible = hintShows, reducedMotion = reducedMotion, modifier = Modifier.fillMaxWidth())
+                    } else if (!goalMet && (onNextLesson != null || lastLessonNote)) {
+                        Text(
+                            text = stringResource(R.string.done_swipe_hint),
+                            style = MoonglishTypography.supporting,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 }
 
 /**
  * Lição comum, perfeita ou a primeira (prévia 2): o título ([title]: "Lição concluída", "Lição perfeita" ou
- * "Primeira lição concluída") centralizado e, abaixo, o Lumi grande ([lumi]). O leitor de tela lê a
- * descrição do título: ele e os valores finais dos cartões ([stats]: XP, acertos e tempo), num nó real.
+ * "Primeira lição concluída") centralizado; o Lumi grande vem logo abaixo, na coluna da S-11
+ * ([LessonCompletedColumn]). O leitor de tela lê a descrição do título: ele e os valores finais dos cartões
+ * ([stats]: XP, acertos e tempo), num nó real.
  */
 @Composable
 private fun LessonHeader(
     titleFocus: FocusRequester,
     @StringRes title: Int,
     stats: List<String>,
-    lumi: @Composable () -> Unit,
 ) {
     val titleText = stringResource(title)
     // O título junta o que está nele, e o Android lê os filhos: a descrição vai no próprio texto do título.
@@ -435,7 +453,6 @@ private fun LessonHeader(
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
     ) {
         Column(
             modifier =
@@ -454,7 +471,6 @@ private fun LessonHeader(
                 modifier = Modifier.semantics { contentDescription = read },
             )
         }
-        lumi()
     }
 }
 
@@ -595,9 +611,9 @@ private fun RisingStreak(
 private const val LUMI_LANDING_MILLIS = 700L
 
 /**
- * Lição que cumpre a meta: o título e, abaixo, o Lumi grande ([lumi], comemorando ou a Superlua), centralizados,
- * "Meta do dia cumprida" com "3 de 3 lições hoje" (o título recebe o foco, lido com os valores dos cartões) e
- * o divisor; os cartões da lição vêm logo depois.
+ * Lição que cumpre a meta: o título centralizado, "Meta do dia cumprida" com "3 de 3 lições hoje" (o título recebe
+ * o foco, lido com os valores dos cartões). Abaixo, na coluna da S-11 ([LessonCompletedColumn]), o Lumi grande
+ * (comemorando ou a Superlua), o divisor e os cartões da lição.
  * Com "Remover animações", o Lumi aparece por esmaecimento ([Mascot]).
  */
 @Composable
@@ -606,7 +622,6 @@ private fun GoalMetHeader(
     titleFocus: FocusRequester,
     reducedMotion: Boolean,
     stats: List<String>,
-    lumi: @Composable () -> Unit,
     riseDelayMillis: Long = LUMI_LANDING_MILLIS,
 ) {
     val shown = goal.completedToday.coerceAtMost(goal.goal)
@@ -618,7 +633,6 @@ private fun GoalMetHeader(
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
     ) {
         Column(
             modifier =
@@ -656,10 +670,7 @@ private fun GoalMetHeader(
                 )
             }
         }
-        lumi()
     }
-    // Abaixo do divisor, os cartões da lição (XP, acertos e tempo), no lugar da antiga linha da lição.
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 /**

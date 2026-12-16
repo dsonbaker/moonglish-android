@@ -368,7 +368,8 @@ internal class LumiSlotAnchor {
 }
 
 /**
- * O Lumi do resultado no cartão. Lição comum e primeira lição: o Lumi comemorando, que toca a partir
+ * O Lumi do resultado no cartão, com o lado [size] ou o que a coluna da S-11 der, se for menor (falta de altura,
+ * 08f); a âncora ([anchor]) guarda o lado de verdade. Lição comum e primeira lição: o Lumi comemorando, que toca a partir
  * de 1100 ms. Lição perfeita: o lugar fica reservado enquanto a Superlua toca por cima ([SupermoonOverlay]),
  * e depois mostra o quadro parado dela. Pulada, sem montagem ou com falha, o quadro parado.
  */
@@ -589,7 +590,8 @@ val StatShownValue = SemanticsPropertyKey<String>("StatShownValue")
 
 /**
  * O Lumi do resultado, grande como na prévia 2 (cerca de 180 dp): 176 dp (o alvo de 48 dp três vezes e
- * `space.xl`); com fonte grande, 96 dp, para o texto caber sem corte.
+ * `space.xl`); com fonte grande, 96 dp, para o texto caber sem corte. É o tamanho da entrega: quando falta altura na
+ * página, a coluna da S-11 ([LessonCompletedColumn]) dá menos, até [CompletionLumiMinSize] (08f).
  */
 @Composable
 internal fun completionLumiSize(): Dp =
