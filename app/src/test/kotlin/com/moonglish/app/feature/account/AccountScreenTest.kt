@@ -327,6 +327,40 @@ class AccountScreenTest {
         assertEquals(listOf("S-20", "S-24", "S-29", "S-23", "S-25", "S-27"), opened)
     }
 
+    // Seta no fim da linha
+
+    @Test
+    fun theDailyGoalRowEndsWithTheSameChevronAsTheOtherRowsThatOpenSomething() {
+        setAccount(withUse)
+
+        // Notificações já tem a seta: serve de régua para o que a seta desenha no fim da linha.
+        val reference = trailingInk(ReminderTestTags.ACCOUNT_ROW)
+        assertTrue("a seta das Notificações aparece no fim da linha", reference > 0)
+        val goal = trailingInk(AccountGoalTestTags.GOAL_ROW)
+        assertEquals("a Meta diária termina com a mesma seta das Notificações", reference.toFloat(), goal.toFloat(), reference * 0.1f)
+    }
+
+    /**
+     * Quantos pixels do fim da linha (a faixa de 24 dp centrada na altura, onde ficam seta, interruptor e `open_in_new`)
+     * fogem da cor do fundo da peça. O ícone da seta não tem semântica (é decorativo), então a prova é pelo desenho.
+     */
+    private fun trailingInk(tag: String): Int {
+        val image = node(tag).performScrollTo().captureToImage().toPixelMap()
+        val density = context.resources.displayMetrics.density
+        val centerY = image.height / 2
+        val half = (TRAILING_ICON.value * density / 2).toInt()
+        val background = image[image.width - (EDGE_SAMPLE.value * density).toInt(), centerY]
+        val start = image.width - (TRAILING_SLOT.value * density).toInt()
+        val end = image.width - (EDGE_SAMPLE.value * density).toInt()
+        var ink = 0
+        for (x in start until end) {
+            for (y in centerY - half until centerY + half) {
+                if (!image[x, y].closeTo(background)) ink++
+            }
+        }
+        return ink
+    }
+
     // Sem divisória
 
     @Test
@@ -464,6 +498,15 @@ class AccountScreenTest {
     private companion object {
         /** `ListItemDefaults.SegmentedGap`: 2 dp entre as peças. */
         val SEGMENT_GAP = 2.dp
+
+        /** O ícone do fim da linha: 24 dp. */
+        val TRAILING_ICON = 24.dp
+
+        /** A faixa do fim da linha onde a seta fica (o ícone mais o respiro da borda). */
+        val TRAILING_SLOT = 56.dp
+
+        /** Perto da borda direita, só o fundo da peça. */
+        val EDGE_SAMPLE = 4.dp
     }
 }
 

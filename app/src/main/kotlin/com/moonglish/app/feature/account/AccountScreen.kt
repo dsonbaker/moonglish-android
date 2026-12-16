@@ -258,6 +258,7 @@ private fun DailyPracticeSection(
             SettingsRow(
                 title = stringResource(R.string.account_goal_title),
                 supporting = goalValue,
+                trailing = SettingsRowTrailing.CHEVRON,
                 onClick = onOpenGoal,
                 leadingIcon = R.drawable.ic_settings_flag,
                 modifier = Modifier.testTag(AccountGoalTestTags.GOAL_ROW),
