@@ -2,6 +2,7 @@ package com.moonglish.app.feature.today
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
@@ -459,7 +460,8 @@ internal fun StreakSheetContent(
  * próprio (`aviso` ou `sem-internet`, 24 dp, `on-surface-variant`, decorativo) e o texto, num cartão
  * `highlight-container` com texto `on-highlight` (número desatualizado não é erro do aluno: sem cor de erro),
  * anunciado como mensagem educada. "Tentar de novo" é um botão de contorno de 2 dp, 40 dp de desenho e 48 de
- * alvo (aqui com os 48 dp no desenho, como os outros botões de 48). A S-07 usa o mesmo aviso, com as tags dela.
+ * alvo (aqui com os 48 dp no desenho, como os outros botões de 48). A S-07 usa o mesmo aviso, com as tags dela; a
+ * S-08 também, e troca o texto ([message]) quando não há números guardados.
  */
 @Composable
 internal fun StaleNumbers(
@@ -467,13 +469,15 @@ internal fun StaleNumbers(
     onRetry: () -> Unit,
     tag: String = StreakTestTags.SHEET_STALE,
     retryTag: String = StreakTestTags.SHEET_RETRY,
+    @StringRes message: Int? = null,
 ) {
-    val (icon, text) =
+    val (icon, defaultText) =
         when (status) {
             ProgressSyncState.FAILED -> R.drawable.ic_sym_aviso to R.string.progress_stale_error
             ProgressSyncState.OFFLINE -> R.drawable.ic_sym_sem_internet to R.string.progress_stale_offline
             ProgressSyncState.LOADING, ProgressSyncState.FRESH -> return
         }
+    val text = message ?: defaultText
     val extended = MoonglishTheme.extendedColors
     Surface(
         color = extended.highlightContainer,

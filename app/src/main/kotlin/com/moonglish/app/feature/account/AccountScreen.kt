@@ -1,48 +1,42 @@
 package com.moonglish.app.feature.account
 
 import android.content.res.Configuration
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -52,12 +46,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
+import com.moonglish.app.data.account.AvatarPhase
 import com.moonglish.app.data.progress.DailyGoalRules
-import com.moonglish.app.designsystem.generated.MoonglishShapes
+import com.moonglish.app.data.progress.ProgressTotals
 import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.progress.ProgressStaleNotice
 import com.moonglish.app.feature.reminder.NotificationsValue
 import com.moonglish.app.feature.reminder.ReminderTestTags
 import com.moonglish.app.feature.reminder.notificationsValueText
@@ -75,21 +71,25 @@ object AccountGoalTestTags {
 }
 
 /**
- * S-08 Conta (estados.md do Progresso diário, seção 10; Q8; telas da loja, estados.md seção 4): o título, o grupo
- * "Prática diária" no topo com a "Meta diária", o grupo "Privacidade e dados" (S-22 dentro da Conta, P2 A) e o grupo
- * "Ajuda e informações" com "Ajuda" ([onOpenHelp], S-23) e "Sobre" ([onOpenAbout], S-25) e, no fim, "Excluir conta e
- * dados" num grupo só dela ([onOpenDeleteAccount], S-27), no mesmo estilo das outras linhas (`on-surface`): fácil de
- * achar, sem parecer alarme. O pedido de cópia ou correção dos dados ([onOpenDataRequest]) abre a S-24 com Meus dados.
- * O aviso "Conta chega em breve" saiu (P5 A). "Notificações" (ticket 04 do Progresso
- * diário) mostra o estado do lembrete ([notifications]) e abre a S-20 ([onOpenNotifications]).
+ * S-08 Conta com rosto (componentes-cartao-e-abas, H3 e P1 a P6; conta/estados.md): `LargeTopAppBar` "Conta" como no
+ * Progresso; o topo com o avatar de fase da lua ([face]`.avatar`), "Aluno Moonglish" e "Plano grátis"; o cartão tocável
+ * dos 3 números da S-07, que abre o Progresso ([onOpenProgress]); o cartão tocável da maior sequência, que abre a S-16
+ * ([onOpenStreak]); e os ajustes de sempre, na mesma ordem e com os mesmos destinos, em lista segmentada com o disco do
+ * ícone em cada linha (P6), sem divisória.
  *
- * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração, P-D2), a linha da Política some. Sem carregando, erro
- * nem offline nos itens novos: as telas de destino tratam a falta de rede.
+ * O topo, o recorde e os ajustes vêm do aparelho e nunca esperam a rede. Só o cartão dos números depende dos totais do
+ * servidor: esqueleto no carregando; sem internet ou com erro, a faixa da S-07 acima do cartão, com "Tentar de novo"
+ * ([onRetryNumbers]) no erro. Tocar no avatar abre a folha "Escolha seu avatar"; escolher aplica na hora
+ * ([onAvatarSelect]) e o foco volta ao avatar.
  *
- * A Meta diária mostra o valor guardado no aparelho (aluno novo: 3); a linha abre um sheet com as 3
- * opções, e tocar numa aplica na hora e fecha ([onDailyGoalChange]), sem confirmação. Sem carregando nem
- * erro: a meta vale no aparelho e vai ao servidor em segundo plano.
+ * Os ajustes (estados.md do Progresso diário, seção 10; telas da loja, estados.md seção 4): "Prática diária" com a Meta
+ * diária (sheet com 3 opções que aplica na hora, [onDailyGoalChange]) e "Notificações" (S-20, [onOpenNotifications]);
+ * "Privacidade e dados" (S-22, P2 A) com a Análise de uso, o pedido de cópia ou correção dos dados (S-24,
+ * [onOpenDataRequest]) e a Política ([onOpenPrivacyPolicy]; sem ela, a linha some, P-D2); "Ajuda e informações" com
+ * Ajuda (S-23, [onOpenHelp]) e Sobre (S-25, [onOpenAbout]); e, no fim, "Excluir conta e dados" (S-27,
+ * [onOpenDeleteAccount]), com o mesmo disco das outras linhas, sem parecer alarme.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountScreen(
     dailyGoal: Int,
@@ -98,6 +98,11 @@ fun AccountScreen(
     onAnalyticsToggle: (Boolean) -> Unit,
     onOpenPrivacyPolicy: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    face: AccountUiState = AccountUiState(),
+    onAvatarSelect: (AvatarPhase) -> Unit = {},
+    onOpenProgress: () -> Unit = {},
+    onOpenStreak: () -> Unit = {},
+    onRetryNumbers: () -> Unit = {},
     notifications: NotificationsValue = NotificationsValue.Off,
     onOpenNotifications: () -> Unit = {},
     onOpenAbout: () -> Unit = {},
@@ -106,39 +111,61 @@ fun AccountScreen(
     onOpenDataRequest: () -> Unit = {},
 ) {
     var sheetOpen by rememberSaveable { mutableStateOf(false) }
-    Column(
+    var avatarSheetOpen by rememberSaveable { mutableStateOf(false) }
+    val avatarFocus = remember { FocusRequester() }
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val colors = MaterialTheme.colorScheme
+    Scaffold(
         modifier =
             modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = MoonglishSpacing.md),
-        verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-    ) {
-        Text(
-            text = stringResource(TopLevelDestination.ACCOUNT.labelRes),
-            style = MoonglishTypography.screenTitle,
-            color = MaterialTheme.colorScheme.onSurface,
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .testTag(AccountScreenTestTags.SCREEN),
+        containerColor = colors.surface,
+        topBar = {
+            // O título no mesmo tamanho e lugar do "Progresso" (conta/estados.md, seção 1): as abas só têm ícone.
+            LargeTopAppBar(
+                title = {
+                    Text(
+                        text = stringResource(TopLevelDestination.ACCOUNT.labelRes),
+                        modifier = Modifier.semantics { heading() },
+                    )
+                },
+                scrollBehavior = scrollBehavior,
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = colors.surface, scrolledContainerColor = colors.surface),
+            )
+        },
+    ) { padding ->
+        Column(
             modifier =
                 Modifier
-                    .padding(top = MoonglishSpacing.md, bottom = MoonglishSpacing.xs)
-                    .semantics { heading() },
-        )
-        DailyPracticeSection(
-            dailyGoal = dailyGoal,
-            onOpenGoal = { sheetOpen = true },
-            notifications = notifications,
-            onOpenNotifications = onOpenNotifications,
-        )
-        AccountPrivacySection(
-            analyticsEnabled = analyticsEnabled,
-            onAnalyticsToggle = onAnalyticsToggle,
-            onOpenPrivacyPolicy = onOpenPrivacyPolicy,
-            onOpenDataRequest = onOpenDataRequest,
-        )
-        AccountInfoSection(onOpenHelp = onOpenHelp, onOpenAbout = onOpenAbout)
-        AccountDeleteSection(onOpenDeleteAccount = onOpenDeleteAccount)
-        Spacer(Modifier.height(MoonglishSpacing.md))
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(padding)
+                    .padding(horizontal = MoonglishSpacing.md)
+                    .padding(bottom = MoonglishSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.md),
+        ) {
+            AccountTop(avatar = face.avatar, onAvatarClick = { avatarSheetOpen = true }, avatarFocus = avatarFocus)
+            AccountNumbersBlock(numbers = face.numbers, onOpenProgress = onOpenProgress, onRetry = onRetryNumbers)
+            RecordCard(longest = face.longestStreak, onOpenStreak = onOpenStreak)
+            Column(verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm)) {
+                DailyPracticeSection(
+                    dailyGoal = dailyGoal,
+                    onOpenGoal = { sheetOpen = true },
+                    notifications = notifications,
+                    onOpenNotifications = onOpenNotifications,
+                )
+                AccountPrivacySection(
+                    analyticsEnabled = analyticsEnabled,
+                    onAnalyticsToggle = onAnalyticsToggle,
+                    onOpenPrivacyPolicy = onOpenPrivacyPolicy,
+                    onOpenDataRequest = onOpenDataRequest,
+                )
+                AccountInfoSection(onOpenHelp = onOpenHelp, onOpenAbout = onOpenAbout)
+                AccountDeleteSection(onOpenDeleteAccount = onOpenDeleteAccount)
+            }
+        }
     }
     if (sheetOpen) {
         DailyGoalSheet(
@@ -147,6 +174,22 @@ fun AccountScreen(
             onDismiss = { sheetOpen = false },
         )
     }
+    if (avatarSheetOpen) {
+        AvatarSheet(
+            selected = face.avatar,
+            onSelect = onAvatarSelect,
+            onDismiss = {
+                avatarSheetOpen = false
+                // Ao fechar, o foco volta ao avatar, que já lê a fase nova (só onde há foco: teclado ou interruptor).
+                avatarFocus.requestFocus()
+            },
+        )
+    }
+}
+
+/** Tags estáveis da tela da S-08. */
+object AccountScreenTestTags {
+    const val SCREEN = "account_screen"
 }
 
 /** Grupo "Ajuda e informações" (telas da loja, estados.md seção 4): "Ajuda" (S-23) e, depois, "Sobre" (S-25). */
@@ -156,21 +199,26 @@ private fun AccountInfoSection(
     onOpenAbout: () -> Unit,
 ) {
     SettingsGroup(header = stringResource(R.string.account_info_section)) {
-        SettingsRow(
-            title = stringResource(R.string.account_help_title),
-            supporting = stringResource(R.string.account_help_body),
-            trailing = SettingsRowTrailing.CHEVRON,
-            onClick = onOpenHelp,
-            modifier = Modifier.testTag(AccountTestTags.HELP),
-        )
-        SettingsDivider()
-        SettingsRow(
-            title = stringResource(R.string.account_about_title),
-            supporting = stringResource(R.string.account_about_body),
-            trailing = SettingsRowTrailing.CHEVRON,
-            onClick = onOpenAbout,
-            modifier = Modifier.testTag(AccountTestTags.ABOUT),
-        )
+        item {
+            SettingsRow(
+                title = stringResource(R.string.account_help_title),
+                supporting = stringResource(R.string.account_help_body),
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenHelp,
+                leadingIcon = R.drawable.ic_settings_help,
+                modifier = Modifier.testTag(AccountTestTags.HELP),
+            )
+        }
+        item {
+            SettingsRow(
+                title = stringResource(R.string.account_about_title),
+                supporting = stringResource(R.string.account_about_body),
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenAbout,
+                leadingIcon = R.drawable.ic_settings_info,
+                modifier = Modifier.testTag(AccountTestTags.ABOUT),
+            )
+        }
     }
 }
 
@@ -178,13 +226,16 @@ private fun AccountInfoSection(
 @Composable
 private fun AccountDeleteSection(onOpenDeleteAccount: () -> Unit) {
     SettingsGroup(header = null) {
-        SettingsRow(
-            title = stringResource(R.string.account_delete_title),
-            supporting = stringResource(R.string.account_delete_body),
-            trailing = SettingsRowTrailing.CHEVRON,
-            onClick = onOpenDeleteAccount,
-            modifier = Modifier.testTag(AccountTestTags.DELETE),
-        )
+        item {
+            SettingsRow(
+                title = stringResource(R.string.account_delete_title),
+                supporting = stringResource(R.string.account_delete_body),
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenDeleteAccount,
+                leadingIcon = R.drawable.ic_settings_delete,
+                modifier = Modifier.testTag(AccountTestTags.DELETE),
+            )
+        }
     }
 }
 
@@ -200,53 +251,26 @@ private fun DailyPracticeSection(
     notifications: NotificationsValue,
     onOpenNotifications: () -> Unit,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.account_practice_section),
-            style = MoonglishTypography.label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier =
-                Modifier
-                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
-                    .semantics { heading() },
-        )
-        Column(modifier = Modifier.fillMaxWidth().clip(MoonglishShapes.medium)) {
-            ListItem(
-                headlineContent = {
-                    Text(text = stringResource(R.string.account_goal_title), style = MoonglishTypography.itemTitle)
-                },
-                supportingContent = {
-                    Text(
-                        text = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal),
-                        style = MoonglishTypography.supporting,
-                    )
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .clickable(role = Role.Button, onClick = onOpenGoal)
-                        .testTag(AccountGoalTestTags.GOAL_ROW),
+    val goalValue = pluralStringResource(R.plurals.account_goal_value, dailyGoal, dailyGoal)
+    val notificationsValue = notificationsValueText(notifications)
+    SettingsGroup(header = stringResource(R.string.account_practice_section)) {
+        item {
+            SettingsRow(
+                title = stringResource(R.string.account_goal_title),
+                supporting = goalValue,
+                onClick = onOpenGoal,
+                leadingIcon = R.drawable.ic_settings_flag,
+                modifier = Modifier.testTag(AccountGoalTestTags.GOAL_ROW),
             )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-            ListItem(
-                headlineContent = {
-                    Text(text = stringResource(R.string.account_notifications_title), style = MoonglishTypography.itemTitle)
-                },
-                supportingContent = {
-                    Text(text = notificationsValueText(notifications), style = MoonglishTypography.supporting)
-                },
-                trailingContent = {
-                    Icon(painter = painterResource(R.drawable.ic_chevron_right), contentDescription = null)
-                },
-                colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .clickable(role = Role.Button, onClick = onOpenNotifications)
-                        .testTag(ReminderTestTags.ACCOUNT_ROW),
+        }
+        item {
+            SettingsRow(
+                title = stringResource(R.string.account_notifications_title),
+                supporting = notificationsValue,
+                trailing = SettingsRowTrailing.CHEVRON,
+                onClick = onOpenNotifications,
+                leadingIcon = R.drawable.ic_settings_notifications,
+                modifier = Modifier.testTag(ReminderTestTags.ACCOUNT_ROW),
             )
         }
     }
@@ -342,22 +366,60 @@ internal fun DailyGoalSheetContent(
     }
 }
 
-@Preview(name = "Conta, claro", showBackground = true)
-@Preview(name = "Conta, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
-@Preview(name = "Conta, fonte 200%", fontScale = 2f, showBackground = true)
+private val previewFace =
+    AccountUiState(
+        avatar = AvatarPhase.QUARTO_CRESCENTE,
+        longestStreak = 12,
+        numbers = AccountNumbers.Shown(ProgressTotals(xpWeek = 140, xpTotal = 1240, lessonsCompleted = 23, reductionsUnderstood = 9)),
+    )
+
+@Composable
+private fun AccountPreviewFrame(face: AccountUiState) {
+    MoonglishTheme {
+        AccountScreen(
+            dailyGoal = DailyGoalRules.DEFAULT_GOAL,
+            onDailyGoalChange = {},
+            analyticsEnabled = false,
+            onAnalyticsToggle = {},
+            onOpenPrivacyPolicy = {},
+            face = face,
+        )
+    }
+}
+
+@Preview(name = "Conta com uso, claro", showBackground = true, heightDp = 1600)
+@Preview(name = "Conta com uso, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true, heightDp = 1600)
+@Preview(name = "Conta com uso, fonte 200%", fontScale = 2f, showBackground = true, heightDp = 3200)
 @Composable
 private fun AccountScreenPreview() {
-    MoonglishTheme {
-        Surface {
-            AccountScreen(
-                dailyGoal = DailyGoalRules.DEFAULT_GOAL,
-                onDailyGoalChange = {},
-                analyticsEnabled = false,
-                onAnalyticsToggle = {},
-                onOpenPrivacyPolicy = {},
-            )
-        }
-    }
+    AccountPreviewFrame(previewFace)
+}
+
+@Preview(name = "Conta, aluno novo", showBackground = true)
+@Preview(name = "Conta, aluno novo, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun AccountNewLearnerPreview() {
+    AccountPreviewFrame(
+        AccountUiState(
+            numbers = AccountNumbers.Shown(ProgressTotals(xpWeek = 0, xpTotal = 0, lessonsCompleted = 0, reductionsUnderstood = 0)),
+        ),
+    )
+}
+
+@Preview(name = "Conta, carregando", showBackground = true)
+@Preview(name = "Conta, carregando, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun AccountLoadingPreview() {
+    AccountPreviewFrame(AccountUiState(numbers = AccountNumbers.Loading))
+}
+
+@Preview(name = "Conta, sem rede com números", showBackground = true)
+@Preview(name = "Conta, sem rede sem números, escuro", uiMode = Configuration.UI_MODE_NIGHT_YES, showBackground = true)
+@Composable
+private fun AccountOfflinePreview() {
+    AccountPreviewFrame(
+        previewFace.copy(numbers = (previewFace.numbers as AccountNumbers.Shown).copy(notice = ProgressStaleNotice.OFFLINE)),
+    )
 }
 
 @Preview(name = "Meta diária, sheet", showBackground = true)

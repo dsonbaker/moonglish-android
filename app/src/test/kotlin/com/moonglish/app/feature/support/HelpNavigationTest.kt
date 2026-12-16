@@ -3,6 +3,7 @@ package com.moonglish.app.feature.support
 import android.content.Context
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -68,12 +69,13 @@ class HelpNavigationTest {
         composeRule.setStoreApp(linkOpener())
         composeRule.onNodeWithTag(TopLevelDestination.ACCOUNT.testTag).performClick()
 
-        val help = composeRule.onNodeWithTag(AccountTestTags.HELP).performScrollTo().fetchSemanticsNode()
-        val about = composeRule.onNodeWithTag(AccountTestTags.ABOUT).fetchSemanticsNode()
-        val header = composeRule.onNodeWithText(text(R.string.account_info_section)).fetchSemanticsNode()
+        // Com o topo da Conta com rosto (componentes 04d), Sobre pode ficar fora da janela: posições sem o corte.
+        val help = composeRule.onNodeWithTag(AccountTestTags.HELP).performScrollTo().getUnclippedBoundsInRoot()
+        val about = composeRule.onNodeWithTag(AccountTestTags.ABOUT).getUnclippedBoundsInRoot()
+        val header = composeRule.onNodeWithText(text(R.string.account_info_section)).getUnclippedBoundsInRoot()
 
-        assertTrue("Ajuda abaixo do cabeçalho", help.boundsInRoot.top >= header.boundsInRoot.bottom)
-        assertTrue("Ajuda antes de Sobre", help.boundsInRoot.bottom <= about.boundsInRoot.top)
+        assertTrue("Ajuda abaixo do cabeçalho", help.top >= header.bottom)
+        assertTrue("Ajuda antes de Sobre", help.bottom <= about.top)
         composeRule.onNodeWithText(text(R.string.account_help_body)).assertIsDisplayed()
     }
 

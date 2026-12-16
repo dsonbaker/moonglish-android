@@ -13,37 +13,27 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimeInput
@@ -75,7 +65,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.liveRegion
@@ -95,6 +84,9 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
+import com.moonglish.app.feature.account.SettingsGroup
+import com.moonglish.app.feature.account.SettingsItem
+import com.moonglish.app.feature.account.SettingsSwitchRow
 import com.moonglish.app.feature.today.LARGE_FONT_SCALE
 import com.moonglish.app.feature.today.requestFocusAfterFrame
 import kotlinx.coroutines.launch
@@ -527,62 +519,35 @@ fun NotificationsScreen(
                     action = { OpenSettingsButton(onClick = onOpenSettings) },
                 )
             }
-            // Grupo de linhas: o contêiner é um cartão informativo; as linhas continuam com o toque do sistema.
-            MoonglishCard(modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues()) {
-                val rowColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-                ListItem(
-                    headlineContent = {
-                        Text(text = stringResource(R.string.notifications_reminder_title), style = MoonglishTypography.itemTitle)
-                    },
-                    supportingContent = {
-                        Text(text = stringResource(R.string.notifications_reminder_body), style = MoonglishTypography.supporting)
-                    },
-                    trailingContent = {
-                        Switch(
-                            checked = on,
-                            onCheckedChange = null,
-                            enabled = !state.blocked,
-                            thumbContent =
-                                if (on) {
-                                    {
-                                        Icon(
-                                            painter = painterResource(R.drawable.ic_check),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(SwitchDefaults.IconSize),
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                        )
-                    },
-                    colors = rowColors,
-                    modifier =
-                        Modifier
-                            .heightIn(min = MoonglishSize.touchMin)
-                            .toggleable(value = on, enabled = !state.blocked, role = Role.Switch, onValueChange = onToggle)
-                            .testTag(ReminderTestTags.TOGGLE),
-                )
+            // Grupo de linhas como lista segmentada, sem divisória (componentes-cartao-e-abas, P6).
+            SettingsGroup(header = null) {
+                item {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.notifications_reminder_title),
+                        supporting = stringResource(R.string.notifications_reminder_body),
+                        checked = on,
+                        onCheckedChange = onToggle,
+                        enabled = !state.blocked,
+                        modifier = Modifier.testTag(ReminderTestTags.TOGGLE),
+                    )
+                }
                 val time = state.time
                 if (on && time != null) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                    val value: @Composable () -> Unit = {
-                        Text(text = reminderTime(time), style = MoonglishTypography.body, color = MaterialTheme.colorScheme.onSurface)
+                    item {
+                        val value: @Composable () -> Unit = {
+                            Text(text = reminderTime(time), style = MoonglishTypography.body, color = MaterialTheme.colorScheme.onSurface)
+                        }
+                        SettingsItem(
+                            headline = {
+                                Text(text = stringResource(R.string.notifications_time_title), style = MoonglishTypography.itemTitle)
+                            },
+                            // Com fonte grande, o horário desce para baixo do rótulo.
+                            supporting = if (largeFont) value else null,
+                            trailing = if (largeFont) null else value,
+                            onClick = { timeDialogOpen = true },
+                            modifier = Modifier.testTag(ReminderTestTags.TIME_ROW),
+                        )
                     }
-                    ListItem(
-                        headlineContent = {
-                            Text(text = stringResource(R.string.notifications_time_title), style = MoonglishTypography.itemTitle)
-                        },
-                        // Com fonte grande, o horário desce para baixo do rótulo.
-                        supportingContent = if (largeFont) value else null,
-                        trailingContent = if (largeFont) null else value,
-                        colors = rowColors,
-                        modifier =
-                            Modifier
-                                .heightIn(min = MoonglishSize.touchMin)
-                                .clickable(role = Role.Button) { timeDialogOpen = true }
-                                .testTag(ReminderTestTags.TIME_ROW),
-                    )
                 }
             }
             if (!state.blocked) {

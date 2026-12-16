@@ -125,7 +125,7 @@ class AndroidDeviceData(
  *    salvo da Activity;
  * 4. a análise de uso esquece o aparelho ([analytics]: opt-out, fila descartada sem enviar e `reset()` do PostHog);
  * 5. todos os DataStores ([dataStores]) esvaziados: aluno e `installation_id`, configuração do app (`app_config`),
- *    escolha de análise, filas, meta diária, sequência, lembrete, widget e abertura;
+ *    escolha de análise, filas, meta diária, sequência, lembrete, widget, abertura e avatar da Conta;
  * 6. o aparelho ([device]): alarmes, avisos, arquivos (inclusive os do PostHog e os caches) e a chave do Keystore;
  * 7. o widget redesenhado como numa instalação nova ([redrawWidget]: "Abra o Moonglish para começar").
  *

@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="200" android:viewportHeight="200">
+    <group android:name="ceu">
+        <path
+            android:name="ceu_forma"
+            android:fillColor="#FFE00038"
+            android:pathData="M0,100 A100,100 0 1,0 200,100 A100,100 0 1,0 0,100 Z" />
+    </group>
+    <group android:name="enfeite">
+        <path
+            android:name="coroa_sol"
+            android:fillColor="#FFFFC21A"
+            android:pathData="M30,100 A70,70 0 1,0 170,100 A70,70 0 1,0 30,100 Z" />
+        <path
+            android:name="ponto_1"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M163,52 A5,5 0 1,0 173,52 A5,5 0 1,0 163,52 Z" />
+        <path
+            android:name="ponto_2"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M30,148 A4,4 0 1,0 38,148 A4,4 0 1,0 30,148 Z" />
+    </group>
+    <group android:name="lua">
+        <path
+            android:name="lua_noite"
+            android:fillColor="#FFA3002A"
+            android:pathData="M40,100 A60,60 0 1,0 160,100 A60,60 0 1,0 40,100 Z" />
+        <path
+            android:name="cratera_1"
+            android:fillColor="#FFE00038"
+            android:pathData="M58.8,122 A6.2,6.2 0 1,0 71.2,122 A6.2,6.2 0 1,0 58.8,122 Z" />
+        <path
+            android:name="cratera_2"
+            android:fillColor="#FFE00038"
+            android:pathData="M73,140 A4,4 0 1,0 81,140 A4,4 0 1,0 73,140 Z" />
+        <path
+            android:name="cratera_3"
+            android:fillColor="#FFE00038"
+            android:pathData="M120.5,62 A4.5,4.5 0 1,0 129.5,62 A4.5,4.5 0 1,0 120.5,62 Z" />
+    </group>
+</vector>

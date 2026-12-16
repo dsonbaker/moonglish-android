@@ -12,6 +12,8 @@ import com.moonglish.app.analytics.WidgetEventSink
 import com.moonglish.app.data.account.AccountDeletion
 import com.moonglish.app.data.account.AccountDeletionMarker
 import com.moonglish.app.data.account.AndroidDeviceData
+import com.moonglish.app.data.account.AvatarStore
+import com.moonglish.app.data.account.DataStoreAvatarStore
 import com.moonglish.app.data.account.LocalDataWipe
 import com.moonglish.app.data.account.NetworkAccountDeletion
 import com.moonglish.app.data.attempts.AttemptQueue
@@ -134,6 +136,10 @@ private val Context.appConfigDataStore: DataStore<Preferences> by preferencesDat
 
 private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(
     name = DataStoreWidgetIdsStore.FILE_NAME,
+)
+
+private val Context.avatarDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = DataStoreAvatarStore.FILE_NAME,
 )
 
 /**
@@ -343,6 +349,12 @@ class AppContainer(
         )
     }
 
+    /**
+     * O avatar de fase da lua da Conta (componentes-cartao-e-abas, P2 e P6): só no aparelho, num arquivo próprio.
+     * Não vai para o servidor nem para a análise de uso; sai na exclusão da conta com os [localDataStores].
+     */
+    val avatarStore: AvatarStore by lazy { DataStoreAvatarStore(appContext.avatarDataStore) }
+
     /** A lista de licenças de código aberto gerada no build (S-26), lida dos assets fora da thread principal. */
     val ossLicenses: OssLicensesSource by lazy { AssetOssLicensesSource(appContext.assets, Dispatchers.IO) }
 
@@ -367,6 +379,7 @@ class AppContainer(
                     onboardingDataStore,
                     appConfigDataStore,
                     widgetDataStore,
+                    avatarDataStore,
                 )
             }
 

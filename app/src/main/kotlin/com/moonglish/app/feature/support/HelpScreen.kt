@@ -10,7 +10,6 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
 import com.moonglish.app.designsystem.theme.MoonglishTheme
 import com.moonglish.app.feature.about.DestinationScaffold
-import com.moonglish.app.feature.account.SettingsDivider
 import com.moonglish.app.feature.account.SettingsGroup
 import com.moonglish.app.feature.account.SettingsRow
 import com.moonglish.app.feature.account.SettingsRowTrailing
@@ -30,7 +29,7 @@ object HelpTestTags {
  * com toque longo. Sem carregando, erro nem offline: o endereço e o e-mail vêm da última configuração guardada.
  *
  * Endereço `null` na configuração esconde só o item dele (P-D2): sem [onOpenFaq], a linha das perguntas some; sem
- * [supportEmail], a do e-mail.
+ * [supportEmail], a do e-mail. As linhas são peças da lista segmentada, sem divisória (componentes-cartao-e-abas, P6).
  */
 @Composable
 fun HelpScreen(
@@ -51,30 +50,34 @@ fun HelpScreen(
     ) {
         SettingsGroup(header = null) {
             if (onOpenFaq != null) {
-                SettingsRow(
-                    title = stringResource(R.string.help_faq),
-                    trailing = SettingsRowTrailing.OPEN_IN_NEW,
-                    onClick = onOpenFaq,
-                    modifier = Modifier.testTag(HelpTestTags.FAQ),
-                )
-                SettingsDivider()
+                item {
+                    SettingsRow(
+                        title = stringResource(R.string.help_faq),
+                        trailing = SettingsRowTrailing.OPEN_IN_NEW,
+                        onClick = onOpenFaq,
+                        modifier = Modifier.testTag(HelpTestTags.FAQ),
+                    )
+                }
             }
-            SettingsRow(
-                title = stringResource(R.string.help_contact_title),
-                supporting = stringResource(R.string.help_contact_body),
-                trailing = SettingsRowTrailing.CHEVRON,
-                onClick = onOpenSupport,
-                modifier = Modifier.testTag(HelpTestTags.CONTACT),
-            )
-            if (supportEmail != null) {
-                SettingsDivider()
+            item {
                 SettingsRow(
-                    title = stringResource(R.string.help_email_title),
-                    supporting = supportEmail,
-                    onClick = { onOpenEmail(supportEmail) },
-                    supportingSelectable = true,
-                    modifier = Modifier.testTag(HelpTestTags.EMAIL),
+                    title = stringResource(R.string.help_contact_title),
+                    supporting = stringResource(R.string.help_contact_body),
+                    trailing = SettingsRowTrailing.CHEVRON,
+                    onClick = onOpenSupport,
+                    modifier = Modifier.testTag(HelpTestTags.CONTACT),
                 )
+            }
+            if (supportEmail != null) {
+                item {
+                    SettingsRow(
+                        title = stringResource(R.string.help_email_title),
+                        supporting = supportEmail,
+                        onClick = { onOpenEmail(supportEmail) },
+                        supportingSelectable = true,
+                        modifier = Modifier.testTag(HelpTestTags.EMAIL),
+                    )
+                }
             }
         }
     }

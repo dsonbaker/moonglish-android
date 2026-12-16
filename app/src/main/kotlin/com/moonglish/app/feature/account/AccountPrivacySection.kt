@@ -1,36 +1,17 @@
 package com.moonglish.app.feature.account
 
 import android.content.res.Configuration
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.moonglish.app.R
-import com.moonglish.app.designsystem.generated.MoonglishShapes
-import com.moonglish.app.designsystem.generated.MoonglishSize
-import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishComponentDefaults
 import com.moonglish.app.designsystem.theme.MoonglishTheme
@@ -60,8 +41,9 @@ object AccountTestTags {
  * Sem [onOpenPrivacyPolicy] (endereço `null` na configuração do servidor, P-D2), a linha da Política some.
  *
  * O interruptor mostra a escolha guardada e muda na hora, sem diálogo. A linha inteira é o alvo
- * (`toggleable` com `Role.Switch`) e o `Switch` não recebe toque próprio, para o TalkBack ler um
- * item só: "Análise de uso, interruptor, desligado" e o apoio.
+ * ([SettingsSwitchRow], com `Role.Switch`) e o `Switch` não recebe toque próprio, para o TalkBack ler um
+ * item só: "Análise de uso, interruptor, desligado" e o apoio. As linhas são peças da lista segmentada, sem
+ * divisória, cada uma com o disco do ícone (componentes-cartao-e-abas, P6).
  */
 @Composable
 fun AccountPrivacySection(
@@ -71,87 +53,45 @@ fun AccountPrivacySection(
     modifier: Modifier = Modifier,
     onOpenDataRequest: () -> Unit = {},
 ) {
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.account_privacy_section),
-            style = MoonglishTypography.label,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier =
-                Modifier
-                    .padding(horizontal = MoonglishSpacing.md, vertical = MoonglishSpacing.sm)
-                    .semantics { heading() },
-        )
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .clip(MoonglishShapes.medium),
-        ) {
-            val rowColors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
-            ListItem(
-                headlineContent = {
-                    Text(text = stringResource(R.string.account_analytics_title), style = MoonglishTypography.itemTitle)
-                },
-                supportingContent = {
-                    Text(text = stringResource(R.string.account_analytics_body), style = MoonglishTypography.supporting)
-                },
-                trailingContent = {
-                    Switch(
-                        checked = analyticsEnabled,
-                        onCheckedChange = null,
-                        thumbContent =
-                            if (analyticsEnabled) {
-                                {
-                                    Icon(
-                                        painter = painterResource(R.drawable.ic_check),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                    )
-                },
-                colors = rowColors,
-                modifier =
-                    Modifier
-                        .heightIn(min = MoonglishSize.touchMin)
-                        .toggleable(
-                            value = analyticsEnabled,
-                            role = Role.Switch,
-                            onValueChange = onAnalyticsToggle,
-                        ).testTag(AccountTestTags.ANALYTICS_TOGGLE),
+    SettingsGroup(header = stringResource(R.string.account_privacy_section), modifier = modifier) {
+        item {
+            SettingsSwitchRow(
+                title = stringResource(R.string.account_analytics_title),
+                supporting = stringResource(R.string.account_analytics_body),
+                checked = analyticsEnabled,
+                onCheckedChange = onAnalyticsToggle,
+                leadingIcon = R.drawable.ic_settings_analytics,
+                modifier = Modifier.testTag(AccountTestTags.ANALYTICS_TOGGLE),
             )
-            SettingsDivider()
+        }
+        item {
             SettingsRow(
                 title = stringResource(R.string.account_data_request_title),
                 supporting = stringResource(R.string.account_data_request_body),
                 trailing = SettingsRowTrailing.CHEVRON,
                 onClick = onOpenDataRequest,
+                leadingIcon = R.drawable.ic_settings_description,
                 modifier = Modifier.testTag(AccountTestTags.DATA_REQUEST),
             )
-            if (onOpenPrivacyPolicy != null) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                PrivacyPolicyRow(onOpenPrivacyPolicy)
-            }
         }
+        if (onOpenPrivacyPolicy != null) item { PrivacyPolicyRow(onOpenPrivacyPolicy) }
     }
 }
 
 /** A linha da Política de privacidade: abre a página no navegador do app (S-29). */
 @Composable
 private fun PrivacyPolicyRow(onOpenPrivacyPolicy: () -> Unit) {
-    ListItem(
-        headlineContent = {
+    SettingsItem(
+        headline = {
             // Link da Política em on-surface sublinhado (estados.md 2.12, DD-0003 item 6).
             Text(
                 text = stringResource(R.string.account_privacy_link),
                 style = MoonglishTypography.body,
+                color = MaterialTheme.colorScheme.onSurface,
                 textDecoration = MoonglishComponentDefaults.LinkDecoration,
             )
         },
-        trailingContent = {
+        trailing = {
             // O link abre no navegador do app; o ícone é só indicação visual.
             Icon(
                 painter = painterResource(R.drawable.ic_open_in_new),
@@ -159,16 +99,9 @@ private fun PrivacyPolicyRow(onOpenPrivacyPolicy: () -> Unit) {
                 tint = MaterialTheme.colorScheme.onSurface,
             )
         },
-        colors =
-            ListItemDefaults.colors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                headlineColor = MaterialTheme.colorScheme.onSurface,
-            ),
-        modifier =
-            Modifier
-                .heightIn(min = MoonglishSize.touchMin)
-                .clickable(role = Role.Button, onClick = onOpenPrivacyPolicy)
-                .testTag(ComingSoonTestTags.PRIVACY_POLICY),
+        leadingIcon = R.drawable.ic_settings_policy,
+        onClick = onOpenPrivacyPolicy,
+        modifier = Modifier.testTag(ComingSoonTestTags.PRIVACY_POLICY),
     )
 }
 

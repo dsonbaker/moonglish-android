@@ -20,6 +20,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -555,18 +556,16 @@ class DailyGoalScreensTest {
         row.assert(hasText(text(R.string.account_goal_title)) and hasText(plural(R.plurals.account_goal_value, 3, 3)))
         // Q8: Prática diária no topo, Privacidade e dados depois e, no fim, Ajuda e informações (telas da loja; o
         // aviso "chega em breve" saiu, P5 A).
-        val rowTop = row.fetchSemanticsNode().boundsInRoot.top
-        val privacyTop =
-            composeRule
-                .onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY)
-                .fetchSemanticsNode()
-                .boundsInRoot.top
+        // Com o topo da Conta com rosto (componentes 04d), a tela rola: as posições são lidas todas depois da rolagem,
+        // sem o corte da janela.
         val aboutTop =
             composeRule
                 .onNodeWithTag(AccountTestTags.ABOUT)
                 .performScrollTo()
-                .fetchSemanticsNode()
-                .boundsInRoot.top
+                .getUnclippedBoundsInRoot()
+                .top
+        val rowTop = row.getUnclippedBoundsInRoot().top
+        val privacyTop = composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).getUnclippedBoundsInRoot().top
         assertTrue(rowTop < privacyTop)
         assertTrue(privacyTop < aboutTop)
 

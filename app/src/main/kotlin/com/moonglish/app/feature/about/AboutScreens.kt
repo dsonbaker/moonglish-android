@@ -38,7 +38,6 @@ import com.moonglish.app.designsystem.generated.MoonglishSize
 import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.generated.MoonglishTypography
 import com.moonglish.app.designsystem.theme.MoonglishTheme
-import com.moonglish.app.feature.account.SettingsDivider
 import com.moonglish.app.feature.account.SettingsGroup
 import com.moonglish.app.feature.account.SettingsRow
 import com.moonglish.app.feature.account.SettingsRowTrailing
@@ -76,7 +75,7 @@ data class AppVersion(
  * S-25 Sobre (telas da loja, estados.md seção 8): versão do app, Termos de uso, Política de privacidade e Pedido de
  * remoção de conteúdo (as três na S-29) e Licenças de código aberto (S-26). Endereço `null` na configuração esconde
  * só o item dele (P-D2): quem chama passa `null` no lugar da ação. Sem carregando, erro nem offline: a falta de rede
- * aparece no navegador.
+ * aparece no navegador. As linhas são peças da lista segmentada, sem divisória (componentes-cartao-e-abas, P6).
  */
 @Composable
 fun AboutScreen(
@@ -97,46 +96,52 @@ fun AboutScreen(
         modifier = modifier,
     ) {
         SettingsGroup(header = null) {
-            SettingsRow(
-                title = stringResource(R.string.about_version_title),
-                supporting = stringResource(R.string.about_version_value, version.name, version.code),
-                modifier = Modifier.testTag(AboutTestTags.VERSION),
-            )
-            if (onOpenTerms != null) {
-                SettingsDivider()
+            item {
                 SettingsRow(
-                    title = stringResource(R.string.about_terms),
-                    trailing = SettingsRowTrailing.OPEN_IN_NEW,
-                    onClick = onOpenTerms,
-                    modifier = Modifier.testTag(AboutTestTags.TERMS),
+                    title = stringResource(R.string.about_version_title),
+                    supporting = stringResource(R.string.about_version_value, version.name, version.code),
+                    modifier = Modifier.testTag(AboutTestTags.VERSION),
                 )
+            }
+            if (onOpenTerms != null) {
+                item {
+                    SettingsRow(
+                        title = stringResource(R.string.about_terms),
+                        trailing = SettingsRowTrailing.OPEN_IN_NEW,
+                        onClick = onOpenTerms,
+                        modifier = Modifier.testTag(AboutTestTags.TERMS),
+                    )
+                }
             }
             if (onOpenPrivacyPolicy != null) {
-                SettingsDivider()
-                SettingsRow(
-                    title = stringResource(R.string.account_privacy_link),
-                    trailing = SettingsRowTrailing.OPEN_IN_NEW,
-                    onClick = onOpenPrivacyPolicy,
-                    modifier = Modifier.testTag(AboutTestTags.PRIVACY_POLICY),
-                )
+                item {
+                    SettingsRow(
+                        title = stringResource(R.string.account_privacy_link),
+                        trailing = SettingsRowTrailing.OPEN_IN_NEW,
+                        onClick = onOpenPrivacyPolicy,
+                        modifier = Modifier.testTag(AboutTestTags.PRIVACY_POLICY),
+                    )
+                }
             }
             if (onOpenContentRemoval != null) {
-                SettingsDivider()
+                item {
+                    SettingsRow(
+                        title = stringResource(R.string.about_takedown),
+                        supporting = stringResource(R.string.about_takedown_body),
+                        trailing = SettingsRowTrailing.OPEN_IN_NEW,
+                        onClick = onOpenContentRemoval,
+                        modifier = Modifier.testTag(AboutTestTags.TAKEDOWN),
+                    )
+                }
+            }
+            item {
                 SettingsRow(
-                    title = stringResource(R.string.about_takedown),
-                    supporting = stringResource(R.string.about_takedown_body),
-                    trailing = SettingsRowTrailing.OPEN_IN_NEW,
-                    onClick = onOpenContentRemoval,
-                    modifier = Modifier.testTag(AboutTestTags.TAKEDOWN),
+                    title = stringResource(R.string.about_licenses),
+                    trailing = SettingsRowTrailing.CHEVRON,
+                    onClick = onOpenLicenses,
+                    modifier = Modifier.testTag(AboutTestTags.LICENSES),
                 )
             }
-            SettingsDivider()
-            SettingsRow(
-                title = stringResource(R.string.about_licenses),
-                trailing = SettingsRowTrailing.CHEVRON,
-                onClick = onOpenLicenses,
-                modifier = Modifier.testTag(AboutTestTags.LICENSES),
-            )
         }
     }
 }
@@ -168,15 +173,16 @@ fun LicensesScreen(
         )
         if (libraries.isEmpty()) return@DestinationScaffold
         SettingsGroup(header = null) {
-            libraries.forEachIndexed { index, library ->
-                if (index > 0) SettingsDivider()
-                SettingsRow(
-                    title = library.name,
-                    supporting = library.licenses.joinToString { it.name },
-                    trailing = SettingsRowTrailing.CHEVRON,
-                    onClick = { onOpenLibrary(library) },
-                    modifier = Modifier.testTag(AboutTestTags.library(library.coordinates)),
-                )
+            libraries.forEach { library ->
+                item {
+                    SettingsRow(
+                        title = library.name,
+                        supporting = library.licenses.joinToString { it.name },
+                        trailing = SettingsRowTrailing.CHEVRON,
+                        onClick = { onOpenLibrary(library) },
+                        modifier = Modifier.testTag(AboutTestTags.library(library.coordinates)),
+                    )
+                }
             }
         }
     }
@@ -216,12 +222,14 @@ fun LicenseScreen(
             )
             license.url?.let { url ->
                 SettingsGroup(header = null) {
-                    SettingsRow(
-                        title = url,
-                        trailing = SettingsRowTrailing.OPEN_IN_NEW,
-                        onClick = { onOpenUrl(url) },
-                        modifier = Modifier.testTag(AboutTestTags.licenseUrl(license.id)),
-                    )
+                    item {
+                        SettingsRow(
+                            title = url,
+                            trailing = SettingsRowTrailing.OPEN_IN_NEW,
+                            onClick = { onOpenUrl(url) },
+                            modifier = Modifier.testTag(AboutTestTags.licenseUrl(license.id)),
+                        )
+                    }
                 }
             }
             license.text?.let { text ->

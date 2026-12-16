@@ -55,8 +55,8 @@ import java.time.temporal.ChronoUnit
 
 /**
  * A limpeza do celular depois do 204 da exclusão (S-27, spec H1 e P6): nenhum dado do aluno sobra. Os DataStores de
- * verdade do app (inclusive `app_config`, lembrete, widget, consentimento e o `installation_id` cifrado), os arquivos
- * do PostHog e os caches, os alarmes do lembrete e do widget e os avisos na bandeja. A marca da exclusão vem antes de
+ * verdade do app (inclusive `app_config`, lembrete, widget, avatar, consentimento e o `installation_id` cifrado), os
+ * arquivos do PostHog e os caches, os alarmes do lembrete e do widget e os avisos na bandeja. A marca da exclusão vem antes de
  * tudo e é o único arquivo que fica.
  */
 @RunWith(AndroidJUnit4::class)
@@ -85,9 +85,9 @@ class LocalDataWipeTest {
         }
 
     /**
-     * Os 13 arquivos DataStore do app, com os nomes de verdade, nas pastas deste teste. Os do [AppContainer] ficam presos
-     * às pastas do primeiro teste do Robolectric (o delegate é estático); o [AppContainer.localDataStores] tem os mesmos
-     * 13, conferidos em [theContainerHandsEveryDataStoreToTheWipe].
+     * Os 14 arquivos DataStore do app (o 14º é o avatar da Conta), com os nomes de verdade, nas pastas deste teste. Os do
+     * [AppContainer] ficam presos às pastas do primeiro teste do Robolectric (o delegate é estático); o
+     * [AppContainer.localDataStores] tem os mesmos 14, conferidos em [theContainerHandsEveryDataStoreToTheWipe].
      */
     private val dataStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dataStores: Map<String, DataStore<Preferences>> =
@@ -105,6 +105,7 @@ class LocalDataWipeTest {
             DataStoreOnboardingStore.FILE_NAME,
             DataStoreAppConfigStore.FILE_NAME,
             DataStoreWidgetIdsStore.FILE_NAME,
+            DataStoreAvatarStore.FILE_NAME,
         ).associateWith { name -> PreferenceDataStoreFactory.create(scope = dataStoreScope) { context.preferencesDataStoreFile(name) } }
 
     @After

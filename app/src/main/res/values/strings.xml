@@ -578,6 +578,36 @@
     <string name="account_delete_title">Excluir conta e dados</string>
     <string name="account_delete_body">Apaga seu progresso e suas respostas</string>
 
+    <!-- S-08 Conta com rosto (componentes-cartao-e-abas/conta/textos.md, P6): o topo com o avatar, o nome e o plano. -->
+    <string name="account_name_default">Aluno Moonglish</string>
+    <string name="account_plan_free">Plano grátis</string>
+    <!-- Rótulo do avatar para o leitor de tela; a fase atual vai no stateDescription: "Trocar avatar, Lua cheia, botão". -->
+    <string name="account_avatar_change">Trocar avatar</string>
+    <!-- Cartão dos 3 números (abre a S-07) e cartão da maior sequência (abre a S-16). Os outros rótulos são
+         progress_lessons_done e progress_reductions. -->
+    <string name="account_numbers_xp">XP no total</string>
+    <string name="account_numbers_open">Ver progresso</string>
+    <!-- Leitura do cartão dos números: "1.240 XP no total, 23 lições concluídas, 9 reduções entendidas. Abre o
+         Progresso." Cada %s vem de progress_xp_block_a11y ou progress_block_a11y. -->
+    <string name="account_numbers_a11y">%1$s, %2$s, %3$s. Abre o Progresso.</string>
+    <string name="account_numbers_offline_empty">Sem internet. Os números aparecem quando a conexão voltar.</string>
+    <string name="account_numbers_error_empty">Não deu para carregar os números. Toque em Tentar de novo.</string>
+    <string name="account_record_title">Maior sequência</string>
+    <string name="account_record_body">Fica guardada mesmo quando a sequência recomeça.</string>
+    <string name="account_record_body_new">Conta os dias seguidos com a meta cumprida.</string>
+    <!-- Leitura do cartão do recorde: %1$s é streak_best ("Maior sequência: 12 dias") e %2$s é o apoio, que já
+         termina em ponto. -->
+    <string name="account_record_a11y">%1$s. %2$s Abre a sequência.</string>
+    <!-- Folha "Escolha seu avatar": o nome de cada fase é também a leitura do leitor de tela (CATALOG.md). -->
+    <string name="account_avatar_sheet_title">Escolha seu avatar</string>
+    <string name="account_avatar_sheet_help">Fica salvo só neste celular.</string>
+    <string name="account_avatar_phase_nova">Lua nova</string>
+    <string name="account_avatar_phase_crescente">Lua crescente</string>
+    <string name="account_avatar_phase_quarto_crescente">Quarto crescente</string>
+    <string name="account_avatar_phase_gibosa">Quase cheia</string>
+    <string name="account_avatar_phase_cheia">Lua cheia</string>
+    <string name="account_avatar_phase_minguante">Lua minguante</string>
+
     <!-- S-25 Sobre e S-26 Licenças (telas-da-loja/estados.md, seção 8). A Política usa account_privacy_link. -->
     <string name="about_title">Sobre</string>
     <string name="about_back_a11y">Voltar</string>

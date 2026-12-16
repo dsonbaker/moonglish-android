@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="96dp" android:height="96dp"
+    android:viewportWidth="200" android:viewportHeight="200">
+    <group android:name="ceu">
+        <path
+            android:name="ceu_forma"
+            android:fillColor="#FF8F7A82"
+            android:pathData="M0,100 A100,100 0 1,0 200,100 A100,100 0 1,0 0,100 Z" />
+    </group>
+    <group android:name="enfeite">
+        <path
+            android:name="ponto_1"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M155,46 A5,5 0 1,0 165,46 A5,5 0 1,0 155,46 Z" />
+        <path
+            android:name="ponto_2"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M36,150 A4,4 0 1,0 44,150 A4,4 0 1,0 36,150 Z" />
+        <path
+            android:name="ponto_3"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M165,144 A3,3 0 1,0 171,144 A3,3 0 1,0 165,144 Z" />
+    </group>
+    <group android:name="lua">
+        <path
+            android:name="lua_noite"
+            android:fillColor="#FFA3002A"
+            android:pathData="M40,100 A60,60 0 1,0 160,100 A60,60 0 1,0 40,100 Z" />
+        <group android:rotation="-20" android:pivotX="100" android:pivotY="100" android:name="lua_luz">
+            <path
+                android:name="lua_luz_forma"
+                android:fillColor="#FFFFF1C2"
+                android:strokeColor="#FFFFF1C2"
+                android:strokeWidth="2"
+                android:strokeLineCap="round"
+                android:strokeLineJoin="round"
+                android:pathData="M100 40 A60 60 0 0 1 100 160 A33 60 0 0 1 100 40 Z" />
+            <path
+                android:name="cratera_1"
+                android:fillColor="#FFFFE08A"
+                android:pathData="M84,128 A6,6 0 1,0 96,128 A6,6 0 1,0 84,128 Z" />
+            <path
+                android:name="cratera_2"
+                android:fillColor="#FFFFE08A"
+                android:pathData="M100.5,146 A3.5,3.5 0 1,0 107.5,146 A3.5,3.5 0 1,0 100.5,146 Z" />
+            <path
+                android:name="cratera_3"
+                android:fillColor="#FFFFE08A"
+                android:pathData="M125.5,74 A4.5,4.5 0 1,0 134.5,74 A4.5,4.5 0 1,0 125.5,74 Z" />
+            <group android:rotation="-30" android:pivotX="88" android:pivotY="66">
+                <path
+                    android:name="lua_brilho"
+                    android:fillColor="#FFFFFFFF"
+                    android:pathData="M78,66 A10,5 0 1,0 98,66 A10,5 0 1,0 78,66 Z" />
+            </group>
+        </group>
+    </group>
+</vector>

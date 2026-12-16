@@ -10,6 +10,7 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -81,12 +82,14 @@ class DataRequestNavigationTest {
             node.config.getOrNull(SemanticsProperties.Text)?.map { it.text },
         )
         assertEquals(Role.Button, node.config.getOrNull(SemanticsProperties.Role))
-        val header = composeRule.onNodeWithText(text(R.string.account_privacy_section)).fetchSemanticsNode()
-        val analytics = composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).fetchSemanticsNode()
-        val policy = composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).fetchSemanticsNode()
-        assertTrue("no grupo Privacidade e dados", node.boundsInRoot.top > header.boundsInRoot.bottom)
-        assertTrue("depois da Análise de uso", node.boundsInRoot.top >= analytics.boundsInRoot.bottom)
-        assertTrue("antes da Política", node.boundsInRoot.bottom <= policy.boundsInRoot.top)
+        // Com o topo da Conta com rosto (componentes 04d), a Política pode ficar fora da janela: posições sem o corte.
+        val bounds = row.getUnclippedBoundsInRoot()
+        val header = composeRule.onNodeWithText(text(R.string.account_privacy_section)).getUnclippedBoundsInRoot()
+        val analytics = composeRule.onNodeWithTag(AccountTestTags.ANALYTICS_TOGGLE).getUnclippedBoundsInRoot()
+        val policy = composeRule.onNodeWithTag(ComingSoonTestTags.PRIVACY_POLICY).getUnclippedBoundsInRoot()
+        assertTrue("no grupo Privacidade e dados", bounds.top > header.bottom)
+        assertTrue("depois da Análise de uso", bounds.top >= analytics.bottom)
+        assertTrue("antes da Política", bounds.bottom <= policy.top)
     }
 
     @Test

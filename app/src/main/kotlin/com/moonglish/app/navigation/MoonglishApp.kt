@@ -97,6 +97,7 @@ import com.moonglish.app.feature.about.LicenseScreen
 import com.moonglish.app.feature.about.LicensesScreen
 import com.moonglish.app.feature.about.LicensesViewModel
 import com.moonglish.app.feature.account.AccountScreen
+import com.moonglish.app.feature.account.AccountViewModel
 import com.moonglish.app.feature.account.DeleteAccountScreen
 import com.moonglish.app.feature.account.DeleteAccountViewModel
 import com.moonglish.app.feature.comingsoon.ComingSoonScreen
@@ -186,6 +187,7 @@ fun MoonglishApp(
     lessonViewModel: LessonFeedViewModel = viewModel(factory = LessonFeedViewModel.Factory),
     reminderViewModel: ReminderViewModel = viewModel(factory = ReminderViewModel.Factory),
     progressViewModel: ProgressViewModel = viewModel(factory = ProgressViewModel.Factory),
+    accountViewModel: AccountViewModel = viewModel(factory = AccountViewModel.Factory),
     appConfigViewModel: AppConfigViewModel = viewModel(factory = AppConfigViewModel.Factory),
     deleteAccountViewModel: DeleteAccountViewModel = viewModel(factory = DeleteAccountViewModel.Factory),
     supportViewModel: SupportViewModel = viewModel(factory = SupportViewModel.Factory),
@@ -275,7 +277,7 @@ fun MoonglishApp(
             )
         }
     // S-16 (sheet sobre Hoje): aberta pela faixa do topo, pela página da meta, pelo aviso da abertura e pelo bloco
-    // da sequência na S-07.
+    // da sequência na S-07 e pelo cartão da maior sequência na S-08.
     var streakSheetOpen by rememberSaveable { mutableStateOf(false) }
     // Estável entre recomposições: a faixa do topo não recompõe só porque o lambda mudou.
     val openStreak: () -> Unit =
@@ -449,7 +451,15 @@ fun MoonglishApp(
                 )
             }
             entry(TopLevelDestination.ACCOUNT.route) {
+                val accountState by accountViewModel.uiState.collectAsStateWithLifecycle()
+                // Como na S-07: cada vez que a aba aparece, os números guardados ficam na tela e o progresso é buscado de novo.
+                LaunchedEffect(accountViewModel) { accountViewModel.onShown() }
                 AccountScreen(
+                    face = accountState,
+                    onAvatarSelect = accountViewModel::selectAvatar,
+                    onOpenProgress = { navigator.selectTab(TopLevelDestination.PROGRESS) },
+                    onOpenStreak = openStreak,
+                    onRetryNumbers = accountViewModel::retry,
                     dailyGoal = dailyGoal.goal,
                     onDailyGoalChange = todayViewModel::setDailyGoal,
                     analyticsEnabled = consentState.analyticsEnabled,

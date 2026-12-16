@@ -79,20 +79,19 @@ class AccountStoreItemsTest {
         setAccount()
 
         composeRule.onNode(hasText(text(R.string.account_privacy_section)) and isHeading()).assertExists()
-        val privacyHeader = composeRule.onNodeWithText(text(R.string.account_privacy_section)).getUnclippedBoundsInRoot().top
-        val infoHeader =
-            composeRule
-                .onNode(hasText(text(R.string.account_info_section)) and isHeading())
-                .performScrollTo()
-                .assertIsDisplayed()
-                .getUnclippedBoundsInRoot()
-                .top
+        composeRule
+            .onNode(hasText(text(R.string.account_info_section)) and isHeading())
+            .performScrollTo()
+            .assertIsDisplayed()
+        // Com o topo da Conta com rosto (componentes 04d), a tela rola: as posições são lidas na mesma rolagem.
         val about =
             composeRule
                 .onNodeWithTag(AccountTestTags.ABOUT)
                 .performScrollTo()
                 .getUnclippedBoundsInRoot()
                 .top
+        val privacyHeader = composeRule.onNodeWithText(text(R.string.account_privacy_section)).getUnclippedBoundsInRoot().top
+        val infoHeader = composeRule.onNodeWithText(text(R.string.account_info_section)).getUnclippedBoundsInRoot().top
         assertTrue(privacyHeader < infoHeader)
         assertTrue(infoHeader < about)
     }
