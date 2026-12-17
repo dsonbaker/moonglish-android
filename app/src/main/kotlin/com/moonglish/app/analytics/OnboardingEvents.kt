@@ -6,7 +6,7 @@ import com.moonglish.app.data.onboarding.AboutYouAnswers
  * Eventos do onboarding (spec do onboarding, seção 8), só com o consentimento dado na S-40 (ADR-0001) e sem dado
  * pessoal. O carrossel da S-02 e o cartão da amostra vêm antes da S-40 e não geram evento nenhum. As respostas da
  * S-44 saem como categorias fixas do contrato, nunca como texto livre; a S-43 e a S-45 só com valores fixos (o que
- * ficou feito, como a S-45 terminou).
+ * ficou feito, como a S-45 terminou e em que passo o aluno pulou).
  */
 object OnboardingEvents {
     /**
@@ -42,13 +42,23 @@ object OnboardingEvents {
     /** O lembrete ficou marcado na S-43 (ativado pela S-21): `true` ou `false`. */
     const val PROP_REMINDER_ENABLED = "reminder_enabled"
 
-    /** A S-45 Como funciona terminou e a primeira lição abriu, com [PROP_HOW_METHOD]. */
+    /**
+     * A S-45 Como funciona terminou e a primeira lição abriu, com [PROP_HOW_METHOD]; por [METHOD_SKIP], também com
+     * [PROP_HOW_SKIPPED_STEP].
+     */
     const val HOW_COMPLETED = "onboarding_how_completed"
 
-    /** Como a S-45 terminou: [METHOD_GESTURE] (deslizar para cima) ou [METHOD_BUTTON] ("Entendi"). */
+    /**
+     * Como a S-45 terminou: [METHOD_GESTURE] (deslizar para cima, no passo 4), [METHOD_BUTTON] ("Entendi", no passo 4)
+     * ou [METHOD_SKIP] ("Pular", nos passos 1 a 3).
+     */
     const val PROP_HOW_METHOD = "method"
     const val METHOD_GESTURE = "gesture"
     const val METHOD_BUTTON = "button"
+    const val METHOD_SKIP = "skip"
+
+    /** O passo da S-45 em que o aluno tocou em "Pular": 1, 2 ou 3. */
+    const val PROP_HOW_SKIPPED_STEP = "skipped_at_step"
 
     /** As propriedades do [ABOUT_YOU_COMPLETED]: só valores fixos do contrato. */
     fun aboutYouProperties(answers: AboutYouAnswers): Map<String, Any> =

@@ -102,6 +102,8 @@ import kotlin.math.roundToInt
  *   da barra também não repassa o toque para o vídeo, onde o toque pausaria.
  * - Bolinhas a menos de 48 dp uma da outra: o arrasto vai para a de centro mais perto do dedo; no
  *   empate, a direção decide (esquerda, a de início; direita, a de fim).
+ * - [timelineModifier] vai na faixa da barra de tempo (trilho, bolinhas e os 24 dp de baixo); é o destaque da lição
+ *   parada na S-45 ([StillWatchControls]).
  */
 @Composable
 internal fun StageAndTimeline(
@@ -109,6 +111,7 @@ internal fun StageAndTimeline(
     actions: LessonActions,
     positionMs: () -> Long,
     gapAfterSwitcher: Boolean,
+    timelineModifier: Modifier = Modifier,
     stageSwitcher: @Composable () -> Unit,
 ) {
     val reducedMotion = rememberReducedMotion()
@@ -140,7 +143,8 @@ internal fun StageAndTimeline(
         BoxWithConstraints(
             Modifier
                 .fillMaxWidth()
-                .height(MoonglishSpacing.xs + MoonglishSpacing.lg),
+                .height(MoonglishSpacing.xs + MoonglishSpacing.lg)
+                .then(timelineModifier),
         ) {
             val inset = with(LocalDensity.current) { MoonglishSpacing.lg.toPx() }
             val trackWidth = (constraints.maxWidth - 2 * inset).coerceAtLeast(0f)

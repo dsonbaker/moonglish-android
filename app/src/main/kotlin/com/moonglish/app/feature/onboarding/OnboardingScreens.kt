@@ -247,8 +247,11 @@ interface OnboardingActions {
     /** "Agora não" ou "Continuar" na S-43: a S-45. */
     fun onHabitNext() {}
 
-    /** O gesto para cima ([byGesture]) ou "Entendi" na S-45: a primeira lição. */
+    /** O gesto para cima ([byGesture]) ou "Entendi" no passo 4 da S-45: a primeira lição. */
     fun onHowItWorksDone(byGesture: Boolean) {}
+
+    /** "Pular" no passo [step] (1 a 3) da S-45: a primeira lição. */
+    fun onHowItWorksSkipped(step: Int) {}
 }
 
 /**
@@ -369,7 +372,8 @@ fun OnboardingFlow(
                             onEnableReminder = habitSheets.onEnableReminder,
                             onNext = actions::onHabitNext,
                         )
-                    OnboardingUiState.HowItWorks -> HowItWorksScreen(onDone = actions::onHowItWorksDone)
+                    OnboardingUiState.HowItWorks ->
+                        HowItWorksScreen(onDone = actions::onHowItWorksDone, onSkip = actions::onHowItWorksSkipped)
                     // A tela de abertura do sistema fica na frente enquanto isso (MainActivity).
                     OnboardingUiState.Opening, OnboardingUiState.Today -> Box(Modifier.fillMaxSize().testTag(OnboardingTestTags.OPENING))
                 }

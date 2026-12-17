@@ -42,6 +42,9 @@ import org.robolectric.annotation.Config
  * quadro parado de borda a borda (imagem com o rótulo da tela), o painel com a dica de deslizar e "Entendi"; deslizar
  * para cima uma vez (o limiar do feed) ou "Entendi" abrem a primeira lição; deslizar para baixo ou pouco não faz nada;
  * com Reduzir movimento, a mão da dica fica parada; com o leitor de tela, "Entendi" é o caminho.
+ *
+ * Onboarding 03e: a S-45 ganhou os passos 1 a 3 antes; a dica, o gesto e "Entendi" são o passo 4, a que cada teste
+ * chega por "Próximo" ([goToTheLastStep]). O primeiro foco do passo passou da dica ao contador (estados.md, seção 10).
  */
 @RunWith(AndroidJUnit4::class)
 @Config(qualifiers = "w411dp-h891dp")
@@ -71,9 +74,18 @@ class HowItWorksTest {
         composeRule.waitForIdle()
     }
 
+    /** Dos passos 1 a 3 ao passo 4 (a dica de deslizar), por "Próximo". */
+    private fun goToTheLastStep() {
+        repeat(3) {
+            composeRule.onNodeWithTag(HowItWorksTestTags.NEXT_STEP).performClick()
+            composeRule.waitForIdle()
+        }
+    }
+
     @Test
     fun theFrameFillsTheScreenWithThePanelTheHintAndGotIt() {
         show()
+        goToTheLastStep()
 
         composeRule
             .onNodeWithTag(HowItWorksTestTags.SCREEN)
@@ -89,6 +101,10 @@ class HowItWorksTest {
             .onNodeWithTag(HowItWorksTestTags.HINT, useUnmergedTree = true)
             .assert(hasText(text(R.string.onboarding_how_hint)))
             .assert(isHeading())
+        // O foco do passo 4 vai ao contador, antes da dica (estados.md, seção 10).
+        composeRule
+            .onNodeWithTag(HowItWorksTestTags.COUNTER)
+            .assert(hasText(context.getString(R.string.onboarding_how_step_counter, 4, 4)))
             .assert(isFocused())
         composeRule.onNodeWithText(text(R.string.onboarding_how_body)).assertIsDisplayed()
         composeRule.onNodeWithTag(SwipeHintTestTags.SYMBOL, useUnmergedTree = true).assertIsDisplayed()
@@ -112,6 +128,7 @@ class HowItWorksTest {
     @Test
     fun swipingUpOnceOpensTheFirstLesson() {
         show()
+        goToTheLastStep()
 
         composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
@@ -122,6 +139,7 @@ class HowItWorksTest {
     @Test
     fun swipingUpOnceAlsoOpensItWithReducedMotion() {
         show(reducedMotion = true)
+        goToTheLastStep()
 
         composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
@@ -132,6 +150,7 @@ class HowItWorksTest {
     @Test
     fun swipingDownDoesNothingAndTheFrameGoesBack() {
         show()
+        goToTheLastStep()
         val before = composeRule.onNodeWithTag(HowItWorksTestTags.FRAME).getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).performTouchInput { swipeDown() }
@@ -144,6 +163,7 @@ class HowItWorksTest {
     @Test
     fun aShortSlowSwipeUpBelowTheFeedThresholdPutsTheFrameBack() {
         show()
+        goToTheLastStep()
         val before = composeRule.onNodeWithTag(HowItWorksTestTags.FRAME).getUnclippedBoundsInRoot()
 
         composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).performTouchInput {
@@ -158,6 +178,7 @@ class HowItWorksTest {
     @Test
     fun gotItOpensTheFirstLessonWithAndWithoutMotion() {
         show()
+        goToTheLastStep()
         composeRule.onNodeWithTag(HowItWorksTestTags.GOT_IT).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(false), done)
@@ -166,6 +187,7 @@ class HowItWorksTest {
     @Test
     fun gotItFadesOutWithReducedMotion() {
         show(reducedMotion = true)
+        goToTheLastStep()
         composeRule.onNodeWithTag(HowItWorksTestTags.GOT_IT).performClick()
         composeRule.waitForIdle()
         assertEquals(listOf(false), done)
@@ -173,8 +195,9 @@ class HowItWorksTest {
 
     @Test
     fun withReducedMotionTheHintStaysStill() {
-        composeRule.mainClock.autoAdvance = false
         show(reducedMotion = true)
+        goToTheLastStep()
+        composeRule.mainClock.autoAdvance = false
         composeRule.mainClock.advanceTimeByFrame()
         val first = composeRule.onNodeWithTag(SwipeHintTestTags.SYMBOL, useUnmergedTree = true).getUnclippedBoundsInRoot()
         repeat(6) {
@@ -185,8 +208,14 @@ class HowItWorksTest {
 
     @Test
     fun withMotionTheHandMovesAndThenStopsInPlace() {
-        composeRule.mainClock.autoAdvance = false
         show()
+        repeat(2) {
+            composeRule.onNodeWithTag(HowItWorksTestTags.NEXT_STEP).performClick()
+            composeRule.waitForIdle()
+        }
+        // O passo 4 aparece com o relógio parado, para ver a mão da dica desde o começo.
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag(HowItWorksTestTags.NEXT_STEP).performClick()
         composeRule.mainClock.advanceTimeByFrame()
         val positions =
             (0 until 8).map {
@@ -207,6 +236,7 @@ class HowItWorksTest {
     @Test
     fun withTheScreenReaderTheSwipeMovesNothingAndGotItIsTheWay() {
         show(screenReader = true)
+        goToTheLastStep()
 
         composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).performTouchInput { swipeUp() }
         composeRule.waitForIdle()
@@ -220,6 +250,7 @@ class HowItWorksTest {
     @Test
     fun atTwiceTheFontGotItStaysOnScreen() {
         show(fontScale = 2f)
+        goToTheLastStep()
 
         val screen = composeRule.onNodeWithTag(HowItWorksTestTags.SCREEN).getUnclippedBoundsInRoot()
         val gotIt = composeRule.onNodeWithTag(HowItWorksTestTags.GOT_IT).assertIsDisplayed().getUnclippedBoundsInRoot()

@@ -18,7 +18,7 @@
             android:pathData="M0,430 H360 V640 H0 Z" />
         <path
             android:name="tapete"
-            android:fillColor="#FFCFBEC4"
+            android:fillColor="#FF8F7A82"
             android:pathData="M106,470 H254 A10,10 0 0,1 264,480 V480 A10,10 0 0,1 254,490 H106 A10,10 0 0,1 96,480 V480 A10,10 0 0,1 106,470 Z" />
     </group>
     <group android:name="janela">

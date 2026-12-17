@@ -620,7 +620,6 @@ private class LessonPageContent(
 private fun WatchLayout(content: LessonPageContent) {
     val media = MoonglishTheme.extendedColors
     val session = content.session
-    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
     Box(Modifier.fillMaxSize()) {
         if (session != null) {
             VideoTapTarget(onToggle = content.actions::onTogglePlay, modifier = Modifier.fillMaxSize())
@@ -666,61 +665,152 @@ private fun WatchLayout(content: LessonPageContent) {
                 }
             }
         }
-        Column(
-            modifier =
-                Modifier
-                    .align(Alignment.BottomStart)
-                    .fillMaxWidth(),
-        ) {
-            // As linhas dos antigos "Pular para o exercício" (P39) e "Voltar ao exercício" (P40a) saíram:
-            // o círculo Seguir, na coluna de controles, faz o papel dos dois. O degradê termina no topo
-            // da linha da obra (P41a): dentro dele o contraste da linha cairia num quadro claro.
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(Brush.verticalGradient(listOf(Color.Transparent, media.mediaScrim)))
-                        .padding(
-                            start = MoonglishSpacing.md,
-                            end = MoonglishSpacing.md,
-                            top = MoonglishSpacing.xl,
-                            bottom = MoonglishSpacing.sm,
-                        ),
-                verticalAlignment = Alignment.Bottom,
-                horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
-            ) {
-                Box(Modifier.weight(1f)) {
-                    if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs)
-                }
-                if (session != null) ControlRail(session, content.actions)
-            }
-            // Recuo de 16 dp dos lados na linha e no seletor; a barra de tempo (24 dp, P36a) vem com o
-            // seletor na largura toda e já traz os 24 dp de baixo até a barra de abas.
-            Column(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .background(media.mediaScrim)
-                        .then(if (session == null) Modifier.padding(bottom = MoonglishSpacing.lg) else Modifier),
-            ) {
-                WorkLine(content, Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.md))
-                if (session != null) {
-                    // O seletor segmentado traz na própria faixa de toque os 8 dp até a barra (P41b);
-                    // o menu "Etapa", com fonte grande, mantém o espaço de 8 dp depois dele.
-                    StageAndTimeline(session, content.actions, content.positionMs, gapAfterSwitcher = largeFont) {
-                        Box(Modifier.padding(horizontal = MoonglishSpacing.md)) {
-                            StageSwitcher(session, content.actions, compact = false)
-                        }
-                    }
-                }
-            }
-        }
+        WatchControlsBand(
+            session = session,
+            actions = content.actions,
+            positionMs = content.positionMs,
+            modifier = Modifier.align(Alignment.BottomStart),
+            caption = { if (session != null && content.clip != null) Caption(session, content.clip, content.positionMs) },
+            workLine = { WorkLine(content, Modifier.fillMaxWidth().padding(horizontal = MoonglishSpacing.md)) },
+        )
         if (session != null) {
             FollowAnnouncer(session, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.statusBars))
         }
         StatusOverlay(content, Modifier.align(Alignment.Center))
     }
 }
+
+/** Cada controle de assistir da S-09, para quem desenha a lição parada ([StillWatchControls]). */
+internal enum class WatchControl {
+    PLAY,
+    REPEAT,
+    SLOW,
+    CAPTION,
+    FOLLOW,
+    STAGE,
+    TIMELINE,
+}
+
+/**
+ * O pé da página assistindo (P41a, P41b): a legenda ([caption]) e a coluna de controles sobre o degradê, e, do topo
+ * da linha da obra ([workLine]) até a barra de abas, o fundo `media-scrim` cheio com o seletor de etapa e a barra de
+ * tempo. Sem [session], só a linha. Com [still], o desenho parado da S-45 ([StillWatchControls]); [controlModifier]
+ * vai em cada controle (o destaque da S-45). Os padrões são os da lição.
+ */
+@Composable
+private fun WatchControlsBand(
+    session: LessonStageState?,
+    actions: LessonActions,
+    positionMs: () -> Long,
+    caption: @Composable () -> Unit,
+    workLine: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    still: Boolean = false,
+    controlModifier: (WatchControl) -> Modifier = { Modifier },
+) {
+    val media = MoonglishTheme.extendedColors
+    val largeFont = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    Column(modifier = modifier.fillMaxWidth()) {
+        // As linhas dos antigos "Pular para o exercício" (P39) e "Voltar ao exercício" (P40a) saíram:
+        // o círculo Seguir, na coluna de controles, faz o papel dos dois. O degradê termina no topo
+        // da linha da obra (P41a): dentro dele o contraste da linha cairia num quadro claro.
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(Brush.verticalGradient(listOf(Color.Transparent, media.mediaScrim)))
+                    .padding(
+                        start = MoonglishSpacing.md,
+                        end = MoonglishSpacing.md,
+                        top = MoonglishSpacing.xl,
+                        bottom = MoonglishSpacing.sm,
+                    ),
+            verticalAlignment = Alignment.Bottom,
+            horizontalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
+        ) {
+            Box(Modifier.weight(1f)) { caption() }
+            if (session != null) ControlRail(session, actions, still = still, itemModifier = controlModifier)
+        }
+        // Recuo de 16 dp dos lados na linha e no seletor; a barra de tempo (24 dp, P36a) vem com o
+        // seletor na largura toda e já traz os 24 dp de baixo até a barra de abas.
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .background(media.mediaScrim)
+                    .then(if (session == null) Modifier.padding(bottom = MoonglishSpacing.lg) else Modifier),
+        ) {
+            workLine()
+            if (session != null) {
+                // O seletor segmentado traz na própria faixa de toque os 8 dp até a barra (P41b);
+                // o menu "Etapa", com fonte grande, mantém o espaço de 8 dp depois dele.
+                StageAndTimeline(
+                    session,
+                    actions,
+                    positionMs,
+                    gapAfterSwitcher = largeFont,
+                    timelineModifier = controlModifier(WatchControl.TIMELINE),
+                ) {
+                    Box(Modifier.padding(horizontal = MoonglishSpacing.md).then(controlModifier(WatchControl.STAGE))) {
+                        StageSwitcher(session, actions, compact = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Os controles de assistir da S-09 parados, para a S-45 Como funciona do onboarding (hub
+ * docs/design/onboarding/estados.md, seção 7.2): a coluna (Tocar, Repetir, 0,75x, Legenda e o círculo Seguir), o
+ * seletor de etapa e a barra de tempo com as duas bolinhas, com o mesmo código e a mesma medida da lição, no estado
+ * de [session] e sobre o mesmo degradê e a mesma faixa `media-scrim`. Sem a linha da obra e sem legenda.
+ *
+ * Parados: nenhum toque chega a eles (sem ação, sem ondulação, sem a dica do toque longo), não recebem foco e ficam
+ * fora da árvore de acessibilidade, como uma imagem. Tocar mostra o ícone de tocar mesmo com o anel do círculo
+ * Seguir parado ([Countdown.paused]): é o trecho pausado. [controlModifier] vai em cada controle, para quem desenha
+ * o destaque; [positionMs] é a posição do tempo tocado.
+ */
+@Composable
+internal fun StillWatchControls(
+    session: LessonStageState,
+    modifier: Modifier = Modifier,
+    positionMs: () -> Long = { session.positionMs },
+    controlModifier: (WatchControl) -> Modifier = { Modifier },
+) {
+    Box(
+        modifier =
+            modifier
+                .clearAndSetSemantics {}
+                // Vale para cada controle de dentro: nenhum recebe o foco do teclado.
+                .focusProperties { canFocus = false },
+    ) {
+        WatchControlsBand(
+            session = session,
+            actions = StillLessonActions,
+            positionMs = positionMs,
+            caption = {},
+            workLine = {},
+            still = true,
+            controlModifier = controlModifier,
+        )
+        // Por cima de tudo, fica com todo toque: nada embaixo responde.
+        Box(
+            Modifier
+                .matchParentSize()
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }
+                        }
+                    }
+                },
+        )
+    }
+}
+
+/** Nenhuma ação: os controles parados não mudam nada. */
+private object StillLessonActions : LessonActions
 
 /**
  * Exercício na metade de baixo (seção 10): o vídeo encolhe para a parte de cima, inteiro e pausado,
@@ -1363,12 +1453,15 @@ private fun StageLabel(
 
 /**
  * Coluna de controles à direita: tocar e pausar, repetir, 0,75x, legenda (seção 6) e, abaixo de
- * Legenda, o círculo Seguir quando está na página (P39, posição B, P39-q1).
+ * Legenda, o círculo Seguir quando está na página (P39, posição B, P39-q1). [still] e [itemModifier]
+ * são da lição parada ([StillWatchControls]).
  */
 @Composable
 private fun ControlRail(
     session: LessonStageState,
     actions: LessonActions,
+    still: Boolean = false,
+    itemModifier: (WatchControl) -> Modifier = { Modifier },
 ) {
     val showLabels = LocalDensity.current.fontScale < LARGE_FONT_SCALE
     Column(
@@ -1376,25 +1469,28 @@ private fun ControlRail(
         verticalArrangement = Arrangement.spacedBy(MoonglishSpacing.sm),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PlayButton(session, actions, showLabels)
-        RepeatButton(session, actions, showLabels)
-        SlowButton(session, actions, showLabels)
-        CaptionButton(session, actions, showLabels)
-        if (session.followCircleShown) FollowCircle(session, actions, showLabels)
+        PlayButton(session, actions, showLabels, itemModifier(WatchControl.PLAY), still = still)
+        RepeatButton(session, actions, showLabels, itemModifier(WatchControl.REPEAT))
+        SlowButton(session, actions, showLabels, itemModifier(WatchControl.SLOW))
+        CaptionButton(session, actions, showLabels, itemModifier(WatchControl.CAPTION))
+        if (session.followCircleShown) FollowCircle(session, actions, showLabels, itemModifier(WatchControl.FOLLOW))
     }
 }
 
 /**
  * Tocar e pausar. Com o anel do círculo Seguir correndo, mostra "Pausar" (o toque para a contagem,
  * P39b) e se chama "Pausar a contagem" no leitor de tela, com o texto visível igual (WCAG 2.5.3).
+ * Parado ([still], a S-45), segue só o trecho: pausado, mostra Tocar ao lado do anel parado.
  */
 @Composable
 private fun PlayButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
+    modifier: Modifier = Modifier,
+    still: Boolean = false,
 ) {
-    val counting = session.countdown != null
+    val counting = session.countdown != null && !still
     val pauseShown = session.playing || counting
     val description =
         when {
@@ -1409,6 +1505,7 @@ private fun PlayButton(
         onClick = actions::onTogglePlay,
         testTag = LessonTestTags.PLAY,
         showLabel = showLabel,
+        modifier = modifier,
     )
 }
 
@@ -1435,6 +1532,7 @@ private fun RepeatButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val media = MoonglishTheme.extendedColors
     val colors = MaterialTheme.colorScheme
@@ -1525,7 +1623,7 @@ private fun RepeatButton(
             }
         }
     }
-    Box {
+    Box(modifier) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             val tooltipLines = listOfNotNull(label.takeUnless { showLabel }, hint)
             if (tooltipLines.isEmpty()) {
@@ -1661,6 +1759,7 @@ private fun SlowButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     RailButton(
         iconRes = R.drawable.ic_slow_motion_video,
@@ -1670,6 +1769,7 @@ private fun SlowButton(
         testTag = LessonTestTags.SLOW,
         showLabel = showLabel,
         checked = session.slow,
+        modifier = modifier,
     )
 }
 
@@ -1678,6 +1778,7 @@ private fun CaptionButton(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     RailButton(
         iconRes = R.drawable.ic_closed_caption,
@@ -1687,6 +1788,7 @@ private fun CaptionButton(
         testTag = LessonTestTags.CAPTION_TOGGLE,
         showLabel = showLabel,
         checked = session.captionOn,
+        modifier = modifier,
     )
 }
 
@@ -1705,6 +1807,7 @@ private fun RailButton(
     testTag: String,
     showLabel: Boolean,
     checked: Boolean? = null,
+    modifier: Modifier = Modifier,
 ) {
     val media = MoonglishTheme.extendedColors
     val onText = stringResource(R.string.lesson_toggle_on)
@@ -1738,7 +1841,7 @@ private fun RailButton(
             ) { Icon(painter = painterResource(iconRes), contentDescription = null) }
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         if (showLabel) {
             button()
             Text(
@@ -1782,6 +1885,7 @@ private fun FollowCircle(
     session: LessonStageState,
     actions: LessonActions,
     showLabel: Boolean,
+    modifier: Modifier = Modifier,
 ) {
     val media = MoonglishTheme.extendedColors
     val countdown = session.countdown
@@ -1815,7 +1919,7 @@ private fun FollowCircle(
             focus.requestFocusAfterFrame()
         }
     }
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         TooltipBox(
             positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Start),
             tooltip = { PlainTooltip { Text(text = name, style = MoonglishTypography.label) } },

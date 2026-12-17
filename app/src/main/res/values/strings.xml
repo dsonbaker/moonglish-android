@@ -883,6 +883,25 @@
     <string name="onboarding_how_frame_a11y">Exemplo de lição: um trecho de cena na tela cheia</string>
     <string name="onboarding_how_got_it_click_label">abrir a primeira lição</string>
 
+    <!-- Onboarding: S-45 em 4 passos (textos.md, S-45 Como funciona: 4 passos, revisão 3). -->
+    <!-- %1$d = passo atual (1 a 4), %2$d = total de passos (4). -->
+    <string name="onboarding_how_step_counter">Passo %1$d de %2$d</string>
+    <string name="onboarding_how_step_next">Próximo</string>
+    <string name="onboarding_how_step_skip">Pular</string>
+    <string name="onboarding_how_step_next_click_label">ir para o próximo passo</string>
+    <string name="onboarding_how_step_skip_click_label">abrir a primeira lição</string>
+    <string name="onboarding_how_step1_title">Etapas de legenda</string>
+    <string name="onboarding_how_step1_body">Primeiro sem legenda, para tentar só de ouvido. Depois, em inglês e, após o exercício, em português. O círculo Seguir avança sozinho; toque numa etapa para trocar.</string>
+    <string name="onboarding_how_step1_highlight_a11y">Em destaque: as etapas de legenda, Sem legenda, Inglês e Português, e o círculo Seguir</string>
+    <string name="onboarding_how_step2_title">Repetir e 0,75x</string>
+    <string name="onboarding_how_step2_body">Um toque em Repetir volta ao início. Dois toques ligam o laço: o trecho repete sem parar. O 0,75x deixa a fala mais devagar, para ouvir onde as palavras se juntam.</string>
+    <string name="onboarding_how_step2_highlight_a11y">Em destaque: os botões Repetir e 0,75x</string>
+    <string name="onboarding_how_step3_title">Pedaço escolhido</string>
+    <string name="onboarding_how_step3_body">Arraste as duas bolinhas da barra de tempo para marcar a parte que você não pegou. O trecho repete só esse pedaço.</string>
+    <string name="onboarding_how_step3_highlight_a11y">Em destaque: a barra de tempo com as duas bolinhas</string>
+    <!-- O quadro lido com o destaque do passo, unidos por ponto (textos.md, leitura do TalkBack). %1$s = onboarding_how_frame_a11y, %2$s = onboarding_how_stepN_highlight_a11y. -->
+    <string name="onboarding_how_frame_highlight_a11y">%1$s. %2$s</string>
+
     <!-- Teste de nível: S-03 Teste de nível (docs/design/teste-de-nivel/textos.md e estados.md, seção 9) -->
     <string name="placement_title_a11y">Teste de nível</string>
     <string name="placement_back_a11y">Voltar</string>

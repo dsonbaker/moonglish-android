@@ -137,12 +137,18 @@ sealed interface OnboardingUiState {
         val anyDone: Boolean get() = widgetDone || reminderDone
     }
 
-    /** S-45 Como funciona (onboarding H6): o gesto para cima ou "Entendi" abre a primeira lição (Hoje). */
+    /**
+     * S-45 Como funciona (onboarding H6), em [HOW_IT_WORKS_STEPS] passos: "Pular" nos passos 1 a 3, o gesto para cima ou
+     * "Entendi" no passo 4 abrem a primeira lição (Hoje). O passo fica na tela (estados.md, seção 17).
+     */
     data object HowItWorks : OnboardingUiState
 
     /** Primeira abertura concluída: Hoje, com as abas. O onboarding sai da pilha. */
     data object Today : OnboardingUiState
 }
+
+/** Os passos da S-45 Como funciona ("Passo X de 4"); o último é o gesto de deslizar. */
+const val HOW_IT_WORKS_STEPS = 4
 
 /** As duas perguntas da S-44, com o número que o contador mostra ("1 de 2"). */
 enum class AboutYouQuestion(
@@ -538,13 +544,28 @@ class OnboardingViewModel(
         _uiState.value = OnboardingUiState.HowItWorks
     }
 
-    /** O gesto para cima ([byGesture]) ou "Entendi" na S-45: a primeira lição, em Hoje. */
+    /** O gesto para cima ([byGesture]) ou "Entendi" no passo 4 da S-45: a primeira lição, em Hoje. */
     override fun onHowItWorksDone(byGesture: Boolean) {
-        if (_uiState.value != OnboardingUiState.HowItWorks) return
-        events.capture(
-            OnboardingEvents.HOW_COMPLETED,
+        finishHowItWorks(
             mapOf(OnboardingEvents.PROP_HOW_METHOD to if (byGesture) OnboardingEvents.METHOD_GESTURE else OnboardingEvents.METHOD_BUTTON),
         )
+    }
+
+    /** "Pular" no passo [step] (1 a 3) da S-45: a primeira lição, em Hoje, com o passo no evento. */
+    override fun onHowItWorksSkipped(step: Int) {
+        if (step !in 1 until HOW_IT_WORKS_STEPS) return
+        finishHowItWorks(
+            mapOf(
+                OnboardingEvents.PROP_HOW_METHOD to OnboardingEvents.METHOD_SKIP,
+                OnboardingEvents.PROP_HOW_SKIPPED_STEP to step,
+            ),
+        )
+    }
+
+    /** A S-45 terminou: o evento (só com o consentimento, pelo [events]) e Hoje. Uma vez só. */
+    private fun finishHowItWorks(properties: Map<String, Any>) {
+        if (_uiState.value != OnboardingUiState.HowItWorks) return
+        events.capture(OnboardingEvents.HOW_COMPLETED, properties)
         _uiState.value = OnboardingUiState.Today
     }
 
