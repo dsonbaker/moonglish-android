@@ -1,24 +1,40 @@
 # Teste de nível, ticket 02, subtarefa f: caminho feliz do iniciante, da instalação limpa até Hoje.
 # Caso TN-02-01 (plano de teste no hub: qa/plans/teste-de-nivel.md, seções 5 e 7; textos em
 # docs/design/teste-de-nivel/textos.md, estados em estados.md).
+# Onboarding, ticket 03, subtarefa c: o caminho novo entre a S-02 e a primeira lição (hub:
+# docs/specs/onboarding/spec.md, H4 a H6; estados em docs/design/onboarding/estados.md, seções 3, 4,
+# 16 e 16b). O caminho, a pé: carrossel da S-02 (3 páginas, deslizando), S-40 ("Agora não"), S-44
+# Sobre você ("Séries e filmes" e "Noite"), S-03 ("Sou iniciante" e a confirmação), S-04 (balão pelo
+# objetivo, meta 2 e "Continuar"), S-43 Seu treino à vista ("Agora não"), S-45 Como funciona nos 4
+# passos ("Passo X de 4", "Próximo" três vezes e "Entendi") e a primeira lição, em Hoje.
 #
 # Roda contra o mock do contrato (.maestro/mock-env.sh up: 127.0.0.1:4010 com adb reverse para o
 # mock na 4012). Com clearState, POST /v1/learners/anonymous dá 201 e o app abre a S-02; o
 # POST /v1/placement/beginner devolve A1 e o PATCH /v1/progress/settings repete
-# onboarding_completed. O PATCH com a meta 2 é conferido no log do mock, não no fluxo.
+# onboarding_completed. O PATCH com a meta 2 e as respostas da S-44 são conferidos no log do mock,
+# não no fluxo.
 #
 # Este fluxo faz o caminho a pé, com as conferências de cada tela; os outros fluxos com clearState
-# usam o subfluxo _primeira-abertura.yaml, que é o mesmo caminho, curto e com a meta padrão.
+# usam o subfluxo _primeira-abertura.yaml, que é o mesmo caminho, curto, com a meta padrão e os
+# "Pular" e "Agora não".
 #
-# Fora do fluxo, já cobertos por testes no app (OnboardingScreensTest e OnboardingViewModelTest):
-# sem rede, falhas ao salvar, voltar, cancelar a confirmação, fonte grande e o "selecionado" das
-# opções da meta lido pelo TalkBack.
+# Fora do fluxo, já cobertos por testes no app (OnboardingScreensTest, OnboardingViewModelTest e os
+# testes de Compose da 03a, 03b e 03e): sem rede, falhas ao salvar, voltar, cancelar a confirmação,
+# fonte grande, o "selecionado" das opções da meta lido pelo TalkBack, as regras do carrossel (pontos,
+# "Pular" que some na página 3, a amostra), as marcas da S-43, o destaque e a mão de cada passo da
+# S-45 e o gesto para cima. A conferência visual (quadro, anel, mão, fonte 200%) fica na evidência do
+# aceite (hub: qa/evidence/onboarding/).
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId na raiz da primeira abertura e no sheet
-# da S-40): welcome_screen, welcome_problem, welcome_start, consent_title, consent_decline,
-# consent_accept, placement_screen, placement_beginner, level_result_screen, level_result_level, level_result_scale,
-# level_result_beginner, level_result_goal_N, level_result_start, today_feed. O Lumi da S-02 fica
-# fora do leitor (clearAndSetSemantics), mas a testTag dele (mascot_still_listening) fica na árvore.
+# da S-40): welcome_screen, welcome_pager, welcome_problem, welcome_skip, welcome_page2_title,
+# welcome_page3_title, welcome_sample_listen, welcome_start, consent_title, consent_decline,
+# consent_accept, about_you_screen, about_you_skip, about_you_goal_series_movies,
+# about_you_time_evening, about_you_continue, placement_screen, placement_beginner,
+# level_result_screen, level_result_level, level_result_scale, level_result_beginner,
+# level_result_balloon, level_result_goal_N, level_result_start, habit_screen, habit_title,
+# habit_add_widget, habit_enable_reminder, habit_next, how_screen, how_step_counter, how_step_title,
+# how_frame, how_controls, how_skip, how_next_step, how_got_it, today_feed. O Lumi do carrossel troca
+# de pose a cada página e não é conferido aqui (a testTag mascot_still_listening saiu na 03a).
 # As opções da meta são botões segmentados: o "selecionado" sai como checked na árvore.
 # O texto dos botões é um filho do nó com a testTag (childOf). A confirmação "Começar do A1?" é um
 # AlertDialog, numa janela à parte, e as testTags dela (placement_beginner_confirm_accept e _cancel)
@@ -37,7 +53,8 @@ tags:
     clearState: true
     stopApp: true
 
-# S-02: a frase do problema, o apoio e "Começar", sem "Já tenho conta".
+# S-02, página 1 do carrossel: a frase do problema, o cartão com "Ouvir", "Pular" e "Começar", sem
+# "Já tenho conta".
 - extendedWaitUntil:
     visible:
       id: welcome_screen
@@ -45,9 +62,11 @@ tags:
 - assertVisible:
     id: welcome_problem
     text: "“Entendo lendo, mas não entendo ouvindo.”"
-- assertVisible: "Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa."
+- assertVisible: "Se é o seu caso, aqui você treina o ouvido com trechos curtos de cenas de verdade."
 - assertVisible:
-    id: mascot_still_listening              # o Lumi, ouvindo e parado
+    id: welcome_sample_listen
+- assertVisible:
+    id: welcome_skip
 - assertVisible:
     id: welcome_start
 - assertVisible:
@@ -56,7 +75,36 @@ tags:
       id: welcome_start
 - assertNotVisible: "Já tenho conta"
 - assertNotVisible: "Permitir|Allow"        # nenhum diálogo de permissão do sistema
-- takeScreenshot: 01-s02
+- takeScreenshot: 01-s02-pagina-1
+
+# Deslizar: página 2 (cenas de série, filme e desenho). Da direita para a esquerda com início e fim
+# explícitos, na altura do texto: o "swipe from: welcome_pager, direction: LEFT" sai do centro do pager
+# e não trocou de página no Galaxy (2026-12-17); o arrasto de 85% a 15% troca.
+- swipe:
+    start: "85%, 25%"
+    end: "15%, 25%"
+- extendedWaitUntil:
+    visible:
+      id: welcome_page2_title
+      text: "Cenas de série, filme e desenho"
+    timeout: 10000
+- takeScreenshot: 01b-s02-pagina-2
+
+# Deslizar: página 3 (o teste e a meta), sem "Pular".
+- swipe:
+    start: "85%, 25%"
+    end: "15%, 25%"
+- extendedWaitUntil:
+    visible:
+      id: welcome_page3_title
+      text: "Antes da primeira lição"
+    timeout: 10000
+- assertVisible: "Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa\\..*"
+- assertNotVisible:
+    id: welcome_skip
+- assertVisible:
+    id: welcome_start
+- takeScreenshot: 01c-s02-pagina-3
 
 # "Começar" sobe a S-40 antes de qualquer trecho: a S-03 ainda não está na tela.
 - tapOn:
@@ -71,15 +119,40 @@ tags:
     id: placement_screen
 - takeScreenshot: 02-s40-sobre-s02
 
-# "Agora não" abre a S-03.
+# "Agora não" abre a S-44 Sobre você, pergunta 1 de 2: "Continuar" só depois de uma escolha.
 - tapOn:
     id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: about_you_screen
+    timeout: 15000
+- assertNotVisible:
+    id: consent_title
+- assertVisible: "1 de 2"
+- assertVisible: "Para que você quer entender inglês?"
+- assertVisible:
+    id: about_you_skip
+- tapOn:
+    id: about_you_goal_series_movies
+- takeScreenshot: 02b-s44-objetivo
+- tapOn:
+    id: about_you_continue
+
+# Pergunta 2 de 2: "Noite" e "Continuar" abrem a S-03.
+- extendedWaitUntil:
+    visible: "2 de 2"
+    timeout: 10000
+- assertVisible: "Que horas você prefere treinar?"
+- tapOn:
+    id: about_you_time_evening
+- tapOn:
+    id: about_you_continue
 - extendedWaitUntil:
     visible:
       id: placement_screen
     timeout: 15000
 - assertNotVisible:
-    id: consent_title
+    id: about_you_screen
 
 # "Sou iniciante, começar do A1" abre a confirmação "Começar do A1?".
 - tapOn:
@@ -92,8 +165,8 @@ tags:
 - assertVisible: "Começar do A1"
 - takeScreenshot: 03-confirmacao
 
-# "Começar do A1" abre a S-04 com A1, "Iniciante", "Você escolheu começar do A1." e "3 lições"
-# marcado.
+# "Começar do A1" abre a S-04 com A1, "Iniciante", "Você escolheu começar do A1.", o balão pelo
+# objetivo da S-44 e "3 lições" marcado.
 - tapOn: "Começar do A1"
 - extendedWaitUntil:
     visible:
@@ -109,6 +182,10 @@ tags:
 - assertVisible:
     id: level_result_scale
     text: ".*Você está no A1\\."
+- assertVisible:
+    text: "Este é o nível em que você começa a treinar o ouvido para séries e filmes."
+    childOf:
+      id: level_result_balloon
 - assertVisible: "Sua meta diária"
 - assertVisible:
     id: level_result_goal_3
@@ -122,7 +199,7 @@ tags:
     checked: false
 - takeScreenshot: 04-s04-a1
 
-# Trocar para "2 lições" e "Fazer a primeira lição": Hoje, sem a S-40 por cima.
+# Trocar para "2 lições" e "Continuar": a S-43, sem a S-40 por cima.
 - tapOn:
     id: level_result_goal_2
 - assertVisible:
@@ -134,17 +211,115 @@ tags:
 - assertVisible:
     id: level_result_start
 - assertVisible:
-    text: "Fazer a primeira lição"
+    text: "Continuar"
     childOf:
       id: level_result_start
 - tapOn:
     id: level_result_start
+
+# S-43 Seu treino à vista: widget e lembrete à escolha; "Agora não" abre a S-45.
 - extendedWaitUntil:
     visible:
-      id: today_feed
+      id: habit_screen
     timeout: 15000
 - assertNotVisible:
     id: level_result_screen
 - assertNotVisible:
     id: consent_title
-- takeScreenshot: 05-hoje
+- assertVisible:
+    id: habit_title
+    text: "Seu treino à vista"
+- assertVisible:
+    id: habit_add_widget
+- assertVisible:
+    id: habit_enable_reminder
+- assertVisible:
+    text: "Agora não"
+    childOf:
+      id: habit_next
+- assertNotVisible: "Permitir|Allow"        # o lembrete só pede a permissão no toque
+- takeScreenshot: 05-s43
+- tapOn:
+    id: habit_next
+
+# S-45 Como funciona, passos 1 a 3: "Passo X de 4", o título do passo, o quadro com os controles
+# parados, "Pular" e "Próximo".
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 1 de 4"
+    timeout: 15000
+- assertNotVisible:
+    id: habit_screen
+- assertVisible:
+    id: how_step_title
+    text: "Etapas de legenda"
+- assertVisible:
+    id: how_frame
+- assertVisible:
+    id: how_controls
+- assertVisible:
+    id: how_skip
+- assertVisible:
+    text: "Próximo"
+    childOf:
+      id: how_next_step
+- takeScreenshot: 06-s45-passo-1
+- tapOn:
+    id: how_next_step
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 2 de 4"
+    timeout: 10000
+- assertVisible:
+    id: how_step_title
+    text: "Repetir e 0,75x"
+- assertVisible:
+    id: how_skip
+- takeScreenshot: 07-s45-passo-2
+- tapOn:
+    id: how_next_step
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 3 de 4"
+    timeout: 10000
+- assertVisible:
+    id: how_step_title
+    text: "Pedaço escolhido"
+- assertVisible:
+    id: how_skip
+- takeScreenshot: 08-s45-passo-3
+- tapOn:
+    id: how_next_step
+
+# Passo 4: o gesto e "Entendi", sem "Pular" nem "Próximo".
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 4 de 4"
+    timeout: 10000
+- assertVisible: "Deslize para cima para a próxima lição"
+- assertNotVisible:
+    id: how_skip
+- assertNotVisible:
+    id: how_next_step
+- assertVisible:
+    text: "Entendi"
+    childOf:
+      id: how_got_it
+- takeScreenshot: 09-s45-passo-4
+
+# "Entendi" abre a primeira lição, em Hoje.
+- tapOn:
+    id: how_got_it
+- extendedWaitUntil:
+    visible:
+      id: today_feed
+    timeout: 15000
+- assertNotVisible:
+    id: how_screen
+- assertNotVisible:
+    id: consent_title
+- takeScreenshot: 10-hoje-primeira-licao

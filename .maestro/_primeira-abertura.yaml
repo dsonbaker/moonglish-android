@@ -1,8 +1,10 @@
 # Teste de nível, ticket 02, subtarefa f: passo de abertura compartilhado (risco R8 do plano de
 # teste no hub, qa/plans/teste-de-nivel.md, seção 7). Desde a 02d, a instalação limpa abre a S-02;
-# este subfluxo leva dela até Hoje pelo caminho mais curto: "Começar", a S-40, "Pular" duas vezes na
-# S-44 (onboarding 03a), "Sou iniciante, começar do A1", "Começar do A1" na confirmação e
-# "Continuar" com a meta padrão.
+# este subfluxo leva dela até Hoje pelo caminho mais curto: "Começar" na página 1 do carrossel (o botão
+# fica nas 3 páginas), a S-40, "Pular" duas vezes na S-44 (onboarding 03a), "Sou iniciante, começar do
+# A1", "Começar do A1" na confirmação, "Continuar" com a meta padrão, "Agora não" na S-43 e "Pular" no
+# passo 1 da S-45 (onboarding 03b e 03e). A S-45 abre a primeira lição, que é a página dela em Hoje:
+# o subfluxo continua terminando em Hoje, como os chamadores esperam.
 # O caminho detalhado, com os textos, é o 02-iniciante-ate-hoje.
 #
 # Quem chama: todo fluxo que começa com clearState, logo depois do launchApp, só com a S-02 na tela
@@ -22,7 +24,8 @@
 #
 # Seletores: resource-id das testTags (testTagsAsResourceId na raiz da primeira abertura e no sheet
 # da S-40): welcome_start, consent_title, consent_decline, consent_accept, placement_screen,
-# about_you_screen, about_you_skip, placement_beginner, level_result_screen, level_result_start. O
+# about_you_screen, about_you_skip, placement_beginner, level_result_screen, level_result_start,
+# habit_screen, habit_next, how_screen, how_step_counter, how_skip. O
 # botão "Começar do A1" da confirmação vai pelo texto: o AlertDialog fica numa janela à parte e a testTag dele não vira resource-id (hub:
 # qa/bugs/2026-12-12-confirmacao-a1-tags-sem-resource-id.md).
 # Sem espera fixa: só extendedWaitUntil e assertVisible (que já espera).
@@ -93,14 +96,35 @@ tags:
     id: placement_beginner
 - tapOn: "Começar do A1"                 # botão da confirmação (o título tem "?")
 
-# S-04 com a meta padrão: "Continuar" grava a meta e abre Hoje.
+# S-04 com a meta padrão: "Continuar" grava a meta e abre a S-43.
 - extendedWaitUntil:
     visible:
       id: level_result_start
     timeout: 15000
 - tapOn:
     id: level_result_start
+
+# S-43 Seu treino à vista (onboarding 03b): "Agora não" segue sem widget e sem lembrete e abre a S-45.
+- extendedWaitUntil:
+    visible:
+      id: habit_screen
+    timeout: 15000
+- assertNotVisible:
+    id: level_result_screen
+- tapOn:
+    id: habit_next
+
+# S-45 Como funciona (onboarding 03e): "Pular" no passo 1 abre a primeira lição, em Hoje.
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 1 de 4"
+    timeout: 15000
+- assertVisible:
+    id: how_screen
+- tapOn:
+    id: how_skip
 - extendedWaitUntil:
     notVisible:
-      id: level_result_screen
+      id: how_screen
     timeout: 15000

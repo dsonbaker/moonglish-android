@@ -1,5 +1,8 @@
 # Teste de nível, ticket 03, subtarefa e: o teste de escuta com parada antecipada, da instalação limpa
-# até Hoje. Caso TN-03-08 (plano de teste no hub: qa/plans/teste-de-nivel.md, seções 5 e 7; textos em
+# até Hoje. Onboarding, ticket 03, subtarefa c: entre a S-40 e o teste entra a S-44 Sobre você ("Pular"
+# nas duas perguntas), e entre a S-04 ("Continuar") e Hoje entram a S-43 ("Agora não") e a S-45, que
+# aqui vai pelos 4 passos e sai pelo gesto para cima no passo 4 (o 02-iniciante-ate-hoje sai pelo
+# "Entendi" e o _primeira-abertura pelo "Pular"). Hub: docs/specs/onboarding/spec.md, H5 e H6. Caso TN-03-08 (plano de teste no hub: qa/plans/teste-de-nivel.md, seções 5 e 7; textos em
 # docs/design/teste-de-nivel/textos.md, estados em estados.md).
 #
 # Roda contra o mock do contrato (.maestro/mock-env.sh up: 127.0.0.1:4010 com adb reverse para o
@@ -9,8 +12,8 @@
 # para no 6º item e o nível é A2, "Básico".
 #
 # Este fluxo faz o caminho do teste, não o do "Sou iniciante": por isso não usa o subfluxo
-# _primeira-abertura.yaml, e a S-02 e a S-40 vão a pé, só com o necessário (os textos delas ficam no
-# 02-iniciante-ate-hoje).
+# _primeira-abertura.yaml, e a S-02, a S-40, a S-44, a S-43 e a S-45 vão a pé, só com o necessário (os
+# textos delas ficam no 02-iniciante-ate-hoje).
 #
 # Formato vertical (ticket 05): cada trecho toca em pé, em tela cheia, sem a pergunta; ela só sobe quando o
 # trecho termina (16 s no HLS do mock), e o fluxo espera por ela com extendedWaitUntil, sem espera fixa.
@@ -24,7 +27,8 @@
 # consent_title, consent_decline, placement_screen, placement_page, placement_video, placement_progress,
 # placement_no_subtitle, placement_hint_listen, placement_panel, placement_panel_scroll, placement_hint,
 # placement_option_0..2, placement_answer, level_result_screen, level_result_level,
-# level_result_beginner, level_result_scale, level_result_start, today_feed. "Trecho N de até 8" e
+# level_result_beginner, level_result_scale, level_result_start, about_you_screen, about_you_skip,
+# habit_screen, habit_next, how_screen, how_step_counter, how_next_step, how_got_it, today_feed. "Trecho N de até 8" e
 # "Teste concluído" saem como texto de acessibilidade da barra (placement_progress); o texto dos
 # botões é um filho do nó com a testTag (childOf).
 # "Teste concluído" fica 650 ms na tela antes da S-04: o último "Responder" não espera a tela
@@ -42,7 +46,7 @@ tags:
     clearState: true
     stopApp: true
 
-# S-02: "Começar" sobe a S-40; "Agora não" abre a S-03.
+# S-02: "Começar" sobe a S-40; "Agora não" abre a S-44; "Pular" nas duas perguntas abre a S-03.
 - extendedWaitUntil:
     visible:
       id: welcome_screen
@@ -55,6 +59,15 @@ tags:
     timeout: 15000
 - tapOn:
     id: consent_decline
+- extendedWaitUntil:
+    visible:
+      id: about_you_screen
+    timeout: 15000
+- tapOn:
+    id: about_you_skip
+- assertVisible: "2 de 2"
+- tapOn:
+    id: about_you_skip
 - extendedWaitUntil:
     visible:
       id: placement_screen
@@ -178,17 +191,62 @@ tags:
 - assertNotVisible: "Você escolheu começar do A1."
 - takeScreenshot: s04-a2
 
-# "Fazer a primeira lição" abre Hoje.
+# "Continuar" abre a S-43; "Agora não" abre a S-45.
 - assertVisible:
-    text: "Fazer a primeira lição"
+    text: "Continuar"
     childOf:
       id: level_result_start
 - tapOn:
     id: level_result_start
 - extendedWaitUntil:
     visible:
+      id: habit_screen
+    timeout: 15000
+- assertNotVisible:
+    id: level_result_screen
+- tapOn:
+    id: habit_next
+
+# S-45: "Próximo" nos passos 1 a 3; no passo 4, deslizar para cima abre a primeira lição, em Hoje.
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 1 de 4"
+    timeout: 15000
+- assertVisible:
+    id: how_screen
+- tapOn:
+    id: how_next_step
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 2 de 4"
+    timeout: 10000
+- tapOn:
+    id: how_next_step
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 3 de 4"
+    timeout: 10000
+- tapOn:
+    id: how_next_step
+- extendedWaitUntil:
+    visible:
+      id: how_step_counter
+      text: "Passo 4 de 4"
+    timeout: 10000
+- assertVisible:
+    id: how_got_it
+- swipe:                                     # para cima, de 75% a 15% da tela (como no feed de Hoje)
+    start: "50%, 75%"
+    end: "50%, 15%"
+- extendedWaitUntil:
+    visible:
       id: today_feed
     timeout: 15000
+- assertNotVisible:
+    id: how_screen
 - assertNotVisible:
     id: level_result_screen
 - takeScreenshot: hoje
