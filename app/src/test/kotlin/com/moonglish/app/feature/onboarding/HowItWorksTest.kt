@@ -222,7 +222,9 @@ class HowItWorksTest {
                 composeRule.mainClock.advanceTimeBy(100)
                 composeRule.onNodeWithTag(SwipeHintTestTags.SYMBOL, useUnmergedTree = true).getUnclippedBoundsInRoot().top
             }
-        assertTrue("a mão sobe", positions.toSet().size > 1)
+        assertTrue("a mão se mexe", positions.toSet().size > 1)
+        // No Compose, o topo menor fica mais alto na tela.
+        assertTrue("a mão sobe: $positions", positions.any { it < positions.first() })
         composeRule.mainClock.advanceTimeBy(5_000)
         val rest = composeRule.onNodeWithTag(SwipeHintTestTags.SYMBOL, useUnmergedTree = true).getUnclippedBoundsInRoot()
         composeRule.mainClock.advanceTimeBy(1_000)

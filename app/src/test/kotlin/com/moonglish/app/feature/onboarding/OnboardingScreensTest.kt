@@ -171,8 +171,9 @@ class OnboardingScreensTest {
             .assert(hasText(text(R.string.welcome_problem)))
             .assert(isHeading())
         composeRule.onNodeWithText(text(R.string.welcome_body)).assertIsDisplayed()
-        // A frase do teste foi para a página 3 do carrossel (03a).
-        composeRule.onNode(hasText(text(R.string.welcome_test_hint), substring = true)).assertDoesNotExist()
+        // A frase do teste foi para a página 3 do carrossel (03a), a primeira do apoio dela.
+        val testHint = text(R.string.welcome_page3_body).substringBefore(". ") + "."
+        composeRule.onNode(hasText(testHint, substring = true)).assertDoesNotExist()
         // O Lumi novo das boas-vindas (07b: acena e depois pisca, no lugar do Lumi ouvindo parado), fora do leitor de tela.
         val lumi =
             listOf(OnboardingLumiTestTags.WELCOME_WAVE, OnboardingLumiTestTags.WELCOME_BLINK, OnboardingLumiTestTags.WELCOME_STILL)

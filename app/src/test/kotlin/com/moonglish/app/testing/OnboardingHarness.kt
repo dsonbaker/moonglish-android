@@ -27,6 +27,7 @@ import com.moonglish.app.feature.onboarding.OnboardingViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
 import retrofit2.HttpException
@@ -129,9 +130,17 @@ class OnboardingRig(
     val aboutYouStore: InMemoryAboutYouStore = InMemoryAboutYouStore.skipped(),
     val sampleStore: InMemoryWelcomeSampleStore = InMemoryWelcomeSampleStore(),
     val samplePlayer: FakeExplanationPlayer = FakeExplanationPlayer(),
-    /** Onde o envio da S-44 roda (o escopo do processo no app). */
+    /**
+     * Onde a gravação e o envio da S-44 rodam (o escopo do processo no app). Com `runTest`, passe o `backgroundScope`;
+     * sem ele, o escopo é do próprio rig, e o teste que passa pela S-44 o cancela no fim com [close].
+     */
     val aboutYouScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
 ) {
+    /** Cancela o [aboutYouScope]: nenhum envio da S-44 passa para o teste seguinte. */
+    fun close() {
+        aboutYouScope.cancel()
+    }
+
     /** Agora, para a reprodução assinada do trecho da S-03 (vence em [PLAYBACK_EXPIRES_AT]). */
     var now: Instant = TEST_NOW
 

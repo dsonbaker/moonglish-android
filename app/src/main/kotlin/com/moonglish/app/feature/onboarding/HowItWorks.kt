@@ -365,7 +365,6 @@ private fun HowItWorksPage(
                         )
                     },
             ) {
-                val frameState = HowControlsFrame(highlightedControls(step), demo.loopOn, demo.loopRange, demo.handAlpha.value)
                 // A lição desenha o feed no tema escuro (TodayScreen): os controles ficam iguais com o aparelho claro.
                 MoonglishTheme(darkTheme = true) {
                     StillWatchControls(
@@ -373,7 +372,11 @@ private fun HowItWorksPage(
                         modifier =
                             Modifier
                                 .testTag(HowItWorksTestTags.CONTROLS)
-                                .semantics { howControls = frameState },
+                                // A opacidade da mão muda a cada quadro: lida só aqui, sem recompor os controles.
+                                .semantics {
+                                    howControls =
+                                        HowControlsFrame(highlightedControls(step), demo.loopOn, demo.loopRange, demo.handAlpha.value)
+                                },
                         controlModifier = highlight::modifierFor,
                     )
                 }
@@ -732,28 +735,32 @@ private fun HowHighlightAndHand(
                 )?.let { drawDoubleTapArcs(repeatAnchor(it), demo.handAlpha.value, colors.onMedia, colors.mediaBackground) }
             }
         }
-        val anchor =
+        val target =
             when (step) {
-                2 -> highlight.bounds[WatchControl.REPEAT]?.translate(-origin)?.let { with(LocalDensity.current) { repeatAnchor(it) } }
-                3 ->
-                    highlight.bounds[WatchControl.TIMELINE]?.translate(-origin)?.let {
-                        with(LocalDensity.current) { timelineAnchor(it, demo.handFraction.value) }
-                    }
+                2 -> highlight.bounds[WatchControl.REPEAT]
+                3 -> highlight.bounds[WatchControl.TIMELINE]
                 else -> null
-            }
-        if (anchor != null) HowHand(anchor = anchor, tilted = step == 2, demo = demo)
+            }?.translate(-origin)
+        if (target != null) {
+            // A posição da mão na barra de tempo muda a cada quadro: lida só no posicionamento ([HowHand]).
+            HowHand(
+                anchor = { if (step == 2) repeatAnchor(target) else timelineAnchor(target, demo.handFraction.value) },
+                tilted = step == 2,
+                demo = demo,
+            )
+        }
     }
 }
 
 /**
  * A mão `ic_sym_toque` (lumi.md, seção 4): a grade de 24 desenhada a 68 dp (a mão fica com cerca de 40 dp), ancorada
- * pela ponta do dedo em [anchor], em duas camadas: os três caminhos com preenchimento e traço de 1,5 unidade em
+ * pela ponta do dedo em [anchor] (lido no posicionamento, não na composição), em duas camadas: os três caminhos com preenchimento e traço de 1,5 unidade em
  * `media-background` e, por cima, o miolo em `on-media`. No passo 2 ([tilted]), inclinada 60 graus em volta da ponta,
  * vindo de baixo e da esquerda para não cobrir 0,75x. Decorativa.
  */
 @Composable
 private fun HowHand(
-    anchor: Offset,
+    anchor: Density.() -> Offset,
     tilted: Boolean,
     demo: HandDemo,
 ) {
@@ -769,7 +776,8 @@ private fun HowHand(
                 .size(HAND_GRID)
                 .offset {
                     val grid = HAND_GRID.toPx()
-                    IntOffset((anchor.x - tipX * grid).roundToInt(), (anchor.y - tipY * grid).roundToInt())
+                    val tip = anchor()
+                    IntOffset((tip.x - tipX * grid).roundToInt(), (tip.y - tipY * grid).roundToInt())
                 }.graphicsLayer {
                     alpha = demo.handAlpha.value
                     scaleX = demo.press.value

@@ -183,7 +183,7 @@ class WelcomeCarouselTest {
             .assert(hasText(text(R.string.welcome_page3_title)))
         // As duas frases num parágrafo só.
         composeRule
-            .onNodeWithText(text(R.string.welcome_test_hint) + " " + text(R.string.welcome_page3_goal))
+            .onNodeWithText(text(R.string.welcome_page3_body))
             .assertIsDisplayed()
         composeRule.onNodeWithTag(WelcomeCarouselTestTags.dot(2)).assertIsSelected()
         composeRule.onNodeWithTag(WelcomeCarouselTestTags.SKIP).assertDoesNotExist()

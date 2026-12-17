@@ -798,18 +798,18 @@
     <!-- Teste de nível: S-02 Boas-vindas (docs/design/teste-de-nivel/textos.md e estados.md, seção 7) -->
     <string name="welcome_problem">“Entendo lendo, mas não entendo ouvindo.”</string>
     <string name="welcome_body">Se é o seu caso, aqui você treina o ouvido com trechos curtos de cenas de verdade.</string>
-    <string name="welcome_test_hint">Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa.</string>
     <string name="welcome_start">Começar</string>
     <string name="welcome_offline_title">Sem internet</string>
     <string name="welcome_offline_body">O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
     <string name="welcome_offline_a11y">Sem internet. O teste toca os trechos pela internet. Confira a conexão e toque em Tentar de novo.</string>
 
     <!-- Onboarding: S-02 em carrossel de 3 páginas (hub docs/design/onboarding/textos.md e estados.md, seção 3).
-         welcome_problem fica no balão da página 1; welcome_test_hint abre o apoio da página 3. -->
+         welcome_problem fica no balão da página 1; welcome_page3_body é o apoio da página 3. -->
     <string name="welcome_page2_title">Cenas de série, filme e desenho</string>
     <string name="welcome_page2_body">Cada lição usa um trecho curto de uma cena. Você ouve, responde o que entendeu e vê em português como a frase encurta na fala.</string>
     <string name="welcome_page3_title">Antes da primeira lição</string>
-    <string name="welcome_page3_goal">Depois, você escolhe quantas lições quer fazer por dia: 1, 2 ou 3. Dá para mudar em Conta.</string>
+    <!-- As duas frases da página 3 num parágrafo só: welcome_test_hint e welcome_page3_goal de textos.md. -->
+    <string name="welcome_page3_body">Primeiro, um teste de escuta de até 8 trechos mostra em que nível você começa. Depois, você escolhe quantas lições quer fazer por dia: 1, 2 ou 3. Dá para mudar em Conta.</string>
     <string name="welcome_skip">Pular</string>
     <string name="welcome_skip_click_label">ir para a última página</string>
     <!-- %1$d = página do ponto, %2$d = total de páginas (3). -->

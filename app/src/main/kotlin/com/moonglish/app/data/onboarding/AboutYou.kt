@@ -162,11 +162,12 @@ class NetworkAboutYouRemote(
  * As respostas da S-44 (onboarding H5, spec seções 6 e 7): guardadas no aparelho e enviadas por
  * `PATCH /v1/progress/settings`, só com o que foi respondido (pergunta pulada sai do corpo).
  *
- * - [submit] guarda e manda o envio para o [scope] do processo, sem esperar: o teste de nível abre na hora.
- * - Sem rede ou com falha que pode passar depois (rede, 5xx, 401, 408, 429), as respostas ficam pendentes e saem de
+ * - [submit] guarda e envia no [scope] do processo, sem esperar: o teste de nível abre na hora, e fechar a tela logo
+ *   depois não cancela a gravação nem o envio.
+ * - Sem rede ou com falha que pode passar depois (rede, 5xx, 401, 408, 409, 429), as respostas ficam pendentes e saem de
  *   novo quando a rede volta ([keepSending]), também numa próxima abertura. O pedido é idempotente: repetir dá o
  *   mesmo resultado. Um 4xx de contrato (422) não passaria nunca: a pendência sai, e o aparelho fica com a resposta.
- * - A S-44 aparece uma vez por aparelho: depois de [submit], [finished] fica verdadeiro.
+ * - A S-44 aparece uma vez por aparelho: depois que [submit] grava, [finished] fica verdadeiro.
  */
 class AboutYouRepository(
     private val remote: AboutYouRemote,
@@ -182,10 +183,12 @@ class AboutYouRepository(
     /** As respostas guardadas, ou `null` se a S-44 ainda não terminou neste aparelho. */
     suspend fun answers(): AboutYouAnswers? = store.read()?.answers
 
-    /** Guarda as respostas e manda o envio, sem esperar por ele. */
-    suspend fun submit(answers: AboutYouAnswers) {
-        store.write(StoredAboutYou(answers, pending = !answers.isEmpty))
-        if (!answers.isEmpty) scope.launch { sendPending() }
+    /** Guarda as respostas e as envia no [scope] do processo, sem esperar: nada disso depende da tela. */
+    fun submit(answers: AboutYouAnswers) {
+        scope.launch {
+            mutex.withLock { store.write(StoredAboutYou(answers, pending = !answers.isEmpty)) }
+            if (!answers.isEmpty) sendPending()
+        }
     }
 
     /** Envia as respostas pendentes. `true` quando não sobra nada para enviar. */

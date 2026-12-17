@@ -206,7 +206,7 @@ fun WelcomeScreen(
                             TitledPage(
                                 title = stringResource(R.string.welcome_page3_title),
                                 // As duas frases num parágrafo só (textos.md, página 3).
-                                body = stringResource(R.string.welcome_test_hint) + " " + stringResource(R.string.welcome_page3_goal),
+                                body = stringResource(R.string.welcome_page3_body),
                                 lumiSize = lumiSize,
                                 stacked = stacked,
                                 focus = titleFocus[2],
@@ -621,8 +621,12 @@ private fun ListenButton(
                 .heightIn(min = MoonglishSize.touchMin)
                 .semantics {
                     contentDescription = name
-                    if (state.audio == SampleAudio.LOADING) stateDescription = loading
-                    liveRegion = LiveRegionMode.Polite
+                    // Só "Carregando o trecho" é anunciado (estados.md, seção 3.2). Ouvir, Parar e Ouvir de novo não:
+                    // o toque já diz o que mudou; e, sem rede, quem avisa é a linha de aviso, uma leitura só.
+                    if (state.audio == SampleAudio.LOADING) {
+                        stateDescription = loading
+                        liveRegion = LiveRegionMode.Polite
+                    }
                 }.testTag(WelcomeCarouselTestTags.SAMPLE_LISTEN),
     ) {
         Icon(

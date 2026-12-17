@@ -12,6 +12,7 @@ import com.moonglish.app.data.onboarding.AboutYouRepository
 import com.moonglish.app.data.onboarding.LearningGoal
 import com.moonglish.app.data.onboarding.PracticePeriod
 import com.moonglish.app.data.onboarding.StoredAboutYou
+import com.moonglish.app.testing.AppScopeRule
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeConsentRepository
 import com.moonglish.app.testing.InMemoryAboutYouStore
@@ -20,9 +21,6 @@ import com.moonglish.app.testing.OnboardingRig
 import com.moonglish.app.testing.PlacementServer
 import com.moonglish.app.testing.RecordingAnalyticsEvents
 import com.moonglish.app.testing.progressDto
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -43,11 +41,16 @@ class AboutYouTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
 
+    /** O escopo do processo, onde a S-44 grava e envia; cancelado no fim, com o envio que espera a rede. */
+    @get:Rule
+    val app = AppScopeRule()
+
     private fun rig(consent: AnalyticsConsent = AnalyticsConsent.UNSET): OnboardingRig {
         val rig =
             OnboardingRig(
                 aboutYouStore = InMemoryAboutYouStore(),
                 consent = FakeConsentRepository(ConsentPreferences(consent = consent)),
+                aboutYouScope = app.scope,
             )
         PlacementServer(rig.api).install()
         rig.api.settingsResponse = { progressDto(cefrLevel = null, completed = false) }
@@ -283,7 +286,7 @@ class AboutYouTest {
                     },
                     store = store,
                     isOnline = connectivity::isOnline,
-                    scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+                    scope = app.scope,
                 )
             assertFalse(repository.finished())
 

@@ -14,6 +14,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -39,12 +40,12 @@ import com.moonglish.app.designsystem.generated.MoonglishSpacing
 import com.moonglish.app.designsystem.theme.MoonglishEasing
 import com.moonglish.app.feature.today.MascotExpression
 import com.moonglish.app.feature.today.MascotTestTags
-import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 /*
@@ -262,6 +263,30 @@ internal class LevelBadgeEntrance(
 }
 
 /**
+ * Toca [clip] uma vez ([clipSpec]: só um trecho dele). Cancelada no meio (a tela saiu), para no quadro final ([end]),
+ * no lugar de ficar num quadro do meio do movimento.
+ */
+private suspend fun LottieAnimatable.playOnce(
+    clip: LottieComposition,
+    clipSpec: LottieClipSpec? = null,
+    end: Float = 1f,
+) {
+    var finished = false
+    try {
+        animate(clip, iterations = 1, clipSpec = clipSpec, ignoreSystemAnimationsDisabled = true)
+        finished = true
+    } finally {
+        if (!finished) snapTo(clip, progress = end)
+    }
+}
+
+/** O fim do trecho [marker], em progresso de 0 a 1; sem o trecho, o fim do arquivo. */
+private fun LottieComposition.markerEnd(marker: String): Float {
+    val found = getMarker(marker) ?: return 1f
+    return ((found.startFrame + found.durationFrames - startFrame) / durationFrames).coerceIn(0f, 1f)
+}
+
+/**
  * Pisca o neutro ([blinking]) em intervalos de [nextDelay] (3 a 5 s) até 20 s, contando [onBlink], e para no olho
  * aberto.
  */
@@ -338,34 +363,36 @@ internal fun CarouselLumi(
     var blinks by remember { mutableIntStateOf(0) }
     LaunchedEffect(Unit) { if (waved) latestWaved() }
     LaunchedEffect(Unit) {
+        val effect = this
+        var change: Job? = null
         snapshotFlow { latestTarget }.collectLatest { goal ->
+            // A troca de pose termina mesmo que a página encaixada mude de novo no meio dela: ela roda no efeito, fora
+            // deste bloco (que a página nova cancela), e a próxima espera por ela. Só a saída da tela a cancela.
+            change?.join()
             if (goal != shown) {
-                // A troca de pose termina mesmo que a página encaixada mude de novo no meio dela.
-                withContext(NonCancellable) {
-                    if (!waved) {
-                        waved = true
-                        latestWaved()
-                    }
-                    val clip = listen.awaitOrNull()
-                    if (clip != null) {
-                        phase = WelcomePhase.LISTEN
-                        val marker =
-                            if (goal ==
-                                LumiPose.LISTENING
-                            ) {
-                                OnboardingLumiMotion.LISTEN_IN_MARKER
-                            } else {
-                                OnboardingLumiMotion.LISTEN_OUT_MARKER
-                            }
-                        animatable.animate(
-                            clip,
-                            iterations = 1,
-                            clipSpec = LottieClipSpec.Marker(marker),
-                            ignoreSystemAnimationsDisabled = true,
-                        )
-                    }
-                    shown = goal
+                if (!waved) {
+                    waved = true
+                    latestWaved()
                 }
+                val changing =
+                    effect.launch(start = CoroutineStart.UNDISPATCHED) {
+                        val clip = listen.awaitOrNull()
+                        if (clip != null) {
+                            phase = WelcomePhase.LISTEN
+                            val marker =
+                                if (goal ==
+                                    LumiPose.LISTENING
+                                ) {
+                                    OnboardingLumiMotion.LISTEN_IN_MARKER
+                                } else {
+                                    OnboardingLumiMotion.LISTEN_OUT_MARKER
+                                }
+                            animatable.playOnce(clip, LottieClipSpec.Marker(marker), end = clip.markerEnd(marker))
+                        }
+                        shown = goal
+                    }
+                change = changing
+                changing.join()
             }
             if (shown == LumiPose.LISTENING) return@collectLatest
             if (!waved) {
@@ -487,17 +514,23 @@ internal fun ResultLumi(
         }
         latestEntered()
     }
+    // O aceno de cabeça roda neste escopo, que só a saída da tela cancela: uma reação nova reinicia o efeito abaixo,
+    // mas não corta o aceno que está tocando.
+    val nodScope = rememberCoroutineScope()
     LaunchedEffect(reactionCount) {
         if (reactionCount <= lastReaction) return@LaunchedEffect
         lastReaction = reactionCount
         if (!animate || running) return@LaunchedEffect
         val nodding = nod.awaitOrNull() ?: return@LaunchedEffect
-        withContext(NonCancellable) {
-            running = true
-            still = false
-            reactions++
-            animatable.animate(nodding, iterations = 1, ignoreSystemAnimationsDisabled = true)
-            running = false
+        running = true
+        still = false
+        reactions++
+        nodScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                animatable.playOnce(nodding)
+            } finally {
+                running = false
+            }
         }
     }
     val composition = animatable.composition

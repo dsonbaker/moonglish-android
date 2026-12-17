@@ -646,7 +646,8 @@ class OnboardingViewModel(
         localAnswers = answers
         openPlacement()
         events.capture(OnboardingEvents.ABOUT_YOU_COMPLETED, OnboardingEvents.aboutYouProperties(answers))
-        viewModelScope.launch { aboutYou.submit(answers) }
+        // No escopo do processo, não no da tela: fechar o app logo depois não perde as respostas.
+        aboutYou.submit(answers)
     }
 
     /**

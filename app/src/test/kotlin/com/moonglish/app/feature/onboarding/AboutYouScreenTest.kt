@@ -38,6 +38,7 @@ import com.moonglish.app.testing.InMemoryAboutYouStore
 import com.moonglish.app.testing.OnboardingRig
 import com.moonglish.app.testing.PlacementServer
 import com.moonglish.app.testing.progressDto
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -65,6 +66,11 @@ class AboutYouScreenTest {
 
     private lateinit var rig: OnboardingRig
     private lateinit var vm: OnboardingViewModel
+
+    @After
+    fun closeRig() {
+        if (::rig.isInitialized) rig.close()
+    }
 
     /** Da S-02 à S-44 pelo app: "Começar" com a S-40 já respondida. */
     private fun openAboutYou() {

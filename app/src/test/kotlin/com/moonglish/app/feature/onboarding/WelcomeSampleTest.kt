@@ -10,6 +10,7 @@ import com.moonglish.app.data.onboarding.NetworkWelcomeSampleRemote
 import com.moonglish.app.data.onboarding.WelcomeSample
 import com.moonglish.app.data.onboarding.WelcomeSampleRepository
 import com.moonglish.app.media.ClipPlayerEvent
+import com.moonglish.app.testing.AppScopeRule
 import com.moonglish.app.testing.FakeConnectivityMonitor
 import com.moonglish.app.testing.FakeExplanationPlayer
 import com.moonglish.app.testing.FakeMoonglishApi
@@ -21,9 +22,6 @@ import com.moonglish.app.testing.PLAYBACK_EXPIRES_AT
 import com.moonglish.app.testing.RecordingAnalyticsEvents
 import com.moonglish.app.testing.TEST_NOW
 import com.moonglish.app.testing.httpError
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -44,6 +42,9 @@ import java.time.ZoneOffset
 class WelcomeSampleTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @get:Rule
+    val app = AppScopeRule()
 
     private val api = FakeMoonglishApi()
     private val connectivity = FakeConnectivityMonitor()
@@ -67,10 +68,10 @@ class WelcomeSampleTest {
         )
     }
 
-    /** No `Dispatchers.Main` de teste, como o `viewModelScope`: o `advanceUntilIdle` anda com ele. */
+    /** No `Dispatchers.Main` de teste, como o `viewModelScope`: o `advanceUntilIdle` anda com ele; cancelado no fim. */
     private fun controller(): WelcomeSampleController =
         WelcomeSampleController(
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
+            scope = app.scope,
             repository = repository(),
             playerFactory = {
                 players++
@@ -310,7 +311,7 @@ class WelcomeSampleTest {
     @Test
     fun theViewModelLoadsTheSampleOnTheWelcomeAndStopsTheClipOnStartAndOnPageChange() =
         runTest {
-            val rig = OnboardingRig(samplePlayer = player)
+            val rig = OnboardingRig(samplePlayer = player, aboutYouScope = app.scope)
             rig.api.welcomeSampleResponse = { SAMPLE_DTO }
             val vm = rig.viewModel()
             advanceUntilIdle()
