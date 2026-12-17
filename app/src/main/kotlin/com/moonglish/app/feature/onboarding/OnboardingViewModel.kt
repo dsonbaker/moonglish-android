@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalTime
 
 /** O que deu errado numa gravação: o servidor não respondeu ([ERROR]) ou o aparelho está sem rede ([OFFLINE]). */
 enum class FailureNotice {
@@ -119,6 +120,26 @@ sealed interface OnboardingUiState {
         val reactionCount: Int = 0,
     ) : OnboardingUiState
 
+    /**
+     * S-43 Seu treino à vista (onboarding H3), depois da meta gravada na S-04. [goal] é a meta escolhida (a prévia do
+     * widget mostra 0 dela); [suggestedReminderTime] é o horário com que a S-21 abre, pela resposta da S-44 (manhã
+     * 08:00, tarde 13:00, noite 20:00); `null` em "varia" ou sem resposta, e a S-21 usa o horário padrão de hoje.
+     * [widgetDone] só com a confirmação do sistema (ou o widget visto na tela depois da S-42 aberta daqui);
+     * [reminderDone] só com o lembrete ativo na volta da S-21. Nada vem marcado ao abrir.
+     */
+    data class Habit(
+        val goal: Int,
+        val suggestedReminderTime: LocalTime? = null,
+        val widgetDone: Boolean = false,
+        val reminderDone: Boolean = false,
+    ) : OnboardingUiState {
+        /** Um dos dois foi feito: "Agora não" vira "Continuar". */
+        val anyDone: Boolean get() = widgetDone || reminderDone
+    }
+
+    /** S-45 Como funciona (onboarding H6): o gesto para cima ou "Entendi" abre a primeira lição (Hoje). */
+    data object HowItWorks : OnboardingUiState
+
     /** Primeira abertura concluída: Hoje, com as abas. O onboarding sai da pilha. */
     data object Today : OnboardingUiState
 }
@@ -139,7 +160,7 @@ enum class AboutYouQuestion(
 /**
  * A primeira abertura, da rota da abertura (L7) até Hoje: S-02 (carrossel de 3 páginas, com o cartão da amostra
  * na página 1) → S-40 no "Começar" → S-44 (uma vez por aparelho) → S-03 (teste de escuta e "Sou iniciante" com a
- * confirmação) → S-04 → Hoje.
+ * confirmação) → S-04 → S-43 → S-45 → Hoje (a primeira lição).
  *
  * - Abertura: a rota sai do [repository] (primeira abertura concluída guardada, aluno novo, ou o progresso). Sem
  *   resposta em [ROUTE_TIMEOUT_MILLIS], sem rede ou com falha, a S-04 com o nível guardado (L2) ou a S-02, que
@@ -155,8 +176,8 @@ enum class AboutYouQuestion(
  *   "Tentar de novo" da falha grava de novo sem pedir a confirmação outra vez. O evento
  *   `placement_beginner_chosen` sai quando a API confirma o A1. Os eventos vão pelo [events], que só envia com
  *   consentimento.
- * - S-04: "Continuar" grava a meta com a primeira abertura concluída e abre Hoje (a S-43 entra na 03b); o
- *   "Tentar de novo" manda o mesmo corpo (trocar a meta antes também vale). `learner_has_no_level` volta à S-02.
+ * - S-04: "Continuar" grava a meta com a primeira abertura concluída e abre a S-43; o "Tentar de novo" manda o
+ *   mesmo corpo (trocar a meta antes também vale). `learner_has_no_level` volta à S-02.
  *   O balão cita o objetivo da S-44 (guardado no aparelho ou, sem ele, o da resposta do progresso) e reage a
  *   cada meta nova tocada.
  * - S-02: a amostra do cartão ([welcomeSample]) carrega quando a S-02 aparece; "Começar", trocar de página e sair
@@ -164,6 +185,11 @@ enum class AboutYouQuestion(
  * - S-44 ([aboutYou]): depois da S-40 respondida ou fechada, se ainda não terminou neste aparelho. O fim (a
  *   pergunta 2 respondida ou pulada) abre a S-03 na hora; as respostas são guardadas e enviadas sem esperar, e
  *   reenviadas quando a rede voltar. O evento `onboarding_about_you_completed` leva só as categorias.
+ * - S-43 ([OnboardingUiState.Habit]): a S-42 e a S-21 abrem por cima dela (quem abre é a tela). O widget só fica
+ *   marcado com a confirmação do sistema ([onHabitWidgetPinned]) ou com o widget visto na tela depois de a S-42 ter
+ *   aberto daqui sem widget nenhum ([onHabitWidgetsOnScreen]); o lembrete, com ele ativo na volta da S-21
+ *   ([onHabitReminderEnabled]). "Agora não" e "Continuar" abrem a S-45; o gesto ou "Entendi" nela abrem Hoje. A meta
+ *   já foi gravada com a primeira abertura concluída: o app fechado na S-43 ou na S-45 reabre em Hoje.
  */
 class OnboardingViewModel(
     private val repository: OnboardingRepository,
@@ -225,6 +251,13 @@ class OnboardingViewModel(
 
     /** O último corpo da meta enviado: o "Tentar de novo" com a mesma meta manda o mesmo. */
     private var lastGoalRequest: ProgressSettingsRequestDto? = null
+
+    /** A S-42 abriu pela S-43, e se já havia widget na tela no primeiro toque (aí só a confirmação do sistema vale). */
+    private var widgetAsked = false
+    private var hadWidgetWhenAsked = false
+
+    /** A S-21 abriu pela S-43: só então o lembrete ativo marca. */
+    private var reminderAsked = false
 
     init {
         job =
@@ -443,7 +476,7 @@ class OnboardingViewModel(
         job =
             viewModelScope.launch {
                 when (val outcome = repository.completeOnboarding(request)) {
-                    GoalOutcome.Saved -> _uiState.value = OnboardingUiState.Today
+                    GoalOutcome.Saved -> openHabit(state.goal)
                     GoalOutcome.NoLevel -> {
                         lastGoalRequest = null
                         routeKnown = true
@@ -460,6 +493,82 @@ class OnboardingViewModel(
                     }
                 }
             }
+    }
+
+    /** "Adicionar widget" na S-43 (a tela abre a S-42), com [hadWidget]: se já havia widget na tela. */
+    override fun onHabitAddWidget(hadWidget: Boolean) {
+        if (_uiState.value !is OnboardingUiState.Habit) return
+        if (!widgetAsked) hadWidgetWhenAsked = hadWidget
+        widgetAsked = true
+        events.capture(OnboardingEvents.HABIT_ADD_WIDGET_TAPPED, emptyMap())
+    }
+
+    /** O sistema confirmou o widget pedido pela S-42 aberta na S-43. */
+    override fun onHabitWidgetPinned() {
+        if (widgetAsked) updateHabit { it.copy(widgetDone = true) }
+    }
+
+    /**
+     * O app leu os widgets na tela ([hasWidget]). Pelo passo a passo da S-42 (launcher sem o pedido do sistema), o
+     * widget só vira marca quando o app o vê, e só se não havia nenhum quando a S-42 abriu daqui.
+     */
+    override fun onHabitWidgetsOnScreen(hasWidget: Boolean) {
+        if (hasWidget && widgetAsked && !hadWidgetWhenAsked) updateHabit { it.copy(widgetDone = true) }
+    }
+
+    /** "Ativar lembrete" na S-43 (a tela abre a S-21 com [OnboardingUiState.Habit.suggestedReminderTime]). */
+    override fun onHabitEnableReminder() {
+        if (_uiState.value !is OnboardingUiState.Habit) return
+        reminderAsked = true
+        events.capture(OnboardingEvents.HABIT_ENABLE_REMINDER_TAPPED, emptyMap())
+    }
+
+    /** A S-21 aberta pela S-43 ligou o lembrete. Recusa ou permissão negada não chegam aqui: nada marca. */
+    override fun onHabitReminderEnabled() {
+        if (reminderAsked) updateHabit { it.copy(reminderDone = true) }
+    }
+
+    /** "Agora não" ou "Continuar" na S-43: a S-45, com o que ficou feito no evento. */
+    override fun onHabitNext() {
+        val state = _uiState.value as? OnboardingUiState.Habit ?: return
+        events.capture(
+            OnboardingEvents.HABIT_CONTINUED,
+            mapOf(OnboardingEvents.PROP_WIDGET_ADDED to state.widgetDone, OnboardingEvents.PROP_REMINDER_ENABLED to state.reminderDone),
+        )
+        _uiState.value = OnboardingUiState.HowItWorks
+    }
+
+    /** O gesto para cima ([byGesture]) ou "Entendi" na S-45: a primeira lição, em Hoje. */
+    override fun onHowItWorksDone(byGesture: Boolean) {
+        if (_uiState.value != OnboardingUiState.HowItWorks) return
+        events.capture(
+            OnboardingEvents.HOW_COMPLETED,
+            mapOf(OnboardingEvents.PROP_HOW_METHOD to if (byGesture) OnboardingEvents.METHOD_GESTURE else OnboardingEvents.METHOD_BUTTON),
+        )
+        _uiState.value = OnboardingUiState.Today
+    }
+
+    /** A meta [goal] gravada: a S-43, sem nada marcado, com o horário sugerido pela S-44. */
+    private fun openHabit(goal: Int) {
+        widgetAsked = false
+        hadWidgetWhenAsked = false
+        reminderAsked = false
+        _uiState.value = OnboardingUiState.Habit(goal = goal, suggestedReminderTime = suggestedReminderTime())
+        events.capture(OnboardingEvents.HABIT_SHOWN, emptyMap())
+    }
+
+    /**
+     * O horário da S-21 aberta pela S-43: o da resposta da S-44 guardada neste aparelho; se a S-44 não terminou aqui,
+     * o da última resposta do progresso ([SuggestedReminderTime]).
+     */
+    private fun suggestedReminderTime(): LocalTime? {
+        val answers = localAnswers
+        return SuggestedReminderTime.forPeriod(if (answers != null) answers.period else repository.serverPracticePeriod)
+    }
+
+    private fun updateHabit(change: (OnboardingUiState.Habit) -> OnboardingUiState.Habit) {
+        val state = _uiState.value as? OnboardingUiState.Habit ?: return
+        _uiState.value = change(state)
     }
 
     private fun saveBeginner() {

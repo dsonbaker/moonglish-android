@@ -83,6 +83,15 @@ object OnboardingLumiTestTags {
 
     /** S-03: o neutro parado no carregando entre trechos. */
     const val PLACEMENT_STILL = "placement_lumi_still"
+
+    /** S-43: o Lumi assentando ao chegar e depois piscando no neutro. */
+    const val HABIT = "habit_lumi"
+
+    /** S-43: o neutro parado (Reduzir movimento, falha ao carregar, tela recriada). */
+    const val HABIT_STILL = "habit_lumi_still"
+
+    /** S-43: o balão do Lumi (`onboarding_habit_bubble`). */
+    const val HABIT_BALLOON = "habit_balloon"
 }
 
 /** Quantos piscares o Lumi da S-02 já deu (só para os testes). */
@@ -513,6 +522,52 @@ internal fun ResultLumi(
                 )
             }
         } else {
+            LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
+        }
+    }
+}
+
+/**
+ * O Lumi da S-43 (lumi.md, seção 4): com [play] (chegando da S-04), o `lumi-assentando` uma vez (300 ms, do feliz ao
+ * neutro) e depois o `lumi-piscando` até 20 s; a contagem dos 20 s recomeça a cada [blinkKey] novo (a volta da S-42
+ * ou da S-21). Sem [play] (tela recriada), o neutro já parado, piscando. Não reage a nada da tela: nem às marcas,
+ * nem à recusa. Com [reducedMotion] ou se não carregar, o neutro parado. Decorativo.
+ */
+@Composable
+internal fun HabitLumi(
+    size: Dp,
+    play: Boolean,
+    reducedMotion: Boolean,
+    modifier: Modifier = Modifier,
+    blinkKey: Int = 0,
+    nextBlinkDelay: () -> Long = { OnboardingLumiMotion.randomBlinkDelay() },
+) {
+    val settle = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_assentando))
+    val blink = rememberLottieComposition(LottieCompositionSpec.RawRes(R.raw.lumi_piscando))
+    val animatable = rememberLottieAnimatable()
+    val latestDelay by rememberUpdatedState(nextBlinkDelay)
+    var settled by remember { mutableStateOf(!play || reducedMotion) }
+    LaunchedEffect(Unit) {
+        if (settled) return@LaunchedEffect
+        settle.awaitOrNull()?.let { animatable.animate(it, iterations = 1, ignoreSystemAnimationsDisabled = true) }
+        settled = true
+    }
+    LaunchedEffect(settled, blinkKey, reducedMotion) {
+        if (!settled || reducedMotion) return@LaunchedEffect
+        val blinking = blink.awaitOrNull() ?: return@LaunchedEffect
+        animatable.blinkUntilStop(blinking, latestDelay) {}
+    }
+    val composition = animatable.composition
+    val still = reducedMotion || (settled && composition == null) || (settled && blink.isFailure)
+    Box(
+        modifier
+            .size(size)
+            .testTag(if (still) OnboardingLumiTestTags.HABIT_STILL else OnboardingLumiTestTags.HABIT)
+            .clearAndSetSemantics {},
+    ) {
+        if (still) {
+            Image(painter = painterResource(R.drawable.ill_lumi_neutro), contentDescription = null, modifier = Modifier.size(size))
+        } else if (composition != null) {
             LottieAnimation(composition = composition, progress = { animatable.progress }, modifier = Modifier.size(size))
         }
     }

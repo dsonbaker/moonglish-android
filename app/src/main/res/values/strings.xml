@@ -858,6 +858,31 @@
     <string name="onboarding_about_time_evening">Noite</string>
     <string name="onboarding_about_time_varies">Varia</string>
 
+    <!-- Onboarding: S-43 Seu treino à vista (textos.md, S-43). -->
+    <string name="onboarding_habit_title">Seu treino à vista</string>
+    <string name="onboarding_habit_bubble">Se quiser, a meta fica na tela inicial e um lembrete avisa da lição.</string>
+    <string name="onboarding_habit_body">O lembrete chega no máximo uma vez por dia, na hora que você escolher. Os dois também ficam em Conta, para depois.</string>
+    <string name="onboarding_habit_preview_label">Como fica na tela inicial</string>
+    <string name="onboarding_habit_add_widget">Adicionar widget</string>
+    <string name="onboarding_habit_enable_reminder">Ativar lembrete</string>
+    <string name="onboarding_habit_skip">Agora não</string>
+    <string name="onboarding_habit_continue">Continuar</string>
+    <string name="onboarding_habit_widget_done">Widget adicionado</string>
+    <string name="onboarding_habit_reminder_done">Lembrete ativado</string>
+    <!-- %1$s = widget_goal_a11y com 0 e a meta escolhida. -->
+    <string name="onboarding_habit_preview_a11y">Prévia do widget. %1$s</string>
+    <string name="onboarding_habit_widget_done_a11y">Widget adicionado à tela inicial</string>
+    <string name="onboarding_habit_reminder_done_a11y">Lembrete diário ativado</string>
+    <string name="onboarding_habit_next_click_label">ver como funcionam as lições</string>
+
+    <!-- Onboarding: S-45 Como funciona (textos.md, S-45). -->
+    <string name="onboarding_how_title">Como funciona</string>
+    <string name="onboarding_how_hint">Deslize para cima para a próxima lição</string>
+    <string name="onboarding_how_body">Tente agora: o gesto abre a sua primeira lição.</string>
+    <string name="onboarding_how_got_it">Entendi</string>
+    <string name="onboarding_how_frame_a11y">Exemplo de lição: um trecho de cena na tela cheia</string>
+    <string name="onboarding_how_got_it_click_label">abrir a primeira lição</string>
+
     <!-- Teste de nível: S-03 Teste de nível (docs/design/teste-de-nivel/textos.md e estados.md, seção 9) -->
     <string name="placement_title_a11y">Teste de nível</string>
     <string name="placement_back_a11y">Voltar</string>

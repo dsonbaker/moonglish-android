@@ -24,10 +24,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
@@ -90,12 +92,20 @@ internal object SwipeHintMotion {
  * A mão com a seta sobe ([SwipeHintMotion]); com "Remover animações" ([reducedMotion]), entra e fica parada. Não
  * recebe toque nem foco: é só para ver. Com o leitor de tela ligado, o controlador nem a mostra (o caminho é o botão
  * "Próxima lição"). Espaço em cima e embaixo do tamanho do movimento: a mão nunca sai do lugar da dica.
+ *
+ * Sobre o quadro da S-45 (onboarding), a mesma dica com o mesmo movimento, em [color] `on-media` (`primary` sobre o
+ * `media-scrim` fica abaixo de 3:1), com o texto e o estilo da tela ([text], [textStyle]) e a semântica dela
+ * ([textModifier]: cabeçalho). Os padrões são os da S-11.
  */
 @Composable
 internal fun SwipeHint(
     visible: Boolean,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = rememberReducedMotion(),
+    color: Color? = null,
+    text: String = stringResource(R.string.lesson_done_swipe_hint),
+    textStyle: TextStyle? = null,
+    textModifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -103,7 +113,14 @@ internal fun SwipeHint(
         exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(MoonglishMotion.XSHORT_MILLIS, easing = MoonglishEasing.Exit)),
         modifier = modifier,
     ) {
-        SwipeHintContent(moving = !reducedMotion)
+        SwipeHintContent(
+            moving = !reducedMotion,
+            symbolColor = color ?: MaterialTheme.colorScheme.primary,
+            textColor = color ?: MaterialTheme.colorScheme.onSurface,
+            text = text,
+            textStyle = textStyle,
+            textModifier = textModifier,
+        )
     }
 }
 
@@ -122,6 +139,11 @@ internal fun rememberSwipeHintSlot(shows: Boolean): State<Boolean> {
 private fun SwipeHintContent(
     moving: Boolean,
     modifier: Modifier = Modifier,
+    symbolColor: Color = MaterialTheme.colorScheme.primary,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
+    text: String = stringResource(R.string.lesson_done_swipe_hint),
+    textStyle: TextStyle? = null,
+    textModifier: Modifier = Modifier,
 ) {
     val rise = with(LocalDensity.current) { SwipeHintMotion.RISE.toPx() }
     val phase = remember { Animatable(if (moving) SwipeHintMotion.BELOW else SwipeHintMotion.REST) }
@@ -158,7 +180,7 @@ private fun SwipeHintContent(
         // Decorativo: o texto abaixo diz o gesto.
         Symbol(
             icon = R.drawable.ic_sym_deslize,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = symbolColor,
             size = MoonglishSpacing.lg,
             modifier =
                 Modifier
@@ -168,11 +190,12 @@ private fun SwipeHintContent(
                     .testTag(SwipeHintTestTags.SYMBOL),
         )
         Text(
-            text = stringResource(R.string.lesson_done_swipe_hint),
-            style = MoonglishTypography.label,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface,
+            text = text,
+            // Na S-11, `label` em semibold.
+            style = textStyle ?: MoonglishTypography.label.copy(fontWeight = FontWeight.SemiBold),
+            color = textColor,
             textAlign = TextAlign.Center,
+            modifier = textModifier,
         )
     }
 }

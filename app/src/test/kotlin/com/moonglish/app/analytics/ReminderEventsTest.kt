@@ -158,7 +158,8 @@ class ReminderEventsTest {
                 assertTrue(text, !text.contains(":") && !text.contains("2026") && !text.contains("/"))
             }
         }
-        assertEquals(setOf("lesson_done_card", "goal_page_reoffer", "notifications_settings"), sources)
+        // Onboarding 03b: "onboarding_habit" é o "Ativar lembrete" da S-43, mais um valor fixo da lista fechada.
+        assertEquals(setOf("lesson_done_card", "goal_page_reoffer", "notifications_settings", "onboarding_habit"), sources)
     }
 
     @Test

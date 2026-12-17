@@ -2,6 +2,7 @@ package com.moonglish.app.feature.widget
 
 import android.content.res.Configuration
 import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,13 +85,14 @@ private fun previewWidth(size: WidgetSize): Dp =
 /**
  * O palco da prévia (P2): `primary-container` com cantos de 16 dp, 16 dp em cima e embaixo e 8 dp dos lados, no papel
  * do papel de parede. A prévia fica em tamanho real (P1); quando a folha é mais estreita que ela, encolhe inteira,
- * sem mudar o desenho.
+ * sem mudar o desenho. [a11yTemplate] troca a frase do leitor de tela (ver [WidgetPreview]).
  */
 @Composable
 internal fun WidgetPreviewStage(
     size: WidgetSize,
     state: WidgetState,
     modifier: Modifier = Modifier,
+    @StringRes a11yTemplate: Int? = null,
 ) {
     BoxWithConstraints(
         modifier =
@@ -109,6 +111,7 @@ internal fun WidgetPreviewStage(
             WidgetPreview(
                 size = size,
                 state = state,
+                a11yTemplate = a11yTemplate,
                 modifier =
                     Modifier.requiredSize(width, height).graphicsLayer {
                         scaleX = scale
@@ -128,16 +131,18 @@ internal fun WidgetPreviewStage(
  * fica parado; nada anima e nada é tocável.
  *
  * Leitor de tela: um elemento só, com papel de imagem e a frase do widget ("Prévia do widget pequeno. Meta de hoje:
- * 1 de 3 lições."); o Lumi, as bolinhas e o "Fazer lição" desenhado fazem parte da imagem.
+ * 1 de 3 lições."); o Lumi, as bolinhas e o "Fazer lição" desenhado fazem parte da imagem. [a11yTemplate] (com `%1$s`
+ * para a frase do widget) troca o começo da frase, como na S-43 ("Prévia do widget. Meta de hoje: 0 de 3 lições.").
  */
 @Composable
 internal fun WidgetPreview(
     size: WidgetSize,
     state: WidgetState,
     modifier: Modifier = Modifier,
+    @StringRes a11yTemplate: Int? = null,
 ) {
     val largeFont = LocalDensity.current.fontScale >= WIDGET_LARGE_FONT_SCALE
-    val sentence = previewSentence(size, state)
+    val sentence = previewSentence(size, state, a11yTemplate)
     MoonglishTheme(darkTheme = MoonglishTheme.isPhoneDark) {
         Box(
             modifier =
@@ -170,6 +175,7 @@ internal fun WidgetPreview(
 private fun previewSentence(
     size: WidgetSize,
     state: WidgetState,
+    @StringRes a11yTemplate: Int?,
 ): String {
     val resources = LocalResources.current
     val widgetSentence =
@@ -186,7 +192,8 @@ private fun previewSentence(
                 }
             }
         }
-    val template = if (size == WidgetSize.SMALL) R.string.widget_add_preview_small_a11y else R.string.widget_add_preview_medium_a11y
+    val template =
+        a11yTemplate ?: if (size == WidgetSize.SMALL) R.string.widget_add_preview_small_a11y else R.string.widget_add_preview_medium_a11y
     return stringResource(template, widgetSentence)
 }
 

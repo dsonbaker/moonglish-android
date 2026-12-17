@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Gerado por illustration-motion-kit/svg2platform.py. Edite o SVG-fonte, não este arquivo. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="360dp" android:height="640dp"
+    android:viewportWidth="360" android:viewportHeight="640">
+    <group android:name="sala">
+        <path
+            android:name="parede"
+            android:fillColor="#FFA3002A"
+            android:pathData="M0,0 H360 V640 H0 Z" />
+        <path
+            android:name="luz_da_luminaria"
+            android:fillColor="#FFE00038"
+            android:pathData="M-6,252 A74,74 0 1,0 142,252 A74,74 0 1,0 -6,252 Z" />
+        <path
+            android:name="chao"
+            android:fillColor="#FF8F7A82"
+            android:pathData="M0,430 H360 V640 H0 Z" />
+        <path
+            android:name="tapete"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M106,470 H254 A10,10 0 0,1 264,480 V480 A10,10 0 0,1 254,490 H106 A10,10 0 0,1 96,480 V480 A10,10 0 0,1 106,470 Z" />
+    </group>
+    <group android:name="janela">
+        <path
+            android:name="janela_moldura"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M104,76 H256 A14,14 0 0,1 270,90 V266 A14,14 0 0,1 256,280 H104 A14,14 0 0,1 90,266 V90 A14,14 0 0,1 104,76 Z" />
+        <path
+            android:name="janela_ceu"
+            android:fillColor="#FFFF0040"
+            android:pathData="M108,86 H252 A8,8 0 0,1 260,94 V262 A8,8 0 0,1 252,270 H108 A8,8 0 0,1 100,262 V94 A8,8 0 0,1 108,86 Z" />
+        <path
+            android:name="lua"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M198,126 A22,22 0 1,0 242,126 A22,22 0 1,0 198,126 Z" />
+        <path
+            android:name="lua_cratera"
+            android:fillColor="#FFFFE08A"
+            android:pathData="M224,135 A5,5 0 1,0 234,135 A5,5 0 1,0 224,135 Z" />
+        <path
+            android:name="lua_brilho"
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M205,116 A6,3 0 1,0 217,116 A6,3 0 1,0 205,116 Z" />
+        <path
+            android:name="predio_1"
+            android:fillColor="#FFE00038"
+            android:pathData="M111,212 H135 A3,3 0 0,1 138,215 V267 A3,3 0 0,1 135,270 H111 A3,3 0 0,1 108,267 V215 A3,3 0 0,1 111,212 Z" />
+        <path
+            android:name="predio_2"
+            android:fillColor="#FFE00038"
+            android:pathData="M145,190 H171 A3,3 0 0,1 174,193 V267 A3,3 0 0,1 171,270 H145 A3,3 0 0,1 142,267 V193 A3,3 0 0,1 145,190 Z" />
+        <path
+            android:name="predio_3"
+            android:fillColor="#FFE00038"
+            android:pathData="M189,224 H211 A3,3 0 0,1 214,227 V267 A3,3 0 0,1 211,270 H189 A3,3 0 0,1 186,267 V227 A3,3 0 0,1 189,224 Z" />
+        <path
+            android:name="predio_4"
+            android:fillColor="#FFE00038"
+            android:pathData="M221,202 H249 A3,3 0 0,1 252,205 V267 A3,3 0 0,1 249,270 H221 A3,3 0 0,1 218,267 V205 A3,3 0 0,1 221,202 Z" />
+        <path
+            android:name="janela_acesa_1"
+            android:fillColor="#FFFFC21A"
+            android:pathData="M151,200 H154 A2,2 0 0,1 156,202 V207 A2,2 0 0,1 154,209 H151 A2,2 0 0,1 149,207 V202 A2,2 0 0,1 151,200 Z" />
+        <path
+            android:name="janela_acesa_2"
+            android:fillColor="#FFFFC21A"
+            android:pathData="M119,228 H122 A2,2 0 0,1 124,230 V235 A2,2 0 0,1 122,237 H119 A2,2 0 0,1 117,235 V230 A2,2 0 0,1 119,228 Z" />
+        <path
+            android:name="janela_acesa_3"
+            android:fillColor="#FFFFC21A"
+            android:pathData="M237,216 H240 A2,2 0 0,1 242,218 V223 A2,2 0 0,1 240,225 H237 A2,2 0 0,1 235,223 V218 A2,2 0 0,1 237,216 Z" />
+        <path
+            android:name="caixilho_vertical"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M177,86 H183 V270 H177 Z" />
+        <path
+            android:name="caixilho_horizontal"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M100,175 H260 V181 H100 Z" />
+        <path
+            android:name="peitoril"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M88,274 H272 A6,6 0 0,1 278,280 V280 A6,6 0 0,1 272,286 H88 A6,6 0 0,1 82,280 V280 A6,6 0 0,1 88,274 Z" />
+    </group>
+    <group android:name="luminaria">
+        <path
+            android:name="luminaria_haste"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M68,262 H68 A3,3 0 0,1 71,265 V445 A3,3 0 0,1 68,448 H68 A3,3 0 0,1 65,445 V265 A3,3 0 0,1 68,262 Z" />
+        <path
+            android:name="luminaria_base"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M50,450 A18,5 0 1,0 86,450 A18,5 0 1,0 50,450 Z" />
+        <path
+            android:name="luminaria_cupula"
+            android:fillColor="#FFFFC21A"
+            android:pathData="M52,226 H84 A10,10 0 0,1 94,236 V254 A10,10 0 0,1 84,264 H52 A10,10 0 0,1 42,254 V236 A10,10 0 0,1 52,226 Z" />
+    </group>
+    <group android:name="poltrona_esq">
+        <path
+            android:name="poltrona_esq_pe_1"
+            android:fillColor="#FFA3002A"
+            android:pathData="M71,418 H71 A3,3 0 0,1 74,421 V451 A3,3 0 0,1 71,454 H71 A3,3 0 0,1 68,451 V421 A3,3 0 0,1 71,418 Z" />
+        <path
+            android:name="poltrona_esq_pe_2"
+            android:fillColor="#FFA3002A"
+            android:pathData="M127,418 H127 A3,3 0 0,1 130,421 V451 A3,3 0 0,1 127,454 H127 A3,3 0 0,1 124,451 V421 A3,3 0 0,1 127,418 Z" />
+        <path
+            android:name="poltrona_esq_assento"
+            android:fillColor="#FFFFE08A"
+            android:pathData="M72,392 H126 A10,10 0 0,1 136,402 V412 A10,10 0 0,1 126,422 H72 A10,10 0 0,1 62,412 V402 A10,10 0 0,1 72,392 Z" />
+        <path
+            android:name="poltrona_esq_encosto"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M65,318 H65 A13,13 0 0,1 78,331 V411 A13,13 0 0,1 65,424 H65 A13,13 0 0,1 52,411 V331 A13,13 0 0,1 65,318 Z" />
+        <path
+            android:name="poltrona_esq_braco"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M86,374 H126 A12,12 0 0,1 138,386 V386 A12,12 0 0,1 126,398 H86 A12,12 0 0,1 74,386 V386 A12,12 0 0,1 86,374 Z" />
+    </group>
+    <group android:name="poltrona_dir">
+        <path
+            android:name="poltrona_dir_pe_1"
+            android:fillColor="#FFA3002A"
+            android:pathData="M289,418 H289 A3,3 0 0,1 292,421 V451 A3,3 0 0,1 289,454 H289 A3,3 0 0,1 286,451 V421 A3,3 0 0,1 289,418 Z" />
+        <path
+            android:name="poltrona_dir_pe_2"
+            android:fillColor="#FFA3002A"
+            android:pathData="M233,418 H233 A3,3 0 0,1 236,421 V451 A3,3 0 0,1 233,454 H233 A3,3 0 0,1 230,451 V421 A3,3 0 0,1 233,418 Z" />
+        <path
+            android:name="poltrona_dir_assento"
+            android:fillColor="#FFE00038"
+            android:pathData="M234,392 H288 A10,10 0 0,1 298,402 V412 A10,10 0 0,1 288,422 H234 A10,10 0 0,1 224,412 V402 A10,10 0 0,1 234,392 Z" />
+        <path
+            android:name="poltrona_dir_encosto"
+            android:fillColor="#FFFF0040"
+            android:pathData="M295,318 H295 A13,13 0 0,1 308,331 V411 A13,13 0 0,1 295,424 H295 A13,13 0 0,1 282,411 V331 A13,13 0 0,1 295,318 Z" />
+        <path
+            android:name="poltrona_dir_braco"
+            android:fillColor="#FFFF0040"
+            android:pathData="M234,374 H274 A12,12 0 0,1 286,386 V386 A12,12 0 0,1 274,398 H234 A12,12 0 0,1 222,386 V386 A12,12 0 0,1 234,374 Z" />
+    </group>
+    <group android:name="mesa">
+        <path
+            android:name="mesa_perna"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M179,412 H181 A3,3 0 0,1 184,415 V445 A3,3 0 0,1 181,448 H179 A3,3 0 0,1 176,445 V415 A3,3 0 0,1 179,412 Z" />
+        <path
+            android:name="mesa_base"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M164,450 A16,4 0 1,0 196,450 A16,4 0 1,0 164,450 Z" />
+        <path
+            android:name="mesa_tampo"
+            android:fillColor="#FFCFBEC4"
+            android:pathData="M153,404 H207 A5,5 0 0,1 212,409 V409 A5,5 0 0,1 207,414 H153 A5,5 0 0,1 148,409 V409 A5,5 0 0,1 153,404 Z" />
+        <path
+            android:name="caneca_1_alca"
+            android:fillColor="#FFFFF1C2"
+            android:fillType="evenOdd"
+            android:pathData="M152 395a6 6 0 1 0 12 0a6 6 0 1 0-12 0ZM155 395a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z" />
+        <path
+            android:name="caneca_1"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M164,386 H170 A4,4 0 0,1 174,390 V400 A4,4 0 0,1 170,404 H164 A4,4 0 0,1 160,400 V390 A4,4 0 0,1 164,386 Z" />
+        <path
+            android:name="caneca_2_alca"
+            android:fillColor="#FFFFF1C2"
+            android:fillType="evenOdd"
+            android:pathData="M196 395a6 6 0 1 0 12 0a6 6 0 1 0-12 0ZM199 395a3 3 0 1 0 6 0a3 3 0 1 0-6 0Z" />
+        <path
+            android:name="caneca_2"
+            android:fillColor="#FFFFF1C2"
+            android:pathData="M190,386 H196 A4,4 0 0,1 200,390 V400 A4,4 0 0,1 196,404 H190 A4,4 0 0,1 186,400 V390 A4,4 0 0,1 190,386 Z" />
+    </group>
+</vector>

@@ -24,7 +24,10 @@ object WidgetEvents {
      */
     const val WIDGET_PIN_REQUESTED = "widget_pin_requested"
 
-    /** De onde a folha S-42 abriu: [ORIGIN_ACCOUNT] (Conta) ou [ORIGIN_TODAY] (a sugestão da S-11, em Hoje). */
+    /**
+     * De onde a folha S-42 abriu: [ORIGIN_ACCOUNT] (Conta), [ORIGIN_TODAY] (a sugestão da S-11, em Hoje) ou
+     * [ORIGIN_ONBOARDING] (a S-43 Seu treino à vista, no onboarding).
+     */
     const val PROP_ORIGIN = "origem"
 
     /** O tamanho pedido: [SIZE_SMALL] ou [SIZE_MEDIUM]. */
@@ -32,6 +35,7 @@ object WidgetEvents {
 
     const val ORIGIN_ACCOUNT = "conta"
     const val ORIGIN_TODAY = "hoje"
+    const val ORIGIN_ONBOARDING = "onboarding"
     const val SIZE_SMALL = "pequeno"
     const val SIZE_MEDIUM = "medio"
 }

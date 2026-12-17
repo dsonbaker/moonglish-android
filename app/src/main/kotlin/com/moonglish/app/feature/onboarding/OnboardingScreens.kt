@@ -228,6 +228,27 @@ interface OnboardingActions {
 
     /** O voltar do sistema na S-44. */
     fun onAboutYouBack() {}
+
+    /** "Adicionar widget" na S-43, com [hadWidget]: se o app já via um widget na tela. A S-42 abre por cima. */
+    fun onHabitAddWidget(hadWidget: Boolean) {}
+
+    /** O sistema confirmou o widget pedido pela S-42 aberta na S-43. */
+    fun onHabitWidgetPinned() {}
+
+    /** O app leu de novo os widgets na tela durante a S-43. */
+    fun onHabitWidgetsOnScreen(hasWidget: Boolean) {}
+
+    /** "Ativar lembrete" na S-43. A S-21 abre por cima, com o horário sugerido. */
+    fun onHabitEnableReminder() {}
+
+    /** A S-21 aberta pela S-43 ligou o lembrete. */
+    fun onHabitReminderEnabled() {}
+
+    /** "Agora não" ou "Continuar" na S-43: a S-45. */
+    fun onHabitNext() {}
+
+    /** O gesto para cima ([byGesture]) ou "Entendi" na S-45: a primeira lição. */
+    fun onHowItWorksDone(byGesture: Boolean) {}
 }
 
 /**
@@ -238,7 +259,9 @@ interface OnboardingActions {
  * [placementPlayer] o player do trecho dele (nulo nos testes). Na troca de tela, a S-03 que sai continua com o
  * último [placementTest] que mostrou ("Teste concluído" até a S-04 aparecer). Com [accountDeletedNotice], a S-02 mostra
  * "Conta e dados excluídos." num snackbar (S-27, P6). [welcomeSample] é o cartão da amostra da página 1 da S-02. Depois
- * da S-40, a S-44 (Sobre você), uma vez por aparelho, e então a S-03.
+ * da S-40, a S-44 (Sobre você), uma vez por aparelho, e então a S-03. Depois da S-04, a S-43 (Seu treino à vista), com
+ * a S-42 e a S-21 abertas por [habitSheets], e a S-45 (Como funciona), sobre o quadro de exemplo, de borda a borda.
+ * [snackbarHostState] é o das mensagens curtas da primeira abertura (o app passa o mesmo às folhas da S-43).
  */
 @Composable
 fun OnboardingFlow(
@@ -252,8 +275,9 @@ fun OnboardingFlow(
     accountDeletedNotice: Boolean = false,
     onAccountDeletedNoticeShown: () -> Unit = {},
     welcomeSample: WelcomeSampleUiState = WelcomeSampleUiState.Missing,
+    habitSheets: OnboardingHabitSheets = OnboardingHabitSheets.from(actions),
+    snackbarHostState: SnackbarHostState = remember { SnackbarHostState() },
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val noBrowserMessage = stringResource(R.string.account_privacy_no_browser)
     // Conta excluída (S-27, P6): "Conta e dados excluídos." uma vez, quando a S-02 aparece. No escopo da tela: avisar
@@ -286,9 +310,11 @@ fun OnboardingFlow(
                 is PlacementTestUiState.Done -> false
                 else -> true
             }
+    // A S-45 fica toda sobre o quadro e o painel em `media-scrim`: ícones claros nas duas barras.
+    val howItWorks = state == OnboardingUiState.HowItWorks
     OnboardingSystemBars(
-        darkStatusBarIcons = !dark && state !is OnboardingUiState.Placement,
-        darkNavigationBarIcons = !dark && !placementOnMedia,
+        darkStatusBarIcons = !dark && state !is OnboardingUiState.Placement && !howItWorks,
+        darkNavigationBarIcons = !dark && !placementOnMedia && !howItWorks,
     )
     Surface(
         // Raiz da UI da primeira abertura: as testTags viram resource-id para o Maestro.
@@ -335,6 +361,15 @@ fun OnboardingFlow(
                             onGoalSelected = actions::onGoalSelected,
                             onStartLesson = actions::onStartLesson,
                         )
+                    is OnboardingUiState.Habit ->
+                        OnboardingHabitScreen(
+                            state = screen,
+                            openSheet = habitSheets.open,
+                            onAddWidget = habitSheets.onAddWidget,
+                            onEnableReminder = habitSheets.onEnableReminder,
+                            onNext = actions::onHabitNext,
+                        )
+                    OnboardingUiState.HowItWorks -> HowItWorksScreen(onDone = actions::onHowItWorksDone)
                     // A tela de abertura do sistema fica na frente enquanto isso (MainActivity).
                     OnboardingUiState.Opening, OnboardingUiState.Today -> Box(Modifier.fillMaxSize().testTag(OnboardingTestTags.OPENING))
                 }

@@ -38,6 +38,9 @@ enum class WidgetOrigin(
 
     /** A sugestão única da S-11, em Hoje. */
     TODAY(WidgetEvents.ORIGIN_TODAY),
+
+    /** O "Adicionar widget" da S-43 Seu treino à vista, no onboarding. */
+    ONBOARDING(WidgetEvents.ORIGIN_ONBOARDING),
 }
 
 /** O tamanho no `widget_pin_requested` (`tamanho`). */

@@ -324,6 +324,9 @@ enum class ReminderSource(
 
     /** Conta, Notificações (S-20). */
     SETTINGS("notifications_settings"),
+
+    /** O "Ativar lembrete" da S-43 Seu treino à vista, no onboarding, com o horário sugerido pela S-44. */
+    ONBOARDING("onboarding_habit"),
 }
 
 /** O que o alarme faz ao tocar. */

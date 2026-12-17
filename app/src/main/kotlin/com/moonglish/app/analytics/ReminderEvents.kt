@@ -28,7 +28,10 @@ object ReminderEvents {
      */
     const val REMINDER_PERMISSION_DENIED = "reminder_permission_denied"
 
-    /** De onde: card da S-11, oferta única na página da meta ou S-20 ([com.moonglish.app.data.reminder.ReminderSource]). */
+    /**
+     * De onde: card da S-11, oferta única na página da meta, S-20 ou S-43 do onboarding
+     * ([com.moonglish.app.data.reminder.ReminderSource]).
+     */
     const val PROP_SOURCE = "source"
 
     /**

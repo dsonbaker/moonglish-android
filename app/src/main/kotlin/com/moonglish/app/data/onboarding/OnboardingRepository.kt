@@ -128,6 +128,14 @@ class OnboardingRepository(
     var serverLearningGoals: Set<LearningGoal>? = null
         private set
 
+    /**
+     * O período de treino da S-44 na última resposta de `GET /v1/progress` deste processo (`practice_period`), para o
+     * horário sugerido na S-21 aberta pela S-43 quando o aparelho não guardou as respostas (spec H5). `null` sem
+     * resposta.
+     */
+    var serverPracticePeriod: PracticePeriod? = null
+        private set
+
     suspend fun resolveRoute(): RouteResolution {
         val stored = stored()
         if (stored.completed) return RouteResolution.Resolved(OpeningRoute.Today)
@@ -142,6 +150,7 @@ class OnboardingRepository(
         return when (val progress = remote.progress()) {
             is ApiResult.Success -> {
                 serverLearningGoals = LearningGoal.fromApi(progress.value.learningGoals)
+                serverPracticePeriod = PracticePeriod.fromApi(progress.value.practicePeriod)
                 val route =
                     OpeningRules.routeOf(progress.value)
                         ?: return RouteResolution.Unresolved(offline = false, lastKnownLevel = stored.level)
@@ -213,7 +222,10 @@ class OnboardingRepository(
      */
     suspend fun routeForExistingLevel(level: PlacementLevel?): OpeningRoute? {
         val progress = (remote.progress() as? ApiResult.Success)?.value
-        if (progress != null) serverLearningGoals = LearningGoal.fromApi(progress.learningGoals)
+        if (progress != null) {
+            serverLearningGoals = LearningGoal.fromApi(progress.learningGoals)
+            serverPracticePeriod = PracticePeriod.fromApi(progress.practicePeriod)
+        }
         val route = progress?.let(OpeningRules::routeOf)
         val resolved =
             when (route) {

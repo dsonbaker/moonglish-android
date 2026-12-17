@@ -395,7 +395,8 @@ class OnboardingScreensTest {
         composeRule.waitForIdle()
 
         assertEquals(listOf("""{"daily_goal":2,"timezone":"America/Sao_Paulo","onboarding_completed":true}"""), rig.settingsJson)
-        assertEquals(OnboardingUiState.Today, vm.uiState.value)
+        // Onboarding 03b: a meta gravada abre a S-43 com a meta escolhida, nada marcado (antes, Hoje direto).
+        assertEquals(OnboardingUiState.Habit(goal = 2), vm.uiState.value)
         assertEquals(1, rig.savedProgress.size)
         assertEquals(true, rig.store.stored?.completed)
     }
@@ -422,7 +423,8 @@ class OnboardingScreensTest {
         assertEquals(rig.api.settingsCalls[0], rig.api.settingsCalls[1])
         assertEquals(rig.settingsJson[0], rig.settingsJson[1])
         assertTrue(rig.settingsJson.none { it.contains("false") })
-        assertEquals(OnboardingUiState.Today, vm.uiState.value)
+        // Onboarding 03b: gravada no "Tentar de novo", a S-43 com a meta (3, a que vem marcada).
+        assertEquals(OnboardingUiState.Habit(goal = 3), vm.uiState.value)
     }
 
     @Test
