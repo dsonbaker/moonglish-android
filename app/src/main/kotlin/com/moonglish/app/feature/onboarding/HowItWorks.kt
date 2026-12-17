@@ -24,6 +24,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.add
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -335,11 +337,13 @@ private fun HowItWorksPage(
                         traversalIndex = TRAVERSAL_FRAME
                     },
         )
+        // A coluna fica a 16 dp da barra de status; o degradê de 32 dp em cima dela (WatchControlsBand) é transparente
+        // no alto e pode passar por baixo da barra, como na prévia (estados.md, seções 7.1 e 12). Assim o painel tem a
+        // altura do texto inteiro com a fonte padrão no A26 (03f): sem isso, faltavam cerca de 22 dp e o texto rolava.
         Column(
             Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(top = MoonglishSpacing.md),
+                .windowInsetsPadding(CONTROLS_TOP_INSETS),
         ) {
             Spacer(Modifier.weight(1f))
             AnimatedVisibility(
@@ -1076,6 +1080,16 @@ private const val TRAVERSAL_BODY = 2f
 private const val TRAVERSAL_FRAME = 3f
 private const val TRAVERSAL_PRIMARY = 4f
 private const val TRAVERSAL_SKIP = 5f
+
+/**
+ * O espaço acima dos controles dos passos 1 a 3: a barra de status e 16 dp até a coluna de controles, descontado o
+ * degradê de 32 dp que a lição põe em cima da coluna (`WatchControlsBand`, padding de cima `space.xl`). Nunca negativo.
+ */
+private val CONTROLS_TOP_INSETS: WindowInsets
+    @Composable get() =
+        WindowInsets.statusBars
+            .add(WindowInsets(top = MoonglishSpacing.md))
+            .exclude(WindowInsets(top = MoonglishSpacing.xl))
 
 /** Opacidade dos controles fora do destaque: a de conteúdo desativado do Material 3. */
 private const val DIMMED_ALPHA = 0.38f
