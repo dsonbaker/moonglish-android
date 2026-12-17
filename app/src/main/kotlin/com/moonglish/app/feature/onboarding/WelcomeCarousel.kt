@@ -584,8 +584,10 @@ private fun sampleDescription(sample: WelcomeSample): AnnotatedString {
 
 /**
  * "Ouvir", "Parar" e "Ouvir de novo": `Button` em `listen` com texto `on-listen`, 48 dp de altura, em pílula, ícone de
- * 24 dp e 8 dp até o texto, 16 dp antes do ícone e 24 dp depois do texto. O nome para o leitor de tela diz o quê
- * ("Ouvir a frase no trecho"; sem rede, que precisa de internet); carregando, anuncia "Carregando o trecho".
+ * 24 dp e 8 dp até o texto, 16 dp antes do ícone e 24 dp depois do texto. O nome para o leitor de tela diz o quê e
+ * começa pelo texto visível, para o Acesso por voz achar o botão (WCAG 2.5.3): "Ouvir a frase no trecho" e, depois que
+ * o trecho termina, "Ouvir de novo a frase no trecho"; sem rede, os mesmos com "Precisa de internet."; carregando,
+ * anuncia "Carregando o trecho".
  */
 @Composable
 private fun ListenButton(
@@ -594,6 +596,7 @@ private fun ListenButton(
 ) {
     val extended = MoonglishTheme.extendedColors
     val playing = state.audio == SampleAudio.PLAYING
+    val ended = state.audio == SampleAudio.ENDED
     val label =
         stringResource(
             when (state.audio) {
@@ -606,7 +609,9 @@ private fun ListenButton(
         stringResource(
             when {
                 playing -> R.string.welcome_sample_stop_a11y
+                state.notice == SampleNotice.OFFLINE && ended -> R.string.welcome_sample_offline_again_a11y
                 state.notice == SampleNotice.OFFLINE -> R.string.welcome_sample_offline_a11y
+                ended -> R.string.welcome_sample_listen_again_a11y
                 else -> R.string.welcome_sample_listen_a11y
             },
         )

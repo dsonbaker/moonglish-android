@@ -829,10 +829,12 @@
     <!-- %1$s = frase escrita, %2$s = forma falada, %3$s = parte que encurta, %4$s = sentido em português. -->
     <string name="welcome_sample_card_a11y">Como se escreve: %1$s. Como se fala: %2$s. A parte que encurta: %3$s. O que quer dizer: %4$s.</string>
     <string name="welcome_sample_listen_a11y">Ouvir a frase no trecho</string>
+    <string name="welcome_sample_listen_again_a11y">Ouvir de novo a frase no trecho</string>
     <string name="welcome_sample_stop_a11y">Parar o trecho</string>
     <string name="welcome_sample_loading_a11y">Carregando o trecho</string>
     <string name="welcome_sample_card_loading_a11y">Carregando o exemplo</string>
     <string name="welcome_sample_offline_a11y">Ouvir a frase no trecho. Precisa de internet.</string>
+    <string name="welcome_sample_offline_again_a11y">Ouvir de novo a frase no trecho. Precisa de internet.</string>
 
     <!-- Onboarding: S-44 Sobre você (textos.md, S-44). -->
     <string name="onboarding_about_title">Sobre você</string>
